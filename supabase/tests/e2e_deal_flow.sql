@@ -13,7 +13,7 @@ declare
   sup     uuid := '61e3c9b0-1507-46eb-8c55-9eddc8f78da5';
   company uuid := '58a5ac07-ec0d-4da8-a932-0379ff679416';
   emp     uuid := 'e6e39fc0-293a-41b2-847e-938964a705ab';
-  v_rfq uuid; v_offer uuid; v_offer2 uuid; v_conv uuid; v_tok text; v_ref bigint;
+  v_rfq uuid; v_offer uuid; v_offer2 uuid; v_lw uuid; v_ll uuid; v_conv uuid; v_tok text; v_ref bigint;
   r jsonb; n int; n2 int; t text; ok int := 0; bad int := 0; log text := '';
 begin
   -- helpers are inline: as(uid) = switch the JWT subject; chk = record a result
@@ -520,6 +520,51 @@ begin
   perform set_config('app.bypass_locks', 'on', true);
   update profiles set phone_verified_at = now() where id = emp;
   perform set_config('app.bypass_locks', 'off', true);
+
+  -- 299: a supplier who was not chosen learns his rank, the price band and the buyer's reasons,
+  -- never who won; only the request owner records the reasons; nobody writes the loss columns
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, expires_at, status)
+  values (buyer, 'civil', 'أسمنت', array['civil'],
+          '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+          10, 'كيس', 'الرياض', 'الرياض', now() + interval '2 days', 'open')
+  returning id into v_rfq;
+  perform set_config('request.jwt.claims', json_build_object('sub', company, 'role', 'authenticated')::text, true);
+  insert into offers (rfq_id, supplier_id, total_price, source_type, vat_included, item_prices)
+  values (v_rfq, company, 300, 'own_stock', true, '[{"item_index":0,"product_name":"أسمنت","quantity":10,"unit":"كيس","unit_price":30,"total":300}]'::jsonb)
+  returning id into v_lw;
+  perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+  insert into offers (rfq_id, supplier_id, total_price, source_type, vat_included, item_prices)
+  values (v_rfq, sup, 330, 'shop', true, '[{"item_index":0,"product_name":"أسمنت","quantity":10,"unit":"كيس","unit_price":33,"total":330}]'::jsonb)
+  returning id into v_ll;
+  begin
+    perform public.set_award_reasons(v_rfq, array['delivery'], null);
+    bad := bad + 1; log := log || ' FAIL a supplier set the award reasons (299)';
+  exception when others then ok := ok + 1; end;
+  -- the loss columns can't be written by the supplier
+  update offers set loss_rank = 1, loss_cheaper = true where id = v_ll;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  perform public.set_award_reasons(v_rfq, array['delivery', 'quality'], 'اختبار');
+  perform public.accept_offer(v_lw);
+  reset role;
+  select count(*) into n from offers where id = v_ll and status = 'rejected' and loss_rank = 2 and loss_of = 2
+     and loss_gap_band = '5-10' and loss_reasons @> array['delivery', 'quality'] and loss_cheaper = false;
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL loss rank/band/reasons not stored (299)'; end if;
+  select count(*) into n from notifications where user_id = sup and type = 'offer_rejected' and data->>'offer_id' = v_ll::text
+     and data->>'kind' = 'lost' and data->>'rank' = '2' and data->>'of' = '2' and data->>'gap_band' = '5-10'
+     and body like 'كان ترتيب عرضك الثاني من 2%' and body like '%سرعة التوصيل%';
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL lost notice (299)'; end if;
+  -- the loser reads no other offer of the request (winner identity / price) and the notice names nobody
+  perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from offers where rfq_id = v_rfq and id <> v_ll;
+  r := public.my_win_stats();
+  reset role;
+  select count(*) into n2 from notifications where user_id = sup and data->>'offer_id' = v_ll::text
+     and (data ? 'supplier_id' or data::text like '%' || company::text || '%' or data::text like '%' || v_lw::text || '%');
+  if n = 0 and n2 = 0 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL loser sees the winner (299) offers=' || n || ' notices=' || n2; end if;
+  if (r->>'sent')::int >= 1 and (r->>'lost')::int >= 1 and r ? 'top_reasons' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL my_win_stats=' || coalesce(r::text, 'null'); end if;
 
   -- 192: retention — a request that ended without a deal 70 days ago is deleted (offers, chat) and
   -- archived anonymously; a request with a deal is kept

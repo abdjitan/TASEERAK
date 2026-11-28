@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lossReasonLabel } from '@/lib/notifText'
 import AutoTr from '@/components/shared/AutoTr'
 import Link from 'next/link'
 import EnablePush from '@/components/shared/EnablePush'
@@ -82,6 +83,11 @@ export default function SupplierDashboard() {
   const [launchUntil, setLaunchUntil] = useState<any>(null)
   // round-7 UX-241: matching requests that ended this week with no offer from me (my_missed_rfqs, lead migration)
   const [missed, setMissed] = useState(0)
+  // migration 299: win rate over the last 90 days (offers sent, won, the most common reason for losing)
+  const [winStats, setWinStats] = useState<any>(null)
+  useEffect(() => {
+    Promise.resolve(createClient().rpc('my_win_stats')).then(({ data, error }: any) => { if (!error && data) setWinStats(data) }, () => {})
+  }, [])
   useEffect(() => {
     Promise.resolve(createClient().rpc('my_missed_rfqs', { p_days: 7 })).then(({ data, error }: any) => {
       if (error) return
@@ -1465,6 +1471,24 @@ export default function SupplierDashboard() {
             )
           })()}
 
+          {/* migration 299: «نسبة فوزك» (last 90 days), shown once at least 3 offers were sent */}
+          {winStats && Number(winStats.sent) >= 3 && (() => {
+            const sent = Number(winStats.sent) || 0, won = Number(winStats.won) || 0
+            const rate = winStats.win_rate === null || winStats.win_rate === undefined ? null : Number(winStats.win_rate)
+            const top = Array.isArray(winStats.top_reasons) && winStats.top_reasons.length ? String(winStats.top_reasons[0].reason) : null
+            const avgRank = winStats.avg_rank === null || winStats.avg_rank === undefined ? null : Number(winStats.avg_rank)
+            return (
+              <div className="rounded-2xl p-5 border border-gray-100 bg-white shadow-sm animate-fade-in">
+                <h2 className="font-extrabold text-[#0B2438]">{L('Your win rate', 'آپ کی کامیابی کی شرح', 'نسبة فوزك')} <span className="text-[12px] font-semibold text-gray-500">{L('(last 90 days)', '(پچھلے 90 دن)', '(آخر 90 يوماً)')}</span></h2>
+                <div className="flex items-baseline gap-2 mt-2">
+                  <span className="text-3xl font-extrabold tabular-nums text-[#0B2438]">{rate !== null ? rate + '%' : '—'}</span>
+                  <span className="text-[13px] text-gray-600">{L(`won ${won} of ${sent} offers sent`, `${sent} بھیجی گئی آفرز میں سے ${won} جیتیں`, `فزت بـ ${won} من ${sent} ${sent <= 10 ? 'عروض مرسلة' : 'عرضاً مرسلاً'}`)}</span>
+                </div>
+                {avgRank !== null && <p className="text-[13px] text-gray-600 mt-1">{L(`Average rank of offers not chosen: ${avgRank}`, `منتخب نہ ہونے والی آفرز کا اوسط درجہ: ${avgRank}`, `متوسط ترتيب العروض التي لم تُختر: ${avgRank}`)}</p>}
+                {top && <p className="text-[13px] text-[#8F6820] font-semibold mt-1">{L('Most common reason for not being chosen: ', 'منتخب نہ ہونے کی عام ترین وجہ: ', 'أكثر أسباب عدم الاختيار: ')}{lossReasonLabel(top, locale)}</p>}
+              </div>
+            )
+          })()}
           {/* «كيف تفوز بالعروض؟» three short tips */}
           <div className="rounded-2xl p-5 border border-[#D4A543]/35 animate-fade-in" style={{ background: 'linear-gradient(160deg,#FFFBF1,#FFFFFF)' }}>
             <h2 className="font-extrabold text-[#0B2438] flex items-center gap-2"><Lightbulb className="w-5 h-5 text-[#D4A543]" aria-hidden />{L('How do you win offers?', 'آفرز کیسے جیتیں؟', 'كيف تفوز بالعروض؟')}</h2>

@@ -36,6 +36,7 @@ import { SourceShopBadge } from '@/components/rfq/SourceShop'
 import { dbMessage } from '@/lib/dbMessage'
 import { useEnsureVerified } from '@/components/shared/VerifyGate'
 import { askConfirm } from '@/lib/askConfirm'
+import { awardReasonChips, saveAwardReasons } from '@/lib/awardReasons'
 import { useHomeBuyer } from '@/components/buyer/useHomeBuyer'
 import { cleanArName, getPlaceLabel } from '@/lib/displayName'
 import { notifText } from '@/lib/notifText'
@@ -428,16 +429,18 @@ export default function RFQDetailPage() {
     // round-7 UX-003: a request that needs a tax invoice, an offer without one
     const noTax = needsNoTaxWarning(o)
     const noTaxTxt = noTax ? '\n\n' + noTaxWarnText() : ''
+    let reasons: string[] = []  // «لماذا اخترت هذا العرض؟» (optional, migration 299)
     if (!(await askConfirm(L(
       `Choose the offer from ${who} for ${total} SAR (${vatTag(o, 'en')})?\nWe will tell the other suppliers and close the request, and a deal opens with this supplier.${gone}${noTaxTxt}`,
       `${who} کی آفر ${total} ریال (${vatTag(o, 'ur')}) میں منتخب کریں؟\nہم باقی سپلائرز کو بتا دیں گے اور درخواست بند ہو جائے گی، اور اس سپلائر کے ساتھ ڈیل کھل جائے گی۔${gone}${noTaxTxt}`,
       `اختيار عرض ${who} بمبلغ ${total} ر.س (${vatTag(o, 'ar')})؟\nسنُبلغ بقية الموردين ويُغلق الطلب، وتُفتح صفقة مع هذا المورد.${gone}${noTaxTxt}`),
-      { okLabel: noTax ? noTaxOkLabel() : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض'), ...BACKOUT }))) return
+      { okLabel: noTax ? noTaxOkLabel() : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض'), ...BACKOUT, ...awardReasonChips(locale), onChips: (k: string[]) => { reasons = k } }))) return
     if (noTax && o?.supplier_id) noTaxAsked.current.add(o.supplier_id)
     setAcceptingId(offerId)
     let error: any = null
     try {
       const supabase = createClient()
+      await saveAwardReasons(supabase, String(id), reasons)
       // Atomic: accept + reject others + close RFQ in one transaction (prevents double-accept).
       ;({ error } = await supabase.rpc('accept_offer', { p_offer_id: offerId }))
     } catch (e) { error = e }
@@ -618,6 +621,7 @@ export default function RFQDetailPage() {
   const [finalizing, setFinalizing] = useState(false)
   async function finalizeAwards() {
     if (!(await ensureVerified())) return
+    let reasons: string[] = []  // «لماذا اخترت هذه العروض؟» (optional, migration 299)
     const items: any[] = Array.isArray(rfq?.items) ? rfq.items : []
     // materials with no choice yet are never ordered once the request closes: name them (UX-015)
     const missing = items.map((it: any, idx: number) => (awards[idx] ? null : pname(it.product_name))).filter(Boolean) as string[]
@@ -650,9 +654,11 @@ export default function RFQDetailPage() {
     if (!(await askConfirm(parts.join('\n\n'), {
       okLabel: missing.length ? L('Confirm and close the request', 'تصدیق کریں اور درخواست بند کریں', 'تأكيد وإغلاق الطلب') : L('Confirm the chosen offers', 'منتخب آفرز کی تصدیق کریں', 'تأكيد اختيار العروض'),
       ...BACKOUT,
+      ...awardReasonChips(locale), onChips: (k: string[]) => { reasons = k },
     }))) return
     setFinalizing(true)
     const supabase = createClient()
+    await saveAwardReasons(supabase, String(id), reasons)
     const { error } = await supabase.rpc('finalize_rfq_awards', { p_rfq_id: id })
     setFinalizing(false)
     if (error) { notify(dbMessage(error, L('Could not confirm your choices. Refresh the page and try again.', 'انتخاب کی تصدیق نہیں ہو سکی۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر تأكيد اختيار العروض. حدّث الصفحة وحاول مرة أخرى.'))); return }

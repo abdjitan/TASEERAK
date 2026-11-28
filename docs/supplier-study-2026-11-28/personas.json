@@ -1,0 +1,1298 @@
+[
+ {
+  "persona": "Khalid, 47, owner of a big general building-materials store (civil + architectural + electrical + plumbing). He gets many requests a day, worries about being flooded with notifications, and wants to filter, prioritize, pause, and reuse his prices in bulk.",
+  "overall_score": 5.5,
+  "step_scores": {
+   "1_signup_onboarding": 7,
+   "2_choose_what_I_sell": 5,
+   "3_supplier_home_request_feed": 4.5,
+   "4_pricing_a_request": 5,
+   "5_after_award_deals_messages": 6.5,
+   "6_account_extras_prices_notifications_settings": 4
+  },
+  "would_quit_at": "Around week 2, on the supplier home (src/app/(dashboard)/supplier/dashboard/page.tsx). After he ticks 4 sectors, a flat stream of requests arrives. He has no way to filter it by section, city or size, no search, and no way to pause it. Every request also sends its own push/WhatsApp ('طلب تسعير جديد يناسب تخصصك'). Each offer still makes him answer availability, delivery cost and delivery time from scratch. He stops opening the app and treats the WhatsApp messages as spam.",
+  "issues": [
+   {
+    "step": "6 notifications",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/settings/page.tsx:1115-1170; supabase/migrations/206_whatsapp_after_unread.sql:10-12 (wa_delay new_rfq 30 min); src/lib/notifText.ts:117",
+    "problem": "The only notification controls are two global switches, 'إشعارات البريد الإلكتروني' and 'إشعارات واتساب'. Every matching request creates its own notification, and its own WhatsApp after 30 minutes unread. There is no daily digest, no mute by section or city, no minimum value, and no quiet hours the seller can set (the 23:00-07:00 window is a global admin setting). For a store matching 4 sectors that means dozens of 'طلب تسعير جديد يناسب تخصصك' a day. His real choices are flood or nothing.",
+    "fix": "Add a «إشعارات الطلبات» panel: (a) frequency: فوراً / ملخّص كل ساعتين / ملخّص يومي الساعة 8 صباحاً; (b) only requests above X ر.س or within Y كم; (c) a mute switch per section. Batch the WhatsApp into one message like «لديك 12 طلباً جديداً، أعلاها 18,000 ر.س». Put the key fields (city, value, item count) in the notification title."
+   },
+   {
+    "step": "3 home / 6 settings",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx (whole feed); grep for pause/vacation/accepting_requests finds nothing in src or migrations",
+    "problem": "There is no way to stop receiving requests: not during Ramadan, a stock shortage, Eid, or when he is simply overloaded. His only option is to untick every specialty, which loses his whole careful picker setup and his exclusions.",
+    "fix": "Add a hero toggle on the supplier home: «أستقبل الطلبات الآن / متوقف مؤقتاً حتى [تاريخ]», with presets ساعة / اليوم / أسبوع / حتى أعيد التشغيل. The routing and notify functions skip paused sellers, and the specialties stay saved. The status line shows «طلباتك متوقفة حتى الأحد» with one tap to resume."
+   },
+   {
+    "step": "3 home feed",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:1044-1049 (filters), :279 (p_limit: 150)",
+    "problem": "The feed has only 4 filter chips: 'بانتظار تسعيرك', 'الكل', 'تنتهي قريباً', 'الأعلى قيمة'. He cannot filter by section (he wants electrical first), by city or distance, or by the number of items he covers, and he cannot search for a product ('حديد 12'). The server caps the feed at 150 rows, so a busy seller may never see older matching requests. He cannot set a priority order for his day.",
+    "fix": "Add a section chip row that uses the same 10 medallions as the picker (only the sections he sells), a city/distance chip (داخل مدينتي / حتى 50 كم), a search box, and sorting (الأقرب انتهاءً / الأعلى قيمة / الأقرب مسافة / الأكثر تطابقاً مع أسعاري). Remember the last filter per device. Page the feed instead of hard-capping it at 150."
+   },
+   {
+    "step": "4 pricing",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:115 (availability ''), :694 (delivMode null), :1317 (deliveryMissing), :105 (priceValidity '3'), :1273-1287 (blocking messages)",
+    "problem": "Every offer starts blank on availability ('حدّد توفّر المواد لتتمكّن من الإرسال'), delivery cost ('حدّد تكلفة التوصيل لتتمكّن من الإرسال') and delivery time ('حدّد مدة التوصيل لتتمكّن من الإرسال'), and the send bar blocks until all three are answered. A big store answers the same way 95% of the time (متوفر فوراً، التوصيل مشمول، يومان). With 20 offers a day that is about 60 repeated taps, plus scrolling back up to find the missing field.",
+    "fix": "Add «إعدادات عروضي الافتراضية», set once (in the first offer or in settings): availability, delivery mode and fee, delivery days, price validity, VAT basis. Pre-fill every new offer with them, with a small line at the top «طُبّقت إعداداتك المعتادة · تغيير». The checks stay, but are already satisfied."
+   },
+   {
+    "step": "4 pricing / 6 prices",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1318-1350 (prevCount/takeAllPrev exact-only), :2332-2342 (per-line category button); src/app/(dashboard)/supplier/prices/page.tsx:398-440",
+    "problem": "Reusing prices only half works. 'استخدم أسعارك السابقة' fills only exact product+unit matches. Category prices ('استخدم سعرك المحفوظ لفئة …') must be tapped line by line. On «أسعاري» he adds items one at a time through a section → list → product → unit → city form, and edits one row at a time ('تحديث'). There is no Excel/photo price-list import, no «ارفع كل أسعار الحديد 5%», and no list built from what he ticked in «ماذا تبيع؟». For a store with hundreds of SKUs, «أسعاري» stays empty, so the suggestions never show up.",
+    "fix": "(1) Turn «أسعاري» into a price table generated from his ticked products, with one input per row, grouped by section and saved inline. (2) Add bulk actions: «ارفع/اخفض قسماً بنسبة %» and «اعتمد كل الأسعار كما هي لهذا الأسبوع». (3) Accept an Excel or photo price list parsed by AI into rows for confirmation. (4) On the pricing page, make the one-tap fill include category prices too, then show the result («عبّأنا 7 من 9 مواد»)."
+   },
+   {
+    "step": "3 home / 4 hide",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2966-2976 (dismiss reasons), :1114 'لن يظهر هذا الطلب مرة أخرى في قائمتك'; supplier/dashboard/page.tsx:278 'p_min_value: 0, // minimum order value removed (owner 2026-11-21)'",
+    "problem": "He has to open each request, then the modal, to hide it. The reasons he picks ('الموقع بعيد عن نطاق توصيلي', 'الكمية صغيرة', 'المواد غير متوفرة لدي') are only stored. They do not change what reaches him next time. The minimum order value was removed, and there is no delivery radius, so the same unwanted small or far requests keep coming.",
+    "fix": "Hide from the list card with a swipe or a ⋯ menu, and allow selecting several to hide at once. When a reason is chosen, offer the matching rule: 'الموقع بعيد' → «لا تُرسل لي طلبات أبعد من [50] كم؟»; 'الكمية صغيرة' → «أقل قيمة أقبلها [500] ر.س؟»; 'غير متوفرة' → «أخرِج هذه المادة من قائمتي؟» (supplier_excluded_products already exists). Bring back a minimum order and a delivery radius as optional seller settings."
+   },
+   {
+    "step": "2 choose what I sell",
+    "severity": "high",
+    "where": "src/components/shared/SellWhatPicker.tsx:256-257, :261 'اختيار جاهز:', :311-312 'اختر الكل' (per list only), :283 status 'X من Y'",
+    "problem": "There is no «أبيع كل هذا القسم» at section level. A general store must open each of 4+ sections and tick every list box one by one (civil and plumbing each have many lists). The instruction 'افتح القائمة وعلِّم المواد التي تبيعها، أو اضغط «اختر الكل»' assumes he wants to curate item by item. He does not. He wants «كل شي» and to exclude a few later. The packs ('اختيار جاهز') help, but they are short labels he has to guess at.",
+    "fix": "Add a big «أبيع كل ما في هذا القسم» toggle at the top of each section sheet, and a «محل مواد بناء عام» starter preset on the first screen that ticks civil+architectural+electrical+plumbing in one tap. Then show a summary «ستصلك طلبات لـ 640 مادة · استثنِ ما لا تبيعه»."
+   },
+   {
+    "step": "3 home feed",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:1144-1196 (card badges and meta row)",
+    "problem": "Each card can carry up to 6 badges ('جديد', the section, 'لديك أسعار محفوظة لـ 3 من 5', 'فاتورة ضريبية', the sub-category, '≈ 12,000 ر.س تقديرياً (3 من 5)'), then distance, date/time, spec, an offer-count line ('لم يسعّره أحد بعد، كن أول من يسعّره') and a status row. Thirty such cards on a phone is a wall of chips, and the important facts (value, city, deadline, how many items I can supply) don't stand out.",
+    "fix": "Use a compact two-line card: line 1 shows the title and value; line 2 shows city · distance · time left · «4 مواد لك · أسعارك جاهزة لـ 3». Move the rest to the detail page. Add a dense list mode for high-volume sellers."
+   },
+   {
+    "step": "4 pricing",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1402, :1408, :1437 (long VAT notices)",
+    "problem": "VAT notices are paragraph-length legal text inside the form, for example 'يشترط هذا المشتري فاتورة ضريبية. بلا رقم ضريبي يُعرض سعرك سعراً نهائياً بلا ضريبة، ويظهر عرضك ضمن العروض التي لا تُصدر فاتورة ضريبية…'. At 47, on a phone, he skims, gets scared he will get the tax wrong, and leaves the offer.",
+    "fix": "Replace them with a one-line status chip, «أسعارك شاملة الضريبة ✓», with «لماذا؟» expanding the explanation. Ask the VAT basis once in the offer defaults, not on every request."
+   },
+   {
+    "step": "5 deals",
+    "severity": "medium",
+    "where": "src/components/shared/DealProtection.tsx (steps 'اختيار العرض', 'الفاتورة', 'تجهيز الطلب', 'التسليم', 'استلام المشتري'); rfq page :1720 'الخطوة التالية: ارفع فاتورتك في خطوة الفاتورة أولاً، ثم أكّد التسليم.'",
+    "problem": "Every won deal requires a manual invoice upload before he can confirm delivery. With many deals that is a daily paperwork chore. The deals list ('صفقاتي') shows 'إجراء مطلوب' but does not say which action, so he must open each deal to find out.",
+    "fix": "In the deals list, show the exact next action on each card («ارفع الفاتورة», «أكّد التسليم», «بانتظار المشتري») with an inline button. Offer «أنشئ الفاتورة تلقائياً من العرض» (the platform already builds ZATCA invoices) so the upload becomes optional for registered sellers."
+   },
+   {
+    "step": "6 nav",
+    "severity": "medium",
+    "where": "src/lib/nav.ts:47-48 'تخصصاتي', 'أسعاري'; supplier/prices/page.tsx:28 sub copy",
+    "problem": "The menu says 'تخصصاتي', but the screen asks 'ماذا تبيع؟', which is two names for one thing. 'أسعاري' is explained by a 40-word sentence ('أسعارك المحفوظة خاصة بك، لا يراها المشترون ولا المنافسون، وتظهر لك اقتراحاً…'). The point of «أسعاري» (pre-filling offers) is never shown on the home screen, so he never fills it.",
+    "fix": "Rename the menu items to «ما أبيعه» and «قائمة أسعاري». On the home screen add a tile «أكمل أسعار أكثر 20 مادة تُطلب منك ← وفّر وقت التسعير», ranked by his own request history."
+   },
+   {
+    "step": "3 home",
+    "severity": "low",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:~1024 'تنبيه صوتي عند وصول طلب جديد'",
+    "problem": "The sound alert fires for every new request, with the same all-or-nothing problem as notifications. In a busy shop the sound will be switched off within hours.",
+    "fix": "Play the sound only for requests matching his priority filter (above a value, nearby, or with all items priced)."
+   }
+  ],
+  "missing_features": [
+   "Pause / vacation mode for receiving requests («متوقف مؤقتاً حتى…») that keeps specialties saved",
+   "Notification digest (hourly/daily) and one batched WhatsApp instead of one per request; per-section mute; seller-set quiet hours",
+   "Feed filters: by section, city/distance radius, value range, search by product; persistent sort and filter",
+   "Optional minimum order value and maximum delivery distance as routing rules (removed 2026-11-21, but this persona needs them)",
+   "Offer defaults set once: availability, delivery mode/fee, delivery days, validity, VAT basis",
+   "Bulk price management: price table built from ticked products, % change per section, Excel/photo price-list import, «confirm all prices still valid this week»",
+   "Category prices included in one-tap fill on the pricing page",
+   "Hide from list card and multi-select hide; hide reasons that offer a matching routing rule",
+   "«أبيع كل القسم» section-level toggle and a «محل مواد بناء عام» starter preset",
+   "Next-action buttons inline on the deals list; auto-generated invoice from the accepted offer",
+   "Price a request by voice or reply on WhatsApp for simple 1-3 item requests",
+   "Team routing by section (send electrical requests to my electrical salesman) for company accounts",
+   "Daily summary screen: «اليوم: 14 طلباً، سعّرت 6، ربحت 2، 3 تنتهي خلال ساعة»"
+  ],
+  "quotes": [
+   "أنا محل عام، ما بدي أعلّم قائمة قائمة. أعطني زر «كل شي» وبعدين أشيل اللي ما عندي.",
+   "جوالي ما وقف رنّ: كل طلب رسالة واتساب. أبغى ملخص واحد الصبح وواحد العصر وبس.",
+   "كل عرض يسألني نفس الأسئلة: متوفر؟ التوصيل؟ كم يوم؟ نفس الجواب كل مرة! احفظها عندكم.",
+   "وين أفلتر الكهرباء لحالها؟ عندي موظف للكهرباء وموظف للحديد، كل واحد يبغى طلباته.",
+   "أخفيت الطلب وقلت لكم بعيد عن نطاقي، وبكرة جاني ثلاث طلبات من نفس المدينة. ليش أختار السبب إذا ما تستفيدون منه؟",
+   "عندي قائمة أسعار إكسل فيها 400 صنف. تبغاني أدخلها واحد واحد؟ مستحيل.",
+   "في رمضان أبغى أوقف الطلبات أسبوع بدون ما أخرب إعداداتي. ما لقيت زر.",
+   "الكلام عن الضريبة طويل يخوّف. قل لي بس: سعرك شامل الضريبة؟ نعم أو لا."
+  ]
+ },
+ {
+  "persona": "Hassan, 45, owner of a carpentry and furniture workshop (ready-made plus custom tables, wardrobes and kitchens). He needs dimensions, photos and colours from the buyer, prices with installation, and quotes delivery in weeks, not days. He is comfortable on a phone, not with forms.",
+  "overall_score": 4.5,
+  "step_scores": {
+   "1_signup_onboarding": 4,
+   "2_choose_what_he_sells": 5,
+   "3_supplier_home": 6,
+   "4_receive_and_price_request": 4,
+   "5_after_award_deal_invoice_payment": 4,
+   "6_account_extras_nav_settings": 5
+  },
+  "would_quit_at": "Step 4, the first custom-kitchen or wardrobe request. He cannot visit to measure or give a price range \"pending measurement\". The quick delivery options stop at «خلال أسبوع». He has 15 minutes to edit an offer, and after that he must withdraw it. A 30-40% deposit with the balance after installation does not exist: the choices are full «دفع مقدّم» or pay on delivery. He would send one offer, see that the deal steps assume goods are handed over from a shop, and go back to WhatsApp. If he has no CR, he quits even earlier, at signup: the only CR-free kind is «وسيط تسعير», which is for someone with no shop who relays other shops' prices.",
+  "issues": [
+   {
+    "step": "1_signup",
+    "severity": "critical",
+    "where": "src/lib/sellers.ts:78-92 (SELLER_KINDS, COMPANY_ACTIVITIES); src/app/(auth)/register/page.tsx:63-67",
+    "problem": "There is no seller kind for a craftsman or workshop. The only kinds are «شركة أو محل (بسجل تجاري)», with activities «محل مواد بناء / وكيل أو موزّع / شركة تجارية / مصنع», and «وسيط تسعير», described as «ليس لديك محل: تجلب أسعار المواد من المحلات للمشترين». A carpenter without a CR is pushed into the agent role. That role hides «من مخزوني» (sourceTypesFor, sellers.ts:119) and implies the invoice comes from another shop, which is false for him. With a CR he still has to pick «مصنع» or «محل مواد بناء», and neither fits.",
+    "fix": "Add a third activity, «ورشة / حرفي (نجارة، حدادة، ألمنيوم، ديكور)», available both with and without a CR. It behaves like a direct seller: «من ورشتي» as the source, made-to-order as the default availability, and installation offered. Let a craftsman without a CR quote directly under a deal cap, like the agent tiers, instead of being treated as a broker."
+   },
+   {
+    "step": "1_signup",
+    "severity": "high",
+    "where": "src/app/(auth)/register/page.tsx:63-66 (supTitle, toSupplier, supplier), src/app/(dashboard)/onboarding/page.tsx:58 (bizPh)",
+    "problem": "Every line speaks to building-material shops: «صاحب محل أو مورد مواد؟», «أقدّم أسعار المواد», placeholder «مؤسسة الصخر لمواد البناء», copyright «منصة التسعير والتوريد لمواد البناء». Hassan reads this as \"not for me\" before he gets to the furniture section.",
+    "fix": "Use neutral copy: «تبيع أو تصنع أو تركّب؟ سجّل وتصلك طلبات الزبائن». Show 3-4 example trades with icons (محل مواد، ورشة نجارة، ألمنيوم، أثاث) and a furniture example placeholder."
+   },
+   {
+    "step": "1_signup",
+    "severity": "high",
+    "where": "register/page.tsx:303 (supplier email redirect &m=email), onboarding/page.tsx (CR, VAT, map, activity, min-order, grade blocks)",
+    "problem": "Sellers sign up with email and password and must click a confirmation email. Buyers get phone sign-in. Onboarding then asks for account type (and warns it «لا يمكن تغييره لاحقاً إلا بطلب من الدعم»), activity, CR, VAT («هل منشأتك مسجّلة في ضريبة القيمة المضافة؟»), map, district and what he sells, all on one long page. Being told he cannot change his choice later scares a first-time user.",
+    "fix": "Use phone or WhatsApp OTP for sellers too. Onboarding becomes 3 screens: trade, then city, then what you sell. Move CR and VAT to the moment he sends his first offer. Remove the «لا يمكن تغييره» warning, or make the change self-service."
+   },
+   {
+    "step": "2_choose_what_he_sells",
+    "severity": "high",
+    "where": "src/lib/browseCategories.ts:58,63-69; src/types/index.ts:234-243",
+    "problem": "Carpentry is split across two sections. «أثاث حسب الطلب», «أثاث ثابت وخزائن» and «أجهزة ومستلزمات المطبخ» are under «الأثاث والديكور». «نجارة وكاونترات» (millwork) and wooden doors are under «التشطيبات» via group joinery. Kitchen cabinets have no list of their own: «خزائن المطبخ» is a keyword of «أجهزة ومستلزمات المطبخ» (index.ts:239), next to ovens and hoods. If Hassan ticks kitchens he will receive oven and cooker-hood requests, and if he doesn't he misses kitchen jobs.",
+    "fix": "Add a sub-category «مطابخ خشب وألمنيوم (تفصيل وتركيب)» separate from appliances. Offer a «ورشة نجارة» pack that ticks custom furniture, fitted wardrobes, kitchens, millwork, wooden doors and counters across sections in one tap, and show it first to anyone who picked the workshop activity."
+   },
+   {
+    "step": "2_choose_what_he_sells",
+    "severity": "medium",
+    "where": "src/components/shared/SellWhatPicker.tsx:16, 256-257, 309",
+    "problem": "Three levels: section, list, then materials. When a list opens, nothing is ticked («افتح القائمة وعلِّم المواد التي تبيعها، أو اضغط «اختر الكل»»). The furniture lists hold dozens of SKU-style names. A craftsman thinks \"I make anything in wood\", not item by item. The words «قوائم» and «مواد» also don't match how he thinks about his work.",
+    "fix": "For made-to-order trades, select at the list level by default (\"أصنع كل ما في هذه القائمة\") and leave product unticking as an optional «تخصيص». Rename «مواد» to «منتجات وأعمال» for these sections."
+   },
+   {
+    "step": "3_supplier_home",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:620-625 (setup checklist)",
+    "problem": "The checklist pushes «أضف السجل التجاري (مطلوب للتسعير)» and «احفظ أسعارك (تملأ العرض بلمسة)». Saved unit prices mean nothing for one-off custom furniture. The empty-state example «مثلاً: محل يبيع الطوب فقط أو الرخام فقط» is again about building materials. Request cards show «قيمة تقديرية نحو … ر.س (ما يدفعه المشترون)», which is meaningless for a custom wardrobe.",
+    "fix": "Adapt the checklist to the trade. For workshops: «أضف صور أعمالك السابقة», «حدّد مدة التنفيذ المعتادة», «حدّد المدن التي تركّب فيها». Hide the market-estimate line for made-to-order lines."
+   },
+   {
+    "step": "4_pricing",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2701 (delivery chips), 2717",
+    "problem": "The delivery-time quick choices are «خلال يوم / خلال يومين / خلال 3 أيام / خلال أسبوع / أخرى». Delivery is required («حدّد مدة التوصيل لتتمكّن من الإرسال.»), and the hint says «تُحتسب الأيام من يوم اختيار عرضك، ولا يُحتسب يوم الجمعة.» A kitchen takes 3-6 weeks. He has to choose «أخرى» and type 35. The label «مدة التوصيل» (not «مدة التنفيذ») makes him look slow next to shops.",
+    "fix": "For made-to-order or installation lines, rename the label to «مدة التنفيذ والتركيب» and show the chips أسبوع / أسبوعان / 3 أسابيع / شهر / شهران. Show the buyer a note «يُصنع حسب الطلب» so a longer time is not compared directly with stock items."
+   },
+   {
+    "step": "4_pricing",
+    "severity": "critical",
+    "where": "rfq/[id]/page.tsx:665-674 (askBuyer), 2215-2250, 1239/1811 (15-minute edit window)",
+    "problem": "«اسأل المشتري» appears only when the AI marks fields as «لم يحدّد المشتري». There is no general \"I need measurements, a visit, or a photo of the space\" action, no way to send an approximate or starting price «سعر مبدئي يتأكد بعد المعاينة», and no site-visit step. After 15 minutes («راجِع عرضك أو عدّله خلال 15 دقيقة») he can only change the price by withdrawing the offer, and then it disappears for the buyer («لن يرى المشتري عرضك حتى تعيد إرساله»). Custom furniture always needs one round of back-and-forth.",
+    "fix": "Add an «أحتاج معلومات قبل التسعير» button on every line, with ready chips (المقاسات، صورة المكان، اللون/الخامة، موعد معاينة). Allow an offer type «سعر مبدئي (يُؤكَّد بعد المعاينة)» shown as a range. Allow «تحديث السعر بعد المعاينة» on a sent offer, keeping it visible with a «محدَّث» badge, instead of withdraw and resend."
+   },
+   {
+    "step": "4_pricing",
+    "severity": "high",
+    "where": "rfq/[id]/page.tsx:2470/2565 «ما تقدّمه (النوع، المنشأ، العلامة…)», 2486/2558 warranty example «مثال: 18 شهراً على المحرك», 2883 note «المادة أصلية ومعها شهادة المنشأ.»",
+    "problem": "The offer form is written for branded commodity goods: origin, brand, a certificate of origin and a motor warranty. Hassan needs to state the wood type (MDF/خشب طبيعي/بلوط), finish and colour, dimensions, hardware brand, and whether removing old furniture is included. He also wants to attach a sketch or photos of similar past work. The only attachment is «إرفاق ملف (كتالوج / بيانات منتج)».",
+    "fix": "For furniture and joinery lines, offer structured chips: الخامة، اللون/التشطيب، الإكسسوارات (مفصلات/سكك), what installation includes, and «صور أعمال مشابهة» picked from a saved portfolio. Use warranty presets such as «سنة على التصنيع والتركيب». Add ready notes: «يشمل التركيب والفك»، «المقاسات تُؤكَّد بالمعاينة»، «عيّنة لون قبل التنفيذ»."
+   },
+   {
+    "step": "4_pricing",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx install block (~2380-2400: «سعر التركيب للبند», «مبلغ التركيب للكمية كاملة؛ اكتب 0 إن كان مشمولاً في السعر.»)",
+    "problem": "Installation is only asked when the buyer ticked «مع التركيب». Hassan always installs kitchens and wardrobes but cannot offer it when the buyer forgot to tick. «اكتب 0 إن كان مشمولاً» is cryptic for someone who isn't used to the form.",
+    "fix": "Always show an «التركيب» toggle on installable lines, with options «مشمول في السعر» / «بمبلغ إضافي» / «لا أركّب». No magic 0."
+   },
+   {
+    "step": "4_pricing",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx:2868-2876 (price validity 24 ساعة/3 أيام/أسبوع/شهر), 2971 decline reasons",
+    "problem": "Price validity defaults to 3 days. For a custom quote he would keep the price for 2-4 weeks, so his offers expire and he has to keep renewing them («انتهت صلاحية سعرك، فجدّد السعر»). The decline reasons («المواد غير متوفرة لدي», «الكمية صغيرة») leave out «مشغول حالياً / جدول الورشة ممتلئ» and «يحتاج معاينة».",
+    "fix": "Default validity by line type (made-to-order = 2 weeks or more). Add the decline reasons «جدولي ممتلئ» and «أحتاج معاينة»; the second should open the info request instead of declining."
+   },
+   {
+    "step": "5_after_award",
+    "severity": "critical",
+    "where": "src/lib/paymentTerms.ts:5-9; src/components/shared/DealProtection.tsx:286, 401, «هل استلمت من المشتري كامل مبلغ هذا الطلب»",
+    "problem": "Payment terms are full «دفع مقدّم», «الدفع عند الاستلام» or آجل 30/60. A workshop needs a partial deposit (عربون 30-50%) before buying wood, then the balance after installation. The deal timeline («الفاتورة → تجهيز الطلب → التسليم → استلام المشتري → الدفع») has no production or installation stage. «يُتاح تأكيد التسليم بعد رفع الفاتورة» forces a full invoice before handover, and confirming delivery is one irreversible «هل سلّمت جميع بضاعة هذا الطلب».",
+    "fix": "Add a payment term «عربون + الباقي بعد التركيب» with a % field, and record the deposit separately. For made-to-order deals, show the stages: «المعاينة وتأكيد المقاسات» → «قيد التصنيع» (optional progress photos to the buyer) → «جاهز للتركيب/التوصيل» → «تم التركيب» → «استلام المشتري». Allow staged invoices, with the deposit receipt first and the final invoice at the end."
+   },
+   {
+    "step": "5_after_award",
+    "severity": "medium",
+    "where": "DealProtection.tsx copy: «تسليم البضاعة», «استلمتُ البضاعة من المحل», «تأكيدك يعني أن البضاعة وصلت كاملة»",
+    "problem": "All wording assumes goods from a shop. A buyer confirming «من المحل» for an installed kitchen is confused, and Hassan has no way to log \"installed, waiting for the buyer's inspection\".",
+    "fix": "Change the wording by deal type: «تم التركيب»، «عاينتُ العمل واستلمته»."
+   },
+   {
+    "step": "6_account_extras",
+    "severity": "high",
+    "where": "src/app/(dashboard)/settings/page.tsx:1081 (min order hidden in settings); no pause or service-area control anywhere under supplier/ or settings",
+    "problem": "He cannot pause incoming requests when the workshop is fully booked or during Eid, and cannot set which cities he travels to for installation. The routing radius is implicit («على بُعد نحو … كم من أقرب فروعك»), and branches are for companies only. «الحد الأدنى لقيمة الطلب» exists but is buried in settings with the example «مثال: 50000», which is meant for contractors.",
+    "fix": "Add a toggle at the top of the supplier home: «أستقبل طلبات الآن / متوقّف حتى …». Add «مدن التركيب والتوصيل» as a chip list of cities or radius bands. Move the minimum order next to them with a small example (مثال: 2000)."
+   },
+   {
+    "step": "6_account_extras",
+    "severity": "medium",
+    "where": "src/lib/nav.ts:41-49",
+    "problem": "The menu items «تخصصاتي», «أسعاري» and «فروع الشركة» use jargon, and «أسعاري» (saved unit prices) is useless for custom work. There is no «أعمالي / معرض الصور», though photos of past work are what wins furniture jobs.",
+    "fix": "Rename «تخصصاتي» to «ما أبيعه وأصنعه». Hide «أسعاري» for workshop sellers. Add «معرض أعمالي» (up to 20 photos), shown to buyers on his offers."
+   },
+   {
+    "step": "4_pricing",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx overall (2997 lines; VAT question 1381-1394, source question 1363, budget/market hints, 'خيارات أخرى (اختياري)')",
+    "problem": "The pricing screen piles up banners and questions: VAT basis, source shop, budget, market average, deal cap, delivery mode, availability, source, validity, payment, extras and notes. On a phone it is a very long scroll before «إرسال». A 45-year-old craftsman will lose his place.",
+    "fix": "Use a 3-step wizard per request: (1) price each line with installation, (2) execution time and delivery, (3) review and send. Everything else defaults sensibly and sits behind «خيارات إضافية»."
+   }
+  ],
+  "missing_features": [
+   "A seller kind or activity for a workshop or craftsman (نجارة/حدادة/ألمنيوم/ديكور), with or without a CR, that is not forced into «وسيط تسعير»",
+   "A carpentry pack that ticks custom furniture, wardrobes, kitchens, millwork, wooden doors and counters across sections in one tap",
+   "A separate «مطابخ (تفصيل وتركيب)» sub-category, not mixed with kitchen appliances",
+   "A general «أحتاج معلومات قبل التسعير» action (المقاسات، صورة المكان، اللون، موعد معاينة) on every line",
+   "Site-visit / measurement booking as a deal step",
+   "An approximate or range offer «سعر مبدئي يُؤكَّد بعد المعاينة», and updating a sent offer without withdrawing it",
+   "Execution-time chips in weeks (أسبوعان، شهر، شهران) and a «مدة التنفيذ» label for made-to-order lines",
+   "A deposit (عربون %) plus balance-after-installation payment term, with staged invoices",
+   "Made-to-order deal stages: قيد التصنيع، جاهز، تم التركيب, with progress photos",
+   "A portfolio gallery «معرض أعمالي» attached to offers",
+   "Furniture-specific offer fields: الخامة، اللون/التشطيب، الإكسسوارات، what installation includes, warranty on workmanship",
+   "A pause toggle for requests (busy / holiday)",
+   "A service area: cities he installs in or a delivery radius",
+   "Minimum order shown in onboarding and on the home screen with realistic examples",
+   "Phone or WhatsApp OTP sign-up for sellers (currently email + password + confirmation email)",
+   "Voice notes in the buyer chat and voice input for offer notes",
+   "Pricing and replying straight from WhatsApp notifications (deep link to a short pricing form)",
+   "A default price validity of 2+ weeks for custom quotes"
+  ],
+  "quotes": [
+   "أنا نجار يا أخي، ليش بيسألني «محل مواد بناء ولا وسيط تسعير»؟ أنا لا هذا ولا هذا.",
+   "الزبون كاتب «مطبخ خشب» بس، طيب كم متر؟ وين المقاسات؟ بدي أروح أشوف المكان قبل ما أعطيه سعر.",
+   "مدة التوصيل: يوم، يومين، أسبوع… المطبخ بدو شهر! إذا كتبت 30 يوم رح يفكرني بطيء.",
+   "أنا ما بشتغل بدون عربون. خشب بآلاف الريالات أشتريه وبعدين الزبون يغيّر رأيه؟",
+   "شهادة المنشأ؟ ضمان على المحرك؟ هذا الكلام لمحلات الأدوات، مو إلي.",
+   "اخترت المطابخ، صارت تجيني طلبات أفران وشفاطات!",
+   "خلّيني أحط صور شغلي القديم، الزبون بيختار بعيونه مو بالسعر بس.",
+   "إذا الورشة مليانة شغل بدي أوقف الطلبات أسبوعين، وين الزر؟",
+   "عدّلت السعر بعد ما شفت المكان، قالي اسحب العرض وارجع ابعثه. ليش هالتعقيد؟",
+   "ابعتولي الطلب على الواتساب وخلّيني أرد بسعر من هناك، أسهل بكثير."
+  ]
+ },
+ {
+  "persona": "Majed, 27, an independent price agent (وسيط تسعير) with no shop and no commercial registration. He collects prices from shops he knows and quotes buyers. He is good with phones and apps but unsure what he may or must disclose: the source shop, his deal limit, the invoice and VAT rules, and how he gets paid.",
+  "overall_score": 5,
+  "step_scores": {
+   "1_signup_login_kind_choice": 7,
+   "1b_onboarding_profile": 6,
+   "2_choose_what_he_prices": 6,
+   "3_supplier_home": 7,
+   "4_receive_and_price_request": 4,
+   "5_after_award_deal_invoice_payment": 3,
+   "5b_messages": 6,
+   "6_account_extras_nav_settings": 5
+  },
+  "would_quit_at": "Step 4, at the source-shop box on the pricing form (src/components/rfq/SourceShop.tsx:41-48, shown from src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1379-1398). Three things he reads there make him quit. First, «تصدر الفاتورة من هذا المحل باسم المشتري وبسعر عرضك نفسه». Second, «بعده يرى اسم المحل». Third, he has to name the shop before the buyer has even chosen him. Together they tell him that his margin must sit on the shop's own invoice, that the buyer learns which shop he uses, and that nothing explains how he earns money or what stops the buyer going straight to the shop next time. He decides this model makes no sense for him and closes the app before sending his first offer.",
+  "issues": [
+   {
+    "step": "4 pricing / 5 deal",
+    "severity": "critical",
+    "where": "src/components/rfq/SourceShop.tsx:44-46; src/app/(dashboard)/onboarding/page.tsx:752; src/lib/sellers.ts:80 (SELLER_KINDS.independent.sub); rfq/[id]/page.tsx:1719 (next step after award)",
+    "problem": "Nowhere does the app say how a price agent earns money. It says three times that «يُصدر المحل الفاتورة باسم المشتري بالسعر نفسه الذي في عرضك» and «يجب أن يكون للمحل سجل تجاري، وأن تحمل فاتورته السعر نفسه الذي في عرضك». Majed reads that as: the shop invoices the buyer at my price, so my margin has to be printed on the shop's invoice. Either the shop has to agree to bill more than its real price (awkward, and legally grey to him), or he earns nothing. The deal screens add that the buyer pays the 'supplier' («ادفع للمورد», DealProtection.tsx:366), which is him, so he also wonders whether he pays the shop out of his own pocket. No text, example or FAQ covers commission versus markup, who collects the money, or who pays the shop.",
+    "fix": "Add one short card, «كيف تربح كوسيط تسعير؟», with a worked example: shop price 1,000, your offer 1,080, who pays whom and when, and how the margin is recorded. Show it on /join, in onboarding (expanded the first time, not folded), and before the first offer. If the margin really must be on the shop invoice, say that plainly. Better: let the agent enter «سعر المحل» and «عمولتي» separately so the system computes the offer, and the invoice rule matches what actually happens."
+   },
+   {
+    "step": "4 pricing / 5 deal",
+    "severity": "critical",
+    "where": "src/components/rfq/SourceShop.tsx:18-20 (sourceShopVisibilityText) vs the code comment at SourceShop.tsx:124-125 («get_offer_source never returns the shop name or phone to the buyer, even after the deal»); onboarding/page.tsx:751; JoinLanding.tsx:64 «مصادرك محفوظة»",
+    "problem": "The screens contradict themselves on whether his source is protected. The /join landing promises «مصادرك محفوظة». Then every rules box says «وبعده يرى اسم المحل دون رقم هاتفه». The code comment on the buyer badge says the name is never returned, while the file header says the name is shown after the deal (migration 248). For an agent, his list of shops is his whole business. Once he reads that the buyer learns the shop name, he expects to be cut out after the first deal. Pickup makes it worse: «مكان الاستلام يحدّده وسيط التسعير؛ راسله» (DealProtection.tsx:428) effectively sends the buyer to the shop.",
+    "fix": "Choose one rule and show it everywhere. The agent-friendly rule is that the buyer never sees the shop name, only the city and area, with the shop's details on the invoice handled by the system. If the name must appear on the invoice, say exactly that («يظهر اسم المحل على الفاتورة فقط»), and add a reassurance line about the platform's non-circumvention terms. Remove «مصادرك محفوظة» unless it is true."
+   },
+   {
+    "step": "4 pricing",
+    "severity": "high",
+    "where": "rfq/[id]/page.tsx:1379-1398 (shop name + VAT required at top), 2749-2759 (required «من أين هذا السعر؟» with «من مصنع أو مورد / من محل في السوق / عن طريق جهة أخرى»), 2460-2466 (per-item «مصدر سعر هذه المادة (إن اختلف)»)",
+    "problem": "The price source is asked three times, and the answers can contradict each other. He must name «المحل الذي ستشتري منه *», then answer «من أين هذا السعر؟» where he might pick «من مصنع أو مورد» even though a shop name is still required, and then each line can have its own source too. Only one source shop is allowed per offer, so a 10-item request whose items come from three shops cannot be described honestly, and only that one shop's VAT status is recorded. The required source chooser also sits inside the collapsed «الدفع، مبالغ أخرى، مدة السعر، ملاحظات» section (2830), so he does not see it until the send button refuses.",
+    "fix": "For an agent, replace the three questions with one: «من أي محل؟», with the shop as a picker from his saved shops. Imply source_type='shop' automatically. Allow a shop per line, or a group of lines per shop, each with its own VAT flag. Never put a required field inside a collapsed section."
+   },
+   {
+    "step": "4 pricing",
+    "severity": "high",
+    "where": "rfq/[id]/page.tsx:1394 «نعم: يُصدر المحل فاتورة ضريبية وتكون أسعارك شاملة الضريبة. لا: سعرك نهائي بلا ضريبة» + 1396 «أسعارك الآن شاملة الضريبة (15%)، ويمكنك تغيير ذلك من أعلى النموذج» + 1397 «لا تظهر شارة «يُصدر فاتورة ضريبية» على عروض وسطاء التسعير»",
+    "problem": "VAT is confusing for someone without a VAT number. He has no VAT registration himself, yet answering «نعم» switches his prices to «شاملة الضريبة», and the page says he can undo that 'at the top of the form', which conflicts with what the shop actually charges. He also learns his offer will never carry the VAT badge even when the shop is VAT-registered, so he loses to companies on requests that need a tax invoice and is not told why it is worth sending anyway.",
+    "fix": "For agents, lock the VAT basis to the shop's answer and remove the top-of-form VAT toggle. Show one line: «المحل مسجّل ضريبياً ← سعرك يشمل 15% وتصدر فاتورة ضريبية باسم المشتري». Consider showing a «فاتورة ضريبية من المحل المصدر» badge so his offer is not treated as second class."
+   },
+   {
+    "step": "4 pricing",
+    "severity": "high",
+    "where": "rfq/[id]/page.tsx:2839-2840 (PAYMENT_TERMS incl. «آجل 30 يوماً / آجل 60 يوماً» offered to agents); DealProtection.tsx:186-197",
+    "problem": "An agent with no shop and no capital can offer «آجل 60 يوماً» on a deal of up to 50,000 SAR. Because the shop invoices the buyer while the buyer pays the agent, Majed would be fronting the shop's money for two months with nothing protecting him. No warning appears. On the other side, «دفع مقدّم» is presented as optional when it is the only safe choice for him.",
+    "fix": "For agents, hide the credit terms or put a clear warning beside them. Pre-select «الدفع عند الاستلام» or «دفع مقدّم». Explain in one line where the buyer's money goes and when the shop gets paid."
+   },
+   {
+    "step": "4 pricing",
+    "severity": "high",
+    "where": "rfq/[id]/page.tsx:1262-1291 sendBlockReason; file is ~3,000 lines",
+    "problem": "There are too many required decisions before he can send. The checks cover a price per item, an installation price or «لا أقدّم التركيب» for each installable line, the delivery cost, the delivery time, the VAT basis, availability, the price source, the shop name and the shop's VAT. That is nine or more gates, revealed one at a time through the disabled button's reason. On a phone, for an agent who collected the price by calling a shop, this is too slow. Saved prices help a company but not an agent, whose prices depend on which shop and which day.",
+    "fix": "Agent fast path: one screen with item prices, the shop (one tap from saved shops), and «التوفر: يحتاج تأكيد» plus «مدة التوصيل» pre-filled from his last offer. Everything else moves to defaults he can edit. Add «انسخ من عرضي السابق لهذا المحل» and voice price entry («كيس الأسمنت 18 ريال»)."
+   },
+   {
+    "step": "4 pricing / 3 home",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx:1372-1375 and 864-892; dashboard/page.tsx:983-991; agentCapText (sellers.ts:319)",
+    "problem": "The per-deal limit is explained well, but it appears as a 🛡 rule block on the home page, on the pricing form and again when he sends. The confirm dialog («لن يستطيع المشتري أن يختار منك إلا مواد لا يتجاوز مجموعها حدّك. هل ترسل العرض؟») leaves him guessing which materials the buyer will drop. The limit is checked against the VAT-inclusive total, which nobody tells him. A 15,000 SAR starting limit rules him out of most contractor requests, and the request list never marks which ones are within his limit.",
+    "fix": "Tag request cards «ضمن حدّك» or «أكبر من حدّك». In the form, show a live bar (used / limit) instead of repeating text. Let him choose which items to quote so the total fits. Say explicitly that the limit includes VAT."
+   },
+   {
+    "step": "1b onboarding",
+    "severity": "medium",
+    "where": "onboarding/page.tsx:743-756 (rules folded inside <details> «كيف يعمل وسيط التسعير؟»); onboarding/page.tsx:42 classHint «لا يمكن تغييره لاحقاً إلا بطلب من الدعم وموافقة الإدارة»; subS (line 38) «أضف موقعك وما تبيعه لتظهر للمشترين»",
+    "problem": "The rules that matter most to an agent (invoice, shop visibility, limit) are folded away and easy to skip. He then hits them for the first time while pricing a live request, under deadline pressure. The account-type choice is permanent («لا يمكن تغييره»), which scares him because he may open a shop later. The subtitle says «ما تبيعه» and «لتظهر للمشترين» although he sells nothing and his location is hidden (line ~650).",
+    "fix": "Show the agent rules open on first visit, ending with a single «فهمت» acknowledgement. Change the subtitle for agents to «ما تسعّره لتصلك طلبات منطقتك». Tell him that moving to a company account later, once he has a commercial registration, is a normal upgrade path and not a support ticket."
+   },
+   {
+    "step": "2 choose what he prices",
+    "severity": "medium",
+    "where": "src/components/shared/SellWhatPicker.tsx («افتح القائمة وعلِّم المواد التي تسعّرها، أو اضغط «اختر الكل»»); nav.ts «تخصصاتي» vs picker title «ما الذي تسعّره؟»",
+    "problem": "An agent who knows many shops can price almost anything. Today he has to open 10 sections, open each list inside them, and tap «اختر الكل» every time, which is dozens of taps. The menu calls the same page «تخصصاتي» while the screen calls it «ما الذي تسعّره؟», so he cannot find it again later.",
+    "fix": "Add a top-level «أسعّر كل شيء في مدينتي» toggle for agents, and a «اختر القسم كله» toggle on each section. Rename the menu item to «ما تسعّره» for agents («ما تبيعه» for companies)."
+   },
+   {
+    "step": "6 account extras",
+    "severity": "medium",
+    "where": "settings/page.tsx:1078-1084 (min order hidden when independent); no pause or away control found in supplier/ or settings/",
+    "problem": "He cannot control what reaches him. Minimum order value is hidden for agents. There is no delivery or coverage radius, and no «أوقف استقبال الطلبات مؤقتاً» for days he is busy or travelling. The only nudge is «انتهت مهلة … دون عرض منك», which makes him feel guilty instead of in control.",
+    "fix": "Add a pause toggle with a return date (routing skips him). Give agents a maximum deal size (default = his limit) and a city or radius choice. Reword the missed-requests banner to also offer «أوقف الطلبات مؤقتاً»."
+   },
+   {
+    "step": "5 deal",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx:1719 «الخطوة التالية: اطلب من المحل المصدر فاتورة باسم المشتري بسعر عرضك…»; SourceShop.tsx:48 «ارفع الفاتورة في خطوة الفاتورة أولاً، ثم أكّد التسليم»",
+    "problem": "After the award he has to get a shop to issue an invoice in a stranger's name, at a price he set, before delivery. Nothing helps him do it: no message to forward to the shop, no buyer details card to copy, and nothing about what happens if the shop's price has changed since he quoted. The VAT number that the shop needs for a tax invoice is not shown at that step.",
+    "fix": "Add a «أرسل للمحل» button that opens WhatsApp with a ready message: buyer name, buyer VAT number if any, items, quantities, agreed price. Add a «تغيّر سعر المحل» path that lets him cancel or renegotiate inside the price-validity window without damaging his record."
+   },
+   {
+    "step": "1 signup",
+    "severity": "low",
+    "where": "register/page.tsx:432-447 «أولاً: ما نوع حسابك؟», sellers.ts:80 independent sub «وتتم الصفقة بفاتورة المحل باسم المشتري»",
+    "problem": "Signup is clear and short, and the «ليس لديك سجل؟ اختر «وسيط تسعير»» escape is good. But the agent card's subtitle starts with the invoice rule, which raises the margin question (issue 1) before he has even signed up. The name being public («يظهر اسمك للمشترين على عروضك») is fine, but he is not asked whether he wants a trade name.",
+    "fix": "Lead the card with the benefit («لا تحتاج محلاً: سعّر من محلات تعرفها واربح عمولتك») and leave the invoice detail to the explainer. Offer an optional display name."
+   },
+   {
+    "step": "5b messages",
+    "severity": "low",
+    "where": "src/app/(dashboard)/messages; DealProtection.tsx:428",
+    "problem": "Pickup arrangements happen in chat («راسله لتأكيد المكان والموعد»), so he has to type the meeting place by hand. Without guidance he may type the shop's address and reveal his source himself.",
+    "fix": "Add an agent quick reply «حدّد مكان الاستلام» with a map pin, plus a hint that he does not need to share the shop's details."
+   }
+  ],
+  "missing_features": [
+   "A 'how an agent earns' explainer with a worked example, or a split entry of shop price plus my commission that computes the offer price",
+   "A saved list of his source shops (name, city, VAT flag), picked in one tap per offer or per line",
+   "A source shop per line, or per group of lines, within one offer (one request priced from several shops)",
+   "Pause / away mode with a return date",
+   "Coverage settings for agents: cities or radius, and a maximum deal size",
+   "Request cards tagged «ضمن حدّك» / «أكبر من حدّك», plus a filter",
+   "Agent fast pricing path: prices + shop + defaults, copying the last offer for the same shop",
+   "Voice price entry (say the item and price)",
+   "A WhatsApp hand-off to the source shop with a ready invoice request (buyer name, VAT number, items, agreed price)",
+   "A safe way to handle a shop price change after the award, within the validity window",
+   "A warning, or hiding, of credit payment terms (آجل 30/60) for agents; advance or on-delivery pre-selected",
+   "A clear, single, consistent statement of what the buyer sees of the source shop, plus anti-circumvention reassurance",
+   "A 'select everything in my city' shortcut in the what-you-price picker",
+   "A trade or display name option for agents"
+  ],
+  "quotes": [
+   "التسجيل سهل والله، اخترت «وسيط تسعير» وما طلب مني سجل، تمام.",
+   "«يُصدر المحل الفاتورة باسم المشتري بالسعر نفسه الذي في عرضك»... طيب أنا من وين أربح؟ يعني لازم أقنع المحل يكتب سعر أعلى من سعره؟ ولا أنا أدفع للمحل من جيبي؟",
+   "مكتوب «مصادرك محفوظة» وبعدين «بعده يرى اسم المحل»! خلاص المشتري ثاني مرة يروح للمحل مباشرة وأنا أطلع من السالفة.",
+   "يسألني اسم المحل، وبعدين «من أين هذا السعر؟»، وبعدين لكل مادة مصدر... ثلاث مرات نفس السؤال، والطلب فيه مواد من ثلاث محلات وما يقبل إلا محل واحد.",
+   "زر الإرسال مقفل وكل مرة يقول لي شي جديد: التركيب، التوصيل، الضريبة، التوفر... أنا جبت السعر بمكالمة دقيقة، والتسعير هنا ياخذ عشر دقايق.",
+   "أقدر أعطي «آجل 60 يوم» على صفقة 50 ألف؟ أنا ما عندي محل ولا رأس مال، مين يحميني؟",
+   "حدّي 15 ألف، طيب ليش يوريني طلبات بمئة ألف؟ علّموني من البداية أي طلب يناسب حدّي.",
+   "ودي زر «وقف الطلبات» لما أكون مشغول، بدل ما يقول لي كل أسبوع «انتهت مهلة طلبات دون عرض منك»."
+  ]
+ },
+ {
+  "persona": "Abdullah, 50, sells tiles and sanitary ware wholesale in Riyadh. He only wants orders above about 5,000 SAR, only in Riyadh region, and gets annoyed by requests that don't fit.",
+  "overall_score": 5.5,
+  "step_scores": {
+   "1_signup_login_onboarding": 5,
+   "2_choose_what_he_sells": 7,
+   "3_supplier_home": 6,
+   "4_receive_and_price_request": 5,
+   "5_after_award_deals_messages": 6.5,
+   "6_account_extras_nav_notifications": 4.5
+  },
+  "would_quit_at": "In the first week on the home feed (step 3/4). He gets alerts for small home-buyer requests and for requests outside Riyadh. He sets «الحد الأدنى لقيمة الطلب» to 5,000 in Settings, and the app saves it but then ignores it. After a few 300-SAR requests from other cities he concludes «هذا التطبيق مو لي».",
+  "issues": [
+   {
+    "step": "6 / 3 (filtering)",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/settings/page.tsx:1078-1082 (field «الحد الأدنى لقيمة الطلب (ر.س)», placeholder «0 = بدون حد أدنى») vs src/app/(dashboard)/supplier/dashboard/page.tsx:277 `p_min_value: 0, // minimum order value removed (owner 2026-11-21)`; routing migration 245_nearest_suppliers_routing.sql never reads min_order_value",
+    "problem": "The settings page still asks for a minimum order value and saves it to profiles.min_order_value. Nothing uses it: the feed passes 0 and routing ignores the column. Abdullah types 5000, presses save, and still gets 400-SAR requests. A setting that is saved and then silently ignored breaks his trust in the whole app. This is his number-one need.",
+    "fix": "Either bring the minimum back for real (feed + notify_suppliers_new_rfq skip a request when the estimated value of his lines is below it, with a soft rule for requests that have no estimate), or remove the field. The better fix is a real 'أقل قيمة طلب أقبله' with presets (بلا حد / 1,000 / 5,000 / 20,000) in onboarding and on the home 'ما تبيعه' card, plus one line on the feed: 'نخفي عنك الطلبات الأقل من 5,000 ر.س تقريباً'."
+   },
+   {
+    "step": "1 / 3 (region)",
+    "severity": "critical",
+    "where": "src/app/(auth)/register/page.tsx:86 sl1 «طلبات مطابقة لتخصصك ومنطقتك فقط»; dashboard/page.tsx:1106 «ستصلك هنا طلبات المشترين التي تطابق ما تبيعه في مدينتك.»; supabase/migrations/245_nearest_suppliers_routing.sql:5 (default «كل المنطقة»: up to 50 nearest matching suppliers) and 190/245 filter by region only when the BUYER sets target_regions / nearby_only",
+    "problem": "The seller cannot choose the area he serves. The region filter only applies when the buyer restricts it. Otherwise the request goes to the 50 nearest matching suppliers, so a Riyadh wholesaler can get Qassim or Eastern Province requests whenever few suppliers exist there. Sign-up promises 'your region only' and the empty state says 'in your city', so the copy is false. Abdullah will not deliver tiles 400 km away.",
+    "fix": "Add 'أين توصّل؟' to onboarding and settings: مدينتي فقط / منطقتي (الرياض) / مناطق أختارها / كل المملكة, or a radius slider in km around his pin. Enforce it in get_supplier_feed and in routing. Show it on the home card ('توصّل داخل منطقة الرياض · تغيير'). Make the sign-up and empty-state copy match the real rule."
+   },
+   {
+    "step": "3 / 4 (irrelevant requests)",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1113-1114 «هذا الطلب لا يناسبني» → «إخفاء هذا الطلب؟» + free-text «سبب الإخفاء (اختياري)» (textarea at 2978); the button only appears inside the request page",
+    "problem": "Hiding a request takes four steps (open the request, scroll, tap, write a reason) and teaches the system nothing. Abdullah wants to say 'too small' or 'too far' once and stop seeing such requests. A blank text box with no suggested reasons just sits empty for a 50-year-old on a phone. There is no hide action on the feed card itself.",
+    "fix": "Put a «لا يناسبني» chip on each feed card that opens one-tap reasons: «الكمية صغيرة» / «بعيد عني» / «لا أبيع هذه المادة» / «مشتري فرد». Each reason offers to update the matching rule right away: set the minimum, narrow the area, untick the product in SellWhatPicker, or stop home-buyer requests."
+   },
+   {
+    "step": "3 (feed composition)",
+    "severity": "high",
+    "where": "dashboard/page.tsx:303-311 (filters only verified_only / target_tiers / buyer regions); rfq/[id]/page.tsx:2098 «الطلب من مشتري فرد لمنزله: اكتب بلغة بسيطة...»",
+    "problem": "Home buyers («لبيتي») asking for one mixer or 20 m² of tiles go to wholesalers too. A wholesaler has no setting to say 'businesses and contractors only'. On the request page the app even coaches him to answer the home buyer in simple words, instead of letting him opt out.",
+    "fix": "Add a seller preference «من تخدم؟»: مقاولون وشركات / أفراد لمنازلهم / الكل. Respect it in routing (rfq buyer_is_home)."
+   },
+   {
+    "step": "6 (pausing)",
+    "severity": "high",
+    "where": "No pause toggle anywhere in supplier/dashboard, settings or nav.ts; the only option is the sound toggle «تنبيه صوتي عند وصول طلب جديد» (dashboard/page.tsx:1024)",
+    "problem": "At stock-taking, during Ramadan, while travelling or when out of stock, Abdullah cannot say 'stop sending me requests for a week'. The requests pile up, his ranking and response rate look bad, and the only escape is deleting his specialties, which then have to be rebuilt in the picker.",
+    "fix": "Add a big switch on the home hero, «أستقبل الطلبات: مفعّل / متوقف مؤقتاً حتى ...» with presets (يوم / أسبوع / حتى أعيد التشغيل), enforced in routing, plus a per-product 'نفدت الكمية' quick toggle."
+   },
+   {
+    "step": "1 (sign-up)",
+    "severity": "high",
+    "where": "src/app/(auth)/register/page.tsx:152 default selectedType 'contractor'; supplier entry is the bottom switch «صاحب محل أو مورد مواد؟ سجّل كمورد» (line 65); email + password required (519-535) followed by «فعّل بريدك الإلكتروني ... افحص مجلد البريد غير الهام (Junk أو Spam)» (lines 80-82)",
+    "problem": "The form opens as a buyer form, and a seller has to spot a small switch at the bottom. Then it wants an email and a password, then a confirmation link that may land in Junk. A 50-year-old trader lives on WhatsApp and his phone number, and email confirmation is where many of them drop out. The phone field is labelled «رقم الجوال (واتساب)» but is not used to sign in.",
+    "fix": "Give sellers their own landing page (/join) with sign-up by phone and WhatsApp OTP (already planned; PHONE_OTP_ENABLED flag). Drop the password and email for sellers, or make them optional later. Put the seller choice at the top of /register as two big cards instead of a footer link."
+   },
+   {
+    "step": "1 (onboarding)",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/onboarding/page.tsx:42 classHint «هل تمثّل شركة أو محلاً، أم تعمل وسيط تسعير؟ لا يمكن تغييره لاحقاً إلا بطلب من الدعم وموافقة الإدارة.»; required steps 441-451 (نوع الحساب، النشاط الرئيسي، السجل التجاري، اسم المحل، الموقع، الموقع على الخريطة، ما تبيعه); company name already asked on register (register:480)",
+    "problem": "The first thing he reads is a threat: 'cannot be changed later'. «وسيط تسعير» is jargon. A company must finish seven items, including a map pin and the 10-digit «الرقم الوطني الموحد ... يبدأ بـ7», before he can price, and the business name is asked twice (register and onboarding). Many shop owners know their old CR number, not the unified 7xxxxxxxxx one.",
+    "fix": "Remove the warning from the first screen (keep it only in the support flow). Rename the kinds: «عندي محل/شركة» vs «أجيب أسعار من السوق (بدون محل)». Pre-fill the business name from sign-up. Let him finish the profile and see real matching requests first, and ask for the CR only on his first 'سعّر'. Explain the unified number ('موجود في أعلى شهادة السجل الجديدة') or accept the old CR and convert it."
+   },
+   {
+    "step": "2 (choosing what he sells)",
+    "severity": "medium",
+    "where": "src/lib/browseCategories.ts:19-20 tiles under «التشطيبات» (hint «بلاط، رخام، دهان، جبس، أبواب وشبابيك») and sanitary under «السباكة والمياه» → «الأدوات الصحية» (lines 25-26, 147); SellWhatPicker.tsx:256-257 «افتح القائمة وعلِّم المواد التي تبيعها، أو اضغط «اختر الكل».»",
+    "problem": "His two product lines sit in two different sections, so he has to discover that sanitary ware lives under plumbing (next to pipes and pumps). Inside each section he opens lists one by one and ticks materials, with no search box ('بلاط بورسلان' → jump to it). Section → list → material is three levels for someone who just wants to say 'بلاط وأدوات صحية'.",
+    "fix": "Add a search or type box at the top of the picker («اكتب ما تبيعه: بلاط، مغاسل، خلاطات…») that ticks the matching lists. Also add trade-based packs ('محل سيراميك وأدوات صحية') at the top level, not only inside a section."
+   },
+   {
+    "step": "4 (pricing form)",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx: VAT basis «أساس الضريبة في أسعارك» (1447-1450); «مصدر السعر» / «من أين هذا السعر؟» (2743-2758); «توفّر المواد» (2730); delivery cost (2676-2686); delivery time (2694-2726); price validity «مدة صلاحية السعر» (2868-2874); per-line installation «سعر التركيب للبند» ... «اكتب 0 إن كان مشمولاً» (2400-2417); per-line warranty/brand/days/catalog (2470-2500)",
+    "problem": "Even with «خيارات أخرى (اختياري)» folded away, he still sees VAT basis, price source, availability, delivery charge, delivery time and validity on every offer. «مصدر السعر» with options like «عن طريق جهة أخرى» confuses a wholesaler who always sells from his own stock. Installation lines ask him for an amount even though a wholesaler never installs.",
+    "fix": "Remember his answers from the first offer (VAT basis, source = من مخزوني, availability, his usual delivery charge and time, validity) and show them as one summary line with a «تغيير» link. Add a profile-level 'لا أقدّم التركيب' so installation lines show 'بدون تركيب' automatically. The goal is that a typical offer is just unit prices plus «أرسل»."
+   },
+   {
+    "step": "4 (speed / re-pricing)",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx:2133 «املأ أسعاري السابقة», 2164 «املأها»; no voice input; attach is only «إرفاق ملف (كتالوج / بيانات منتج)» (1110)",
+    "problem": "He has to type every price, with no voice input («بلاط 60×60 بـ 28 ريال») and no way to send his own PDF quotation in place of the form. When the buyer edits the request, the old offer is cancelled (2116) and he has to send it again. Saved prices help, but only after he has set them up in «أسعاري».",
+    "fix": "Add a mic on each price field and an 'أرسل عرضك كصورة/PDF' option where the system reads the prices. After an edit, offer one tap to resend with the same prices. Also show a 'سعّر بنفس أسعار آخر مرة' button on the feed card."
+   },
+   {
+    "step": "3 (request card)",
+    "severity": "medium",
+    "where": "dashboard/page.tsx:1048 «الأعلى قيمة» filter shown only `...(anyEstimate ? ...)`; estimate chip «≈ X ر.س تقديرياً» only when estimateOf(rfq) > 0 (1169-1176); distance «على بُعد نحو X كم» from the city centre (1185)",
+    "problem": "The value of a request, which is what Abdullah cares about most, often doesn't show because many products have no reference price. The 'highest value' sort then disappears. He has to open each request to judge whether it is worth his time.",
+    "fix": "Always show the quantity of HIS lines on the card (e.g. «بلاط: 450 م² · مغاسل: 12 حبة»), with the estimated value when known. Keep the sort available and fall back to sorting by quantity."
+   },
+   {
+    "step": "6 (nav + naming)",
+    "severity": "medium",
+    "where": "src/lib/nav.ts:36-54 (about 13 supplier menu items incl. «ادعُ من تعرفه», «اقتراحاتك», «الاستخدام مجاني»); naming drift: nav «تخصصاتي» vs home «عدّل ما تبيعه» (dashboard:577) vs request page «المواد ضمن تخصصك» (rfq:1512) vs notification «طلب تسعير جديد يناسب تخصصك» (notifText.ts:117)",
+    "problem": "The menu is long for a phone user, and the same thing has three names (تخصصاتي / ما تبيعه / المواد ضمن تخصصك). He won't realise these are the same setting.",
+    "fix": "Use one name everywhere: «ما أبيعه». Cut the menu to 5 items: الطلبات، عروضي وصفقاتي، الرسائل، ما أبيعه وإعدادات الطلبات (min value, area, pause, customer type), حسابي. Move invite, suggestions and the free-use page under حسابي."
+   },
+   {
+    "step": "6 (notifications)",
+    "severity": "medium",
+    "where": "src/lib/notifText.ts:117 new_rfq «طلب تسعير جديد يناسب تخصصك»; settings whatsapp_notifications toggle (settings:294)",
+    "problem": "The alert says nothing he could use to decide (city, his materials, size), so he has to open every alert. WhatsApp alerts depend on the not-yet-live WhatsApp API.",
+    "fix": "Make the alert text carry «الرياض · بلاط 450 م² + مغاسل 12 · تنتهي بعد 2 يوم». Add a daily digest option for low-urgency requests, and once WhatsApp is live, send WhatsApp alerts with a direct «سعّر» link."
+   },
+   {
+    "step": "5 (deal)",
+    "severity": "low",
+    "where": "src/components/shared/DealProtection.tsx:286 «يُتاح تأكيد التسليم بعد رفع الفاتورة.»; 259 «رفع الفاتورة»; 293 confirm dialog «...cannot be undone»",
+    "problem": "Delivery cannot be confirmed until an invoice is uploaded. A wholesaler often hands the paper invoice over with the goods and has no PDF ready, so he gets stuck at «تأكيد التسليم» and the deal stays open.",
+    "fix": "Allow 'صوّر الفاتورة الآن' with the camera from the same button, or generate the invoice from the offer data with one tap (the ZATCA invoice already exists on the PO page)."
+   }
+  ],
+  "missing_features": [
+   "A minimum order value that actually filters requests (the current field is saved but ignored since 2026-11-21)",
+   "Seller-side delivery area: city / region / chosen regions / radius in km, enforced in routing and the feed",
+   "Pause receiving requests (vacation, out of stock) with an end date",
+   "Choose customer type: contractors and companies only vs home buyers",
+   "One-tap «لا يناسبني» on the feed card, with reasons that update the matching rules",
+   "Search box inside «ماذا تبيع؟» and trade-level packs (tiles + sanitary shop)",
+   "Remembered offer defaults (VAT basis, own stock, delivery fee/time, validity), so an offer is just prices + send",
+   "Profile-level 'I don't do installation'",
+   "Voice price entry, and sending a photo/PDF quotation instead of typing",
+   "Seller sign-up by phone + WhatsApp OTP with no email/password",
+   "Rich new-request alerts (city, his materials and quantities, deadline) and WhatsApp delivery",
+   "His line quantities always visible on feed cards, and a value/quantity sort that is always available",
+   "Camera invoice capture or an auto-generated invoice at delivery"
+  ],
+  "quotes": [
+   "حطيت الحد الأدنى 5000 وحفظ، وبعدين بيجيني طلب خلاط واحد بـ 150 ريال؟ طيب ليش سألتني؟",
+   "أنا بالرياض، ليش يجيني طلب من القصيم؟ ما في مكان أقول فيه أنا أوصّل الرياض بس.",
+   "كل يوم أسكّر طلبات صغيرة واحد واحد، وأكتب سبب كل مرة… أبي زر واحد يقول: لا تجيبلي مثل هذا.",
+   "بلاط في التشطيبات والمغاسل في السباكة؟ دوّرت عليها ربع ساعة.",
+   "مصدر السعر؟ أكيد من مخزوني، أنا تاجر جملة! ليش تسألني كل مرة؟",
+   "إيميل وكلمة سر ورابط تفعيل بالبريد المهمل… أعطني رقمي والواتساب وخلصنا.",
+   "الأسبوع الجاي جرد، وما أبي طلبات. وين زر الإيقاف؟",
+   "الإشعار يقول طلب جديد يناسب تخصصك… طيب كم؟ ووين؟ لازم أفتح كل واحد."
+  ]
+ },
+ {
+  "persona": "Imran, 34, a Pakistani counter worker at a plumbing and electrical shop owned by a Saudi. He uses the app in Urdu, reads Arabic product names only partly, types very little, prefers voice, and has to price between customers.",
+  "overall_score": 4.5,
+  "step_scores": {
+   "1_signup_login": 3,
+   "2_choose_what_he_sells": 5,
+   "3_supplier_home": 5,
+   "4_receive_and_price_request": 4,
+   "5_after_award_deal_invoice_payment_messages": 4,
+   "6_account_extras_prices_team_settings_notifications": 5
+  },
+  "would_quit_at": "Most likely at sign-up. Sellers have no phone/OTP path: login/page.tsx:357 sends a returning supplier to «ادخل بالبريد الإلكتروني», and the phone sign-up at line 309 makes buyer accounts only. So Imran needs an email address plus a password with an uppercase letter, a lowercase letter and a number (passwordPolicy.ts:24). He also has to choose between «شركة أو محل (بسجل تجاري)» and «وسيط تسعير». The CR belongs to his kafeel, so the copy pushes him to the wrong one (register/page.tsx:265: «ليس لديك سجل؟ اختر «وسيط تسعير»»). If he gets past that, the second place he quits is his first offer. Before «إرسال العرض» unlocks he must answer 5 to 7 separate questions (rfq/[id]/page.tsx:1262-1290), and none of the answers carry over to the next request.",
+  "issues": [
+   {
+    "step": "1 Sign-up / login",
+    "severity": "critical",
+    "where": "src/app/(auth)/login/page.tsx:309, 355-357; src/lib/features.ts:4,31; src/app/(auth)/register/page.tsx:57, 75",
+    "problem": "Phone sign-in exists only for buyers. Line 309 says «إن كان رقمك جديداً أنشأنا لك حساب مشتري». A seller is sent to «ادخل بالبريد الإلكتروني» or /join, where he needs an email, a confirmation link (register 308-337 «افتح الرابط لتفعيل حسابك… تحقق من مجلد Junk») and a strong password. Imran has a WhatsApp number but rarely uses email and won't remember «Aa1…» rules. Checking a confirmation email in Junk is a step most counter workers never finish.",
+    "fix": "Use phone + OTP for sellers too, the same way buyers sign in with their mobile (the BUYER_PHONE_LOGIN path) or via WhatsApp OTP when it is ready. Make email optional for sellers, drop the password at sign-up, and send a WhatsApp magic link as the fallback."
+   },
+   {
+    "step": "1 Sign-up / seller kind",
+    "severity": "critical",
+    "where": "src/app/(auth)/register/page.tsx:265, 432-433; src/lib/sellers.ts:79-84; src/app/(dashboard)/onboarding/page.tsx:42",
+    "problem": "The first question is «أولاً: ما نوع حسابك؟» with «تحتاج الشركة أو المحل إلى سجل تجاري». The error says «ليس لديك سجل؟ اختر «وسيط تسعير»». Imran works at a real shop, but the CR is the owner's and he doesn't have the number with him. So he picks «وسيط تسعير» / «قیمت ایجنٹ», which brings a 15k deal cap, a source shop name on every offer and a source-shop VAT question. Onboarding then says it «لا يمكن تغييره لاحقاً إلا بطلب من الدعم». A shop employee ends up permanently in the wrong account type.",
+    "fix": "Ask in plain words: «I work in a shop / I own a shop / I don't have a shop». For «I work in a shop», create a shop account (or a request to the owner) whose CR can be added later, or offer «ask your boss to invite you» (team link). Never suggest pricing agent just because a CR number is missing. Let the user switch kind himself until the first offer is sent."
+   },
+   {
+    "step": "1 Team-member path",
+    "severity": "high",
+    "where": "src/app/(auth)/register/page.tsx:223-229, 408; src/components/shared/DealProtection.tsx:246-249, 281-284, 356-358",
+    "problem": "The invite path does fit Imran: «ستسعّر الطلبات باسم الشركة… ولا تحتاج سجلاً تجارياً». It still requires email and password, though. After an award he cannot upload the invoice, confirm delivery or confirm payment: he sees «بانتظار رفع صاحب الحساب للفاتورة» and «بانتظار تأكيد صاحب الحساب للتسليم». The Saudi owner is rarely in the shop, so deals stall even though Imran is the one handing over the goods.",
+    "fix": "Let the owner give a member the right to handle deals (upload the invoice photo, confirm delivery, confirm cash received). Make team invites phone-based: the owner types Imran's mobile and Imran signs in with an OTP."
+   },
+   {
+    "step": "4 Pricing a request",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1262-1290, 115, 694, 103, 2676-2760",
+    "problem": "The send button stays locked until he has entered a price, an installation answer for each installable line («أدخل سعر التركيب (أو «لا أقدّم التركيب»)»), a delivery cost mode («حدّد تكلفة التوصيل»), a delivery time («حدّد مدة التوصيل»), the VAT basis, availability (deliberately left empty, line 115 «an explicit choice, no silent available now») and the price source. Availability, delivery mode and delivery days reset on every new request; only a per-request draft is restored (745-753). Pricing between customers means 6 or more taps-and-scrolls before «آفر بھیجیں». Plumbing and electrical fixtures (mixers, heaters, fans) often come with with_install, so he must tick «میں تنصیب نہیں کرتا» on each line, every time.",
+    "fix": "Keep seller-level defaults (usual delivery time, delivery included or extra, «I never install», availability = now, source = own stock), set once and pre-filled on every offer, with one summary line «توصيل خلال يومين · متوفر · بدون تركيب — تغيير». The happy path should be: type prices, then Send."
+   },
+   {
+    "step": "4 Pricing a request",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1363-1450, 1386-1428, 2769-2783",
+    "problem": "VAT text shows up in many places: «أساس الضريبة في أسعارك», «الأسعار شاملة الضريبة / قبل الضريبة», a convert-prices dialog at 1329 «لديك أسعار مدخلة. هل نحوّلها إلى الأساس الجديد؟», buyer-requires-VAT banners (1402, 1408) and «الصافي / ضريبة 15% / الإجمالي». In Urdu these become long sentences mixing «VAT», «ماخذ دکان» and «حتمی قیمت». Imran only knows the shelf price he tells customers. The VAT decision belongs to the owner and should be made once.",
+    "fix": "Save the VAT setting once on the profile (the owner answers it in onboarding) and hide the VAT block from the pricing screen. Show a single line «السعر الذي تكتبه = ما يدفعه الزبون». Drop the conversion dialog by always treating the typed price as the final price."
+   },
+   {
+    "step": "4 Pricing a request",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx (no mic anywhere); only src/app/(dashboard)/contractor/rfq/quick/page.tsx has voice",
+    "problem": "The persona prefers voice, and voice input exists only for buyers. The question reply (1784 «ردّك على المشتري»), notes, «ما تقدّمه (النوع، المنشأ، العلامة…)», and messages all need typing. Messages have no voice notes either.",
+    "fix": "Add a mic button to the price inputs (say «150 ریال» and it fills the field), to replies and to notes, plus voice notes in messages, all reusing the buyer-side speech code. Show ready replies first, as is already done at 1786-1792."
+   },
+   {
+    "step": "3 Supplier home",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:690-1045",
+    "problem": "On a phone, the request list (1045 «بانتظار تسعيرك») comes after the hero, four tiles, questions, the setup checklist («خطوتان لتصلك الطلبات»), the VAT question card (936 «هل منشأتك مسجّلة في ضريبة القيمة المضافة؟»), the «احفظ أسعارك في «أسعاري»» nudge, «حدّ صفقاتك», «فعّل التنبيهات» and the sound toggle. He has to scroll past around eight blocks to reach the work. Each request card (1126-1200) carries up to 8 chips: New, section, saved price, VAT invoice, sub-category, ≈ estimate, km away, offer count.",
+    "fix": "Make the first screen «طلبات تنتظر سعرك» as big tappable cards: product photo, item count, city, time left and one gold «سعّر» button. Move setup and nudges into one collapsible strip, and cap each card at 3 facts."
+   },
+   {
+    "step": "3 Supplier home / CR gate",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:620, 833, 860, 1199; src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2039-2044, 1258",
+    "problem": "A shop account cannot price at all until the CR is added («أضف السجل التجاري (مطلوب للتسعير)», «يلزم السجل للتسعير»). Imran sees requests come in but every card has a locked outline button. The CR is with the owner, so he waits and the request expires.",
+    "fix": "Allow a limited number of offers before the CR (shown as «غير موثّق») and remind the owner by WhatsApp. Alternatively, let him photograph the CR certificate and keep pricing while it is reviewed."
+   },
+   {
+    "step": "2 Choosing what he sells",
+    "severity": "medium",
+    "where": "src/components/shared/SellWhatPicker.tsx:14-17, 166-172, 256-257; src/lib/browseCategories.ts:16-38",
+    "problem": "Ten sections, then lists, then materials, with nothing pre-selected (owner rule 2026-11-27). For a plumbing + electrical shop that means opening 2 sections and ticking many lists one by one. The row checkbox and the row tap do different things: tapBox selects, tapRow only opens, which is easy to get wrong with a thumb. Ready packs («اختيار جاهز:») sit inside sections, where he may never see them. Material names fall back to Arabic when there is no Urdu translation (types/index.ts:1590).",
+    "fix": "Start with shop-type picks: «محل سباكة», «محل كهرباء», «سباكة + كهرباء», «مواد بناء»… Each one ticks the right lists in a single tap, and he then just unticks. Give product rows photos and a big tap target, and make the whole row toggle."
+   },
+   {
+    "step": "4 Pricing a request",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1130-1134, 2187-2227",
+    "problem": "Free-text buyer lines and city names arrive in Arabic. placeLabel returns c.en for Urdu (1133), so English city names appear inside Urdu text. AutoTr covers user text, but product cards still lean on Arabic names plus specs he only half reads.",
+    "fix": "Put the product photo first (as is already done) and add a big quantity + unit chip in Urdu. Use Urdu/Arabic city names, never English, in the Urdu UI, and add a «سنیں» (listen / TTS) button on each line."
+   },
+   {
+    "step": "5 After award",
+    "severity": "medium",
+    "where": "src/components/shared/DealProtection.tsx:220-226, 260, 286",
+    "problem": "The deal has 5 steps (offer chosen, invoice, delivery, receipt, payment), and «يُتاح تأكيد التسليم بعد رفع الفاتورة» blocks delivery until an invoice file is uploaded. The upload accepts PDF/JPG/PNG but has no direct-camera capture hint. A paper-invoice shop has to photograph it, find the file and upload it.",
+    "fix": "Add a one-tap «صوّر الفاتورة» button (capture=environment). Allow «سلّمت» with the invoice photo taken in the same flow, and send WhatsApp reminders for each pending step."
+   },
+   {
+    "step": "6 Account extras",
+    "severity": "medium",
+    "where": "src/lib/nav.ts:41-57; src/app/(dashboard)/onboarding/page.tsx:43 (minOrder strings defined but never rendered); src/app/(dashboard)/settings/page.tsx:296,433",
+    "problem": "The menu mixes jargon («تخصصاتي», «أسعاري», «ادعُ من تعرفه», «اقتراحاتك»). Minimum order value is buried in Settings and missing from onboarding, even though its strings exist. There is no delivery-area radius and no way to pause requests (searches for pause / vacation found nothing). His only tool is hiding each request one at a time («هذا الطلب لا يناسبني», reason «الموقع بعيد عن نطاق توصيلي» at 2970).",
+    "fix": "Add a «استقبال الطلبات: مفتوح / متوقف» switch on the home hero, a delivery radius (km or a list of cities) and a minimum order in a «إعدادات البيع» card. Use dismissal reasons (far, small qty) to suggest these settings automatically."
+   },
+   {
+    "step": "6 Notifications",
+    "severity": "low",
+    "where": "src/app/(dashboard)/settings/page.tsx:1167-1170; src/app/(dashboard)/supplier/dashboard/page.tsx:1000, 1024",
+    "problem": "WhatsApp notifications are an opt-in checkbox hidden in Settings, and browser alerts plus sound are separate toggles on the home page. A seller who never opens Settings misses new requests (deadline urgency) and misses deals.",
+    "fix": "Turn WhatsApp notifications on by default for sellers, and include a deep link in each message that opens the pricing screen directly, so he can price from WhatsApp."
+   },
+   {
+    "step": "4 Pricing a request",
+    "severity": "low",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1239, 1811",
+    "problem": "An offer can be edited only within 15 minutes («يمكنك تعديل عرضك خلال 15 دقيقة»). After a typo, the only route is withdrawing and resending, which frightens someone who types fast between customers.",
+    "fix": "Show a 5-second confirmation preview with the totals, in big Urdu numerals, before sending, and keep a clear «سحب وتعديل» path while the buyer hasn't decided."
+   }
+  ],
+  "missing_features": [
+   "Phone + OTP / WhatsApp sign-up and sign-in for sellers (no email, no password)",
+   "A plain shop-employee choice at sign-up, and phone-based team invites from the owner",
+   "A team-member right to upload the invoice photo, confirm delivery and confirm cash received",
+   "Saved offer defaults (delivery time, delivery included, no installation, availability, source) applied automatically to every offer",
+   "Voice input for prices, replies and notes; voice notes in messages; a listen (TTS) button for request lines",
+   "«Pause receiving requests» / vacation switch",
+   "Delivery area: radius or chosen cities",
+   "Minimum order value in onboarding and on the home screen (it exists only in Settings)",
+   "Shop-type one-tap starter packs (plumbing shop, electrical shop) in «ماذا تبيع؟»",
+   "Pricing from WhatsApp: a deep link into the pricing screen, or replying with prices",
+   "One-tap «صوّر الفاتورة» camera capture",
+   "Pricing with a pending CR (limited or unverified offers) instead of a hard block",
+   "A quick re-price / «same as last time» shortcut on the request card"
+  ],
+  "quotes": [
+   "میرے پاس ای میل نہیں چلتا بھائی، واٹس ایپ نمبر ہے، اسی سے کھولو نا۔",
+   "سجل تجاری تو کفیل کے پاس ہے، میں 'قیمت ایجنٹ' دبا دیا... اب ہر آفر پر دکان کا نام مانگ رہا ہے، میری اپنی دکان ہے یار!",
+   "گاہک کھڑا ہے اور یہ پوچھ رہا ہے VAT شامل ہے یا نہیں، ڈیلیوری کتنے دن، دستیاب ہے یا نہیں، تنصیب... ہر بار یہی؟ ایک بار سیٹ کر دو۔",
+   "لکھنا مشکل ہے، بس بولوں 'ایک سو پچاس' اور قیمت آ جائے۔",
+   "مال میں نے دیا، لیکن بٹن کہتا ہے 'اکاؤنٹ کے مالک کا انتظار'، مالک تو ہفتے میں ایک بار آتا ہے۔",
+   "شروع میں اتنے ڈبے ہیں، درخواستیں کہاں ہیں؟ نیچے نیچے جانا پڑتا ہے۔"
+  ]
+ },
+ {
+  "persona": "Noura, 29. She has just opened a building-materials store that sells mainly online. Company account, has a CR, not VAT-registered. This is her first B2B platform. She wants to know how she wins deals, why she loses them, and how to look trustworthy.",
+  "overall_score": 6.4,
+  "step_scores": {
+   "1_signup_login": 7,
+   "1b_onboarding_profile": 5,
+   "2_choose_what_she_sells": 6.5,
+   "3_supplier_home": 5.5,
+   "4_receive_and_price_request": 6,
+   "5_after_award_deal_invoice_delivery_payment": 6.5,
+   "5b_messages": 7,
+   "6_account_extras_nav_notifications": 5.5
+  },
+  "would_quit_at": "On the first request from a buyer who wants a tax invoice. src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1408 tells her «يشترط هذا المشتري فاتورة ضريبية. بلا رقم ضريبي يُعرض سعرك سعراً نهائياً بلا ضريبة، ويظهر عرضك ضمن العروض التي لا تُصدر فاتورة ضريبية». Onboarding already told her «أغلب طلبات الشركات تشترط فاتورة ضريبية» (onboarding/page.tsx ~line 770). Nowhere does it say whether she can still win, how buyers see her offer, or how often non-VAT offers get chosen. After two or three «لم يُختر عرضك هذه المرة» notifications she concludes the platform is not for small non-VAT sellers and stops opening requests.",
+  "issues": [
+   {
+    "step": "4 pricing / 1b onboarding",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1402,1408,1420,1437; src/app/(dashboard)/onboarding/page.tsx (supplier VAT block ~765-785)",
+    "problem": "A non-VAT seller gets repeated warnings with no reassurance and no path forward: «أغلب طلبات الشركات تشترط فاتورة ضريبية», «يشترط هذا المشتري فاتورة ضريبية… ويظهر عرضك ضمن العروض التي لا تُصدر فاتورة ضريبية», «لا يستطيع المحل غير المسجّل إصدارها». She can't tell if she is filtered out, ranked lower, or just labelled. Many new small stores are below the VAT threshold, so this hits the very seller the platform needs most.",
+    "fix": "Replace the warnings with one calm explainer card: «منشأتك غير مسجّلة في الضريبة؟ يمكنك المنافسة. سعرك يظهر نهائياً، ويستطيع المشتري اختيارك». Show the buyer-side preview of her offer card. Add an «لماذا لا أحتاج رقماً ضريبياً؟» sheet (the 375k SAR threshold) and show the warning only once per request, not three times."
+   },
+   {
+    "step": "4 pricing (understanding how to win)",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1647-1682; src/app/(dashboard)/supplier/dashboard/page.tsx:1468-1470",
+    "problem": "Feedback on a loss exists, but only after the fact and only as bands: «كان سعرك أعلى من السعر المختار بأقل من 5%», «اختار المشتري عرضاً أقل سعراً هذه المرة». Before submitting, the only signal is «سعرك قريب من متوسط السوق» (2359-2381). The «كيف تفوز بالعروض؟» tips sit at the very bottom of a 1,500-line home page, below every banner, so a first-time seller never sees them. There is no position indicator (\"you are currently 2nd of 4\") outside the blind period, and loss reasons beyond price and delivery time are never shown.",
+    "fix": "Put a «كيف يختار المشتري؟» strip (price, delivery time, completeness, verified badge, response speed) at the top of the pricing form. After sending, show live position («ترتيبك الآن: 2 من 4») until the blind period starts. On a loss, show the winning unit price per item where privacy allows, or at least which items lost and by how much. Add a monthly «أداؤك» summary: won/lost and average gap."
+   },
+   {
+    "step": "3 supplier home",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:652-1000 (welcome, member, complete-profile 826-846, CR 857-863, verification-rejected 880-896, specialties 907-910, under-review 919-925, VAT question 936-950, save-prices tip 959-960, agent cap 988, missed 1000, setup checklist 1325 «جهّز حسابك»)",
+    "problem": "A new seller sees up to 5-6 stacked banners and cards before the first request: «خطوتان لتصلك الطلبات وتبدأ التسعير», «حسابك قيد المراجعة… 24 ساعة», «هل منشأتك مسجّلة في ضريبة القيمة المضافة؟», «احفظ أسعارك في «أسعاري»», plus the checklist. Several say the same thing. «حسابك قيد المراجعة» doesn't say clearly whether she can price now, so she waits 24 hours and does nothing.",
+    "fix": "Show one prioritised «الخطوة التالية» card at a time, with the checklist collapsed inside the progress ring. Change the review card to «يمكنك التسعير الآن؛ المراجعة تضيف شارة موثّق فقط» (if true). Move the tips and «أسعاري» nudges below the request list."
+   },
+   {
+    "step": "1b onboarding",
+    "severity": "high",
+    "where": "src/app/(dashboard)/onboarding/page.tsx:43 (minOrder placeholder «مثال: 50000»), :49 steps (stepKind, stepActivity, stepLocation, stepMap, stepBiz, stepCr, stepSpecialties, stepVerify), :450 map pin required for non-individuals",
+    "problem": "One long page with about 8 required or semi-required steps, including a map pin, which is odd for an online-first store with no showroom. The minimum-order example «مثال: 50000» nudges a small store into a value that would silently filter out most requests. The activity list (sellers.ts:88-91: «محل مواد بناء / وكيل أو موزّع / شركة تجارية / مصنع») has no online-store option, and choosing «محل» changes her tier to shop.",
+    "fix": "Split into 3 short screens: where you deliver from, what you sell, then optional details. Make the map pin optional with a «أبيع أونلاين/أوصّل من مستودع» choice. Change the placeholder to a small number (e.g. 1000) and preview «سيُخفى عنك X% من الطلبات». Add an «متجر إلكتروني / بلا معرض» activity."
+   },
+   {
+    "step": "4 pricing form (required fields)",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:813-861, 1266-1287 (blocking messages), 2676-2760",
+    "problem": "Before Send works she must fill every material price, delivery cost («حدّد تكلفة التوصيل لتتمكّن من الإرسال»), delivery days, availability («حدّد توفّر المواد»), the VAT basis, and the install price on install lines. These errors show one at a time, so on a phone she taps Send, scrolls, fixes, taps again. «مصدر السعر» with its hidden «تغيير» link and the line «السعر الذي تنقله من جهة أخرى يُعرض كذلك، ولا يُعرض كعرض مباشر» is confusing jargon for a stock-holding store.",
+    "fix": "Add a sticky bottom summary of what's left («باقٍ: التوصيل، التوفّر») that jumps to each field. Default availability to the seller's last choice. Default delivery days from her profile. Hide «مصدر السعر» completely for companies unless they open advanced options."
+   },
+   {
+    "step": "6 account extras / missing controls",
+    "severity": "high",
+    "where": "src/lib/nav.ts:44-62; src/app/(dashboard)/settings/page.tsx; no accepting_requests / pause / coverage-region UI anywhere (grep found none); 'خارج نطاق مناطق تغطيتك' error at rfq/[id]/page.tsx:1024 without a settings screen that sets regions",
+    "problem": "She can't pause requests (holiday, out of stock), set a delivery range or coverage cities, or see where her coverage is defined. The error «هذا الطلب خارج نطاق مناطق تغطيتك» refers to a setting she can't find. Minimum order is buried in Settings.",
+    "fix": "Add a «استقبال الطلبات» toggle (on / paused until date) to the home hero. Add «أين توصّل؟» (cities or radius) next to «ماذا تبيع؟». Link the coverage error straight to that screen."
+   },
+   {
+    "step": "Trust / looking trustworthy",
+    "severity": "high",
+    "where": "src/app/suppliers/[id] (public profile exists; FEATURES.suppliersDirectory=false in src/lib/features.ts:27); dashboard «أضف السجل التجاري لتحصل على شارة «موثّق»» (dashboard/page.tsx:620)",
+    "problem": "She has no screen showing how buyers see her: name, badges, rating, response time. Trust signals («موثّق», «يُصدر فاتورة ضريبية», ratings) are spread across the onboarding, settings and pricing pages. No supplier page links to a 'my public profile' preview, so she can't tell what to improve.",
+    "fix": "Add «كيف يراك المشتري» to the home page: a preview of her offer card and profile with a trust checklist (CR verified, rating, on-time delivery, response speed) and one-tap fixes."
+   },
+   {
+    "step": "Naming consistency / jargon",
+    "severity": "medium",
+    "where": "src/lib/nav.ts:47 «تخصصاتي» vs picker «ماذا تبيع؟» (SellWhatPicker.tsx:232); specialties/page.tsx:24 title «تخصصاتي»; dashboard/page.tsx:643 «لوحة المورّد» vs nav «الرئيسية»/mobile «الطلبات»; deals/page.tsx:224 «رقم البيان»; rfq page 1982 «بيان الصفقة»; DealProtection:220 «الدفعة المقدّمة»",
+    "problem": "One screen has three names (تخصصاتي / ما تبيعه / ماذا تبيع؟), and the home page is called «لوحة المورّد» in one place and «الطلبات» in another. «البيان» is accounting jargon. Leftover strings like «ثم اختر تخصصاتك الدقيقة», «اختر قطاعاً واحداً على الأقل» (specialties/page.tsx:26-27) still use the old sector jargon if they render.",
+    "fix": "Use «ما أبيعه» everywhere, including the nav, and one name for the home tab. Rename «بيان الصفقة» to «ملخص الصفقة». Delete the unused sector-era strings."
+   },
+   {
+    "step": "2 choose what she sells",
+    "severity": "medium",
+    "where": "src/components/shared/SellWhatPicker.tsx:256-257, 309-312; src/app/(dashboard)/supplier/specialties/page.tsx:349-350",
+    "problem": "Three levels (section card, then list rows with separate checkbox and expand targets, then materials) with two tap zones per row. Instructions conflict: the specialties page says «علِّم القوائم… وأزل المواد التي لا تبيعها» (tick lists, then remove), but opening a list now selects nothing and asks «علِّم ما تبيعه». The «اختيار جاهز» packs are small chips she may miss. Counters like «12 من 40» mean little to her.",
+    "fix": "Use one instruction everywhere. Make the whole row one tap target that opens the list with «اختر الكل» at the top. Lead each section with the packs as large cards («أبيع كل مواد السباكة»). Add a search box («اكتب ما تبيعه: بلاط، دهان…») above the section grid."
+   },
+   {
+    "step": "5 deal: invoice before delivery",
+    "severity": "medium",
+    "where": "src/components/shared/DealProtection.tsx:250, 267-268, 286 «يُتاح تأكيد التسليم بعد رفع الفاتورة»",
+    "problem": "She has to upload an invoice before she can confirm delivery, but a non-VAT store gets no guidance on what invoice is acceptable, and the platform doesn't generate one. «تصدر الفاتورة باسم:» appears but there's no template, so she's blocked and afraid of doing it wrong.",
+    "fix": "Add «أنشئ فاتورة من بيانات الصفقة» to produce a simple (non-tax) or simplified invoice PDF from the deal, with a one-line explainer of what is accepted when she is not VAT-registered."
+   },
+   {
+    "step": "4 edit window",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:576, 1239, 1811-1819, 2920",
+    "problem": "Edits are allowed only within 15 minutes, and editing withdraws the offer («التعديل يسحب العرض: لن يراه المشتري حتى ترسله من جديد»). A first-timer who spots a mistake after 20 minutes has no way to fix it except waiting for a discount request.",
+    "fix": "Allow «خفّض السعر» any time before the deadline (already exists as a reduction path; expose it as a voluntary action). Explain the 15-minute rule before the first Send, not after."
+   },
+   {
+    "step": "6 notifications / alerts",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:1000 «فعّل التنبيهات لتصلك الطلبات فوراً», :1024 «تنبيه صوتي»; src/lib/notifText.ts:117 new_rfq",
+    "problem": "New requests reach her through in-app/push/sound, but no WhatsApp alert exists yet (blocked on the WABA token). The prompt to turn on alerts only appears after she has missed requests («انتهت مهلة … دون عرض منك»), and the new-request notification «طلب تسعير جديد يناسب تخصصك» doesn't include the deadline or value.",
+    "fix": "Ask for notification permission at the end of onboarding. Include the item count, city and deadline in the new_rfq text. Ship the WhatsApp new-request alert as the top priority once the token exists."
+   },
+   {
+    "step": "1 signup",
+    "severity": "low",
+    "where": "src/app/(auth)/register/page.tsx:265, 484-488, 432-433",
+    "problem": "A CR is required at signup («تحتاج الشركة أو المحل إلى رقم السجل التجاري»). The 10-digit unified number starting with 7 is something she may not know by heart. The password rules (8 characters, uppercase, lowercase, digit) are heavy, and there's an email-confirm step on top.",
+    "fix": "Let her save the CR later (pricing is already gated on it). Show where to find the unified number on the CR certificate. Make the phone-only path («أسرع: سجّل برقم جوالك فقط») the default for sellers."
+   }
+  ],
+  "missing_features": [
+   "A pause / holiday mode for incoming requests («استقبال الطلبات: متوقف حتى…»)",
+   "A delivery range / coverage cities setting, with the «خارج نطاق مناطق تغطيتك» error linking to it",
+   "A «كيف يراك المشتري» public-profile and offer-card preview with a trust checklist",
+   "Live competitive position after submitting («ترتيبك 2 من 4»), plus per-item loss detail or the winning price",
+   "A monthly performance summary on the home page (won/lost, average price gap, response time); analyticsNav is off",
+   "A plain explainer for non-VAT sellers (threshold, that they can still compete, buyer-side preview)",
+   "Invoice generation from deal data (simple or simplified invoice PDF) for the required invoice step",
+   "A voluntary price reduction any time before the deadline, not only within the 15-minute edit window",
+   "Voice or photo pricing (read a price list or quotation photo into per-item prices)",
+   "Bulk price upload (Excel/PDF quotation) for «أسعاري»",
+   "WhatsApp alerts for new requests and deal steps (blocked on the WABA token)",
+   "An online store / no showroom activity type, with the map pin optional",
+   "A sticky \"what's left before Send\" checklist on the pricing form",
+   "A search box in «ماذا تبيع؟»",
+   "A first-request guided walkthrough (sample request) so a new seller can practise pricing"
+  ],
+  "quotes": [
+   "كل ما أفتح طلب يطلع لي «يشترط هذا المشتري فاتورة ضريبية»… طيب أنا ما عندي رقم ضريبي لسه، يعني أسعّر وإلا أضيّع وقتي؟ محد قال لي إذا ممكن أفوز.",
+   "وصلني «لم يُختر عرضك هذه المرة» وفتحت الطلب، قال سعري أعلى بأكثر من 10%. طيب كم كان السعر الفائز؟ وأي مادة بالضبط؟ كيف أتعلّم وأنا ما أعرف وين خسرت؟",
+   "الصفحة الرئيسية فيها خمس بطاقات قبل ما أشوف أي طلب: أكملي ملفك، قيد المراجعة، الضريبة، احفظي أسعارك… ما عرفت أبدأ من وين.",
+   "«قيد المراجعة 24 ساعة»، فهمت إني ما أقدر أسعّر، فانتظرت يوم كامل وراحت علي طلبات.",
+   "أنا متجر أونلاين، ليش لازم أحط دبوس على الخريطة؟ وما لقيت «متجر إلكتروني» بين الأنواع.",
+   "حبيت أوقّف الطلبات أسبوع لأن المخزون خلص، ما لقيت أي زر لهذا.",
+   "كتبت السعر وضغطت إرسال، طلع «حدّد توفّر المواد»، صلّحته، ضغطت ثاني طلع «حدّد مدة التوصيل»… ليش ما يقول لي كل الناقص مرة وحدة؟",
+   "ودّي أشوف كيف يشوفني المشتري، هل أبان موثوقة؟ ما في صفحة توريني هذا."
+  ]
+ },
+ {
+  "persona": "Faisal, 40, sales manager at a large cement, steel and blocks distributor. Has CR and VAT registration, several branches and a sales team. Wants volume, wholesale minimums, VAT-correct invoices, his team pricing on his behalf, and coverage by region.",
+  "overall_score": 5.5,
+  "step_scores": {
+   "1_signup_login_onboarding": 6,
+   "2_choose_what_he_sells": 7,
+   "3_supplier_home": 7,
+   "4_receive_and_price_request": 5,
+   "5_after_award_deal_invoice_delivery_payment_messages": 4.5,
+   "6_account_extras_team_branches_prices_settings_notifications": 4
+  },
+  "would_quit_at": "Around the first week, when he lets his sales team work. Every salesperson gets every request with no split by branch or specialty, so they race each other («أرسلت شركتك عرضاً لهذا الطلب (ربما سعّره زميلك للتو)»). Once an offer wins, the team cannot run the deal or talk to the buyer, because the team page says «لصاحب الحساب فقط: إدارة الصفقة بعد اختيار المشتري… والمحادثات مع المشترين» (supplier/team/page.tsx:233). Faisal becomes the bottleneck for every invoice, delivery and chat. On top of that, the minimum-order setting he filled in does nothing, so small retail requests keep landing on a wholesaler. He would see the platform as a toy for small shops and drop it.",
+  "issues": [
+   {
+    "step": "6 / 4",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/settings/page.tsx:1080-1083 vs src/app/(dashboard)/supplier/dashboard/page.tsx:278; supabase/migrations/245_nearest_suppliers_routing.sql (routing has no min_order check)",
+    "problem": "The «الحد الأدنى لقيمة الطلب (ر.س)» field (placeholder «0 = بدون حد أدنى») is still shown and saved in Settings, but the feed call passes `p_min_value: 0, // minimum order value removed (owner 2026-11-21)` and routing ignores min_order_value. A distributor who sets 50,000 SAR still gets home-buyer requests for 10 bags. The setting silently does nothing, so he feels deceived and the noise stays.",
+    "fix": "Bring the minimum back for company-tier suppliers in routing and get_supplier_feed. Requests under the minimum could sit in a separate «طلبات صغيرة» tab instead of disappearing. Otherwise, remove the field from Settings. Better still, add a per-sub-category minimum quantity (e.g. steel ≥ 5 tons, cement ≥ 200 bags), since wholesalers think in quantity, not SAR."
+   },
+   {
+    "step": "5 / 6",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/team/page.tsx:233; components/shared/DealProtection.tsx:284 («بانتظار تأكيد صاحب الحساب للتسليم»); rfq/[id]/page.tsx:1912 («رسوم التوصيل للمواد المختارة بانتظار تأكيد صاحب الحساب.»); contractor/orders/[id] «يدير صاحب الحساب الفاتورة والتسليم» / «يتواصل صاحب الحساب مع المشتري في هذه الصفقة.»",
+    "problem": "Team members can only price. Everything after the award is owner-only: delivery fees, the invoice upload, delivery confirmation, payment confirmation and all buyer chats. In a real distributor the salesperson who quoted follows the deal and the accountant uploads the invoice. With 5 to 10 salespeople, the owner has to approve every step of every deal, deals stall, and buyers wait on chats.",
+    "fix": "Add role permissions: «مبيعات» runs its own deals and chats; «محاسب» uploads invoices and confirms payment; «مشرف» does everything except billing and profile. Assign each deal to the member who sent the offer, with a «حوّل الصفقة إلى زميل» action. The owner keeps a read-only view of all deals."
+   },
+   {
+    "step": "4 / 6",
+    "severity": "high",
+    "where": "supabase/migrations/245_nearest_suppliers_routing.sql:121-126 (targets = every active company_member); rfq/[id]/page.tsx:1011",
+    "problem": "Every active member is notified of every request for the company. Nothing assigns requests by branch, region or specialty (e.g. the Riyadh steel desk vs the Dammam blocks desk). Two salespeople open the same request, one sends first, and the other loses his typing with «أرسلت شركتك عرضاً لهذا الطلب (ربما سعّره زميلك للتو). أعد فتح الصفحة لتراه.»",
+    "fix": "Let the owner give each member branches and sections, and notify only matching members. Show «يسعّره الآن: أحمد» as a live lock on the request card and the pricing page. Add an «أسنده إلى…» action on each request."
+   },
+   {
+    "step": "4 / 6",
+    "severity": "high",
+    "where": "Routing in 190_edit_rfq_reroute.sql:33-40 and 245 (target_regions null = everyone; nearby_only = region/branch); 247_routing_rotation.sql:73 (fewer recent requests = more likely); dashboard/page.tsx:1105-1106",
+    "problem": "The supplier never declares where he delivers. By default he gets requests from the whole Kingdom, unless the buyer limits regions or picks nearby. Yet the empty state promises «ستصلك هنا طلبات المشترين التي تطابق ما تبيعه في مدينتك.», which is not true. The rotation also gives fewer requests to suppliers who received many in the last 7 days, which works against a high-capacity distributor who wants volume. Branches only affect region matching, not distance from each branch's pin.",
+    "fix": "Add «أين توصّل؟» with region chips plus «كل المملكة», and an optional km radius per branch. Route only inside that coverage and fix the empty-state copy to match. Weight the rotation by the supplier's declared capacity and response rate, not only by recent count."
+   },
+   {
+    "step": "5",
+    "severity": "high",
+    "where": "components/shared/DealProtection.tsx:286 «أكّد بعد تسليم كل البضاعة.» and the confirm dialog «هل سلّمت جميع بضاعة هذا الطلب إلى المشتري؟… ولا يمكن التراجع عنه.»",
+    "problem": "A deal can only be delivered all at once. Cement and steel orders go out in several trucks over days or weeks («يمكن التوريد على دفعات» exists only as a ready note in the offer). There is no way to record a partial delivery, a delivery note per truck, or partial invoices and payments. Also, «تأكيد التسليم» is locked until an invoice is uploaded («يُتاح تأكيد التسليم بعد رفع الفاتورة.»), but many distributors invoice per delivery note or at month end.",
+    "fix": "Add delivery batches: «سجّل دفعة تسليم» with quantity per line, a delivery-note photo and the driver's mobile. Let the buyer confirm each batch. Allow invoices per batch or at the end, and add an option for the invoice to follow delivery."
+   },
+   {
+    "step": "4",
+    "severity": "high",
+    "where": "rfq/[id]/page.tsx per-item card (~2150-2400): unit price / «أو الإجمالي مباشرة» / installation / «التفاصيل»; no partial-quantity field",
+    "problem": "He cannot quote part of the quantity («I can supply 300 of the 500 tons now»), give price breaks by quantity (wholesale tiers), offer an alternative brand as a separate line, or set a minimum order quantity per line. For volume orders he either over-promises or skips the line. He prices per item, so a 40-line BOQ means 40 cards on a phone.",
+    "fix": "Add an «الكمية المتاحة» field per line (default = requested), an «أضف بديلاً» sub-line, and an optional «سعر الجملة فوق كمية X». Offer a compact table mode for long requests (item, qty, unit price, total in rows) and keyboard «التالي» between price inputs."
+   },
+   {
+    "step": "4",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx:834 «حدّد هل يشمل سعرك ضريبة القيمة المضافة (15%).», :857/1281 «حدّد توفّر المواد لتتمكّن من الإرسال.», :2694 delivery days chips, :700 vatIncluded default, :103 deliveryDays '' , :115 availability ''",
+    "problem": "Every offer makes him answer the same required questions again (availability, delivery time, delivery cost mode, VAT basis), even though his answers barely change for a stock item. Delivery chips stop at «خلال أسبوع» («أخرى» needs typing), so a scheduled 3-week supply needs typing every time. Each extra required tap is friction across dozens of requests a day.",
+    "fix": "Add «إعدادات العرض الافتراضية» in Settings, synced in the DB for the whole team: usual availability, delivery days per section, delivery-fee rule (free above X SAR, otherwise Y per trip), payment terms, price validity (steel 24h, blocks 7 days), and VAT basis. Pre-fill them as already chosen, with «تغيير»."
+   },
+   {
+    "step": "6",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/prices/page.tsx (one-by-one add/update; no upload); FEATURES.livePrices=false (lib/features.ts)",
+    "problem": "«أسعاري» is the only way to price quickly, but each saved price is entered by hand (search material, pick list, unit, city, price). A distributor has a price list of 100+ SKUs in Excel and steel prices change daily. There is no bulk import and no «زِد كل أسعار الحديد 3%». Remembered prices from sent offers are kept per device in localStorage (`tsk_myprices2_`), so a colleague's phone does not see them.",
+    "fix": "Add Excel/CSV import with a downloadable template (material, unit, city, price), bulk percentage update by list or section, and a «آخر تحديث» stamp with an «حدّث أسعار الحديد اليوم» nudge. Move remembered prices to the DB under acting_uid so the whole team shares them."
+   },
+   {
+    "step": "1",
+    "severity": "medium",
+    "where": "src/app/(auth)/register/page.tsx:57 (password rule), :303 (email confirm before entry), :479-489 + src/lib/cr.ts:71 isUnifiedCr /^7[0-9]{9}$/; login/page.tsx:40 sellers sent to ?m=email",
+    "problem": "Sellers must use email, a strong password (8+ characters with uppercase, lowercase and a digit) and click an email confirmation before they see anything. Buyers get phone OTP. The CR field only accepts the new unified number starting with 7 («الرقم الوطني الموحد: 10 أرقام يبدأ بـ7»), and many sales managers know the old 1010… CR by heart and get «أدخل الرقم الوطني الموحد للمنشأة». Then onboarding asks for type, activity, CR again (ob-cr/ob-cr2), shop name, city, map pin, VAT and specialties: 8 steps before the first request.",
+    "fix": "Give sellers the same phone OTP path as buyers. Accept the old CR and convert or look up the 7… number (or tell him exactly where it is printed on the certificate). Carry the CR and name over from sign-up so onboarding never asks twice. Make the map pin optional at first and let him see live requests before finishing."
+   },
+   {
+    "step": "3 / 6",
+    "severity": "medium",
+    "where": "dashboard/page.tsx (no pause control); lib/nav.ts supplier items; settings has no availability switch",
+    "problem": "He cannot pause requests (stock-out, Ramadan or Eid shutdown, a branch closed) or mute a section temporarily. The only option is to untick specialties and re-tick them later, which loses the product exclusions he set up.",
+    "fix": "Add a «استقبال الطلبات: يعمل / متوقف حتى تاريخ» switch on the home hero, plus a per-section pause toggle in «ماذا تبيع؟». Routing skips paused suppliers and sections, and the offer page shows nothing to buyers."
+   },
+   {
+    "step": "5",
+    "severity": "medium",
+    "where": "components/shared/DealProtection.tsx:371 «يدفع لك المشتري مباشرةً؛ فالمنصة لا تستلم أي مبالغ.»; src/lib/paymentTerms.ts (on_delivery/advance/net30/net60 only)",
+    "problem": "There is no credit-account concept for repeat contractors, no PO number from the buyer on the deal, and no payment due-date tracking for «آجل 30 يوماً». Faisal sells mostly on credit to known contractors and needs to know what is overdue.",
+    "fix": "Show the buyer's PO reference and the due date on the deal, send a reminder at net30/net60 expiry, and add a «صفقات مستحقة الدفع» filter in deals. Later, a per-buyer approved credit limit."
+   },
+   {
+    "step": "3",
+    "severity": "low",
+    "where": "supplier/dashboard/page.tsx (request cards / filters «الكل / تنتهي قريباً / الأعلى قيمة»)",
+    "problem": "He cannot filter the feed by branch, region, section or quantity size, and cannot see at a glance which salesperson is handling what. The home is aimed at one person, not a sales desk.",
+    "fix": "Add filter chips for section, region or branch, «فوق X ريال» and «لم يُسند». On the company home, show a team panel: offers per member, win rate, and open deals per member."
+   },
+   {
+    "step": "4",
+    "severity": "low",
+    "where": "rfq/[id]/page.tsx «خيارات أخرى (اختياري)» → payment terms hidden",
+    "problem": "Payment terms matter a lot to B2B buyers comparing offers, but they are folded under «خيارات أخرى (اختياري)» with notes and loading fees. He may never set credit terms, which is a real competitive edge for a distributor.",
+    "fix": "Pre-fill payment terms from his defaults and show the chosen terms on the summary line above the send button."
+   },
+   {
+    "step": "1 / 2",
+    "severity": "low",
+    "where": "lib/nav.ts supplier: «تخصصاتي» label vs the picker title «ماذا تبيع؟»",
+    "problem": "The menu says «تخصصاتي» while the page and onboarding say «ماذا تبيع؟» / «ما تبيعه». The mixed wording makes him wonder whether these are two different settings.",
+    "fix": "Use one label everywhere: «ما أبيعه»."
+   }
+  ],
+  "missing_features": [
+   "A minimum order (value and/or quantity per section) that actually filters routing and the feed; today it is a dead field in Settings",
+   "Declared delivery coverage: regions or «كل المملكة» plus a km radius per branch, so routing follows it",
+   "Pause receiving requests (global, per section, or until a date)",
+   "Team roles beyond pricing: sales members who run their own deals and chats, an accountant role for invoices and payments, deal reassignment",
+   "Assigning requests to members by branch or section, and a live «يسعّره الآن» lock to stop duplicate pricing",
+   "Partial or batched deliveries with a delivery note per truck, and partial invoices",
+   "Partial-quantity quotes, alternative-brand lines, and wholesale price breaks by quantity",
+   "Default offer settings shared by the team (availability, delivery days, delivery-fee rule, payment terms, price validity)",
+   "Bulk price-list import (Excel/CSV) and bulk percentage updates for volatile items (steel)",
+   "«أسعاري» and remembered prices stored server-side and shared by the team (now partly per-device localStorage)",
+   "Phone OTP sign-up for sellers; old CR number accepted or converted",
+   "Credit tracking: buyer PO reference, due dates for net30/net60, overdue reminders",
+   "A team performance view on the company home (offers, wins, open deals per member)",
+   "Bulk or table-mode pricing for long BOQ requests on a phone",
+   "WhatsApp reply-to-price (for example, reply with prices to the new-request template) for salespeople in the field"
+  ],
+  "quotes": [
+   "حطّيت الحد الأدنى خمسين ألف بالإعدادات، وبعدها لسا بتجيني طلبات عشر شكاير أسمنت لبيت. طيب ليش الخانة موجودة أصلاً؟",
+   "عندي ثمن مندوبين، وكلهم بيوصلهم نفس الطلب بنفس الدقيقة. واحد بيسعّر والثاني بيطلعله «سعّره زميلك للتو». ضيّعنا وقت.",
+   "المندوب اللي جاب الصفقة ما بيقدر يكلّم المشتري ولا يرفع الفاتورة؟ يعني كل شي لازم يمرّ عليّ أنا؟ هذا مش نظام شركة.",
+   "الحديد بنسلّمه على خمس ست نقلات، والنظام بيقلّي «أكّد بعد تسليم كل البضاعة». طيب والنقلات اللي بالنص؟",
+   "كل عرض بيسألني نفس الأسئلة: متوفر؟ التوصيل كم يوم؟ شامل الضريبة؟ احفظوها مرة وخلص.",
+   "عندي قائمة أسعار ٢٠٠ صنف بالإكسل. بدي أرفعها مرة وحدة، مش أدخّلها صنف صنف.",
+   "قلّي «طلبات في مدينتك»، بس إجاني طلب من جيزان وأنا ما بوصّل إلا الرياض والقصيم. وين أحدد مناطقي؟",
+   "الشغلات الحلوة: «خفّض السعر» و«جدّد السعر» و«املأ أسعاري السابقة». هاي بتوفّر وقت فعلاً."
+  ]
+ },
+ {
+  "persona": "Waleed, 38. Owns a shop that sells and installs air conditioners and water heaters (مكيفات، سخانات). He works from his phone, needs to quote the unit and the installation separately, and only wants requests from districts near his shop.",
+  "overall_score": 5.2,
+  "step_scores": {
+   "1_signup_login": 4,
+   "1b_onboarding_seller_kind": 5,
+   "2_choose_what_he_sells": 5,
+   "3_supplier_home": 5,
+   "4_receive_and_price_request": 6.5,
+   "5_after_award_deal_invoice_delivery_payment": 5,
+   "5b_messages": 6,
+   "6_account_extras_prices_branches_settings_notifications": 4
+  },
+  "would_quit_at": "Most likely in the first week, in two places. (1) Requests arrive from far away. Routing is region-wide (served_regions = profile.region plus branch regions, migrations/100:312), and when a buyer does not tick «nearby» the request rotates across the whole region (migration 247), so a Riyadh-north shop gets Kharj and south-Riyadh AC jobs it cannot install. Waleed has no \"only within X km / these districts\" setting. After he dismisses a few with «الموقع بعيد عن نطاق توصيلي» (rfq/[id]/page.tsx:2970), he decides the app sends junk and stops opening it. (2) Before that: the CR gate on the first request he tries to price. «أضف سجلك التجاري لتبدأ التسعير … الرقم الوطني الموحد لمنشأتك (10 أرقام يبدأ بـ7)» (rfq/[id]/page.tsx:2042-2043; dashboard/page.tsx:861). Many shop owners know their old CR number (starting 1010…), not the 700 unified number. He is stuck at the moment of highest motivation.",
+  "issues": [
+   {
+    "step": "4/6 Coverage area",
+    "severity": "critical",
+    "where": "supabase/migrations/100_security_remediation_2026_07.sql:312-321 (served_regions); supabase/migrations/247_routing_rotation.sql:24-46,82-91; src/app/(dashboard)/supplier/dashboard/page.tsx:1046-1048; rfq/[id]/page.tsx:2970",
+    "problem": "The seller cannot limit where his requests come from. Eligibility is per REGION (the whole of Riyadh region), and only the buyer controls «nearby_only». Without it, routing goes by region cell with rotation. The onboarding district «الحي» (onboarding:657) and the map pin do not filter anything for the supplier. The home list sorts only by «الكل / تنتهي قريباً / الأعلى قيمة», with no «الأقرب». An installer, who has to drive to the site, gets a stream of requests he cannot serve. His only tool is dismissing each one with «الموقع بعيد عن نطاق توصيلي».",
+    "fix": "Add a supplier-side «أين تخدم؟» setting in onboarding and settings: a radius slider on the map (5/10/20/50 km/whole city), with optional district chips. Enforce it in notify_suppliers_for_rfq and get_supplier_feed through supplier_distance_km, and in check_offer_region_eligibility. Allow a separate, smaller radius for installation lines. Add a «الأقرب» sort and show «على بُعد X كم» on every card. Turn repeated «بعيد» dismissals into a one-tap prompt: «هل تريد تقليص نطاقك إلى X كم؟»."
+   },
+   {
+    "step": "4 Pricing gate",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2042-2044, 2057, 2067; src/app/(dashboard)/supplier/dashboard/page.tsx:833, 860-861, 1199",
+    "problem": "A shop cannot send a single price until it enters a CR number: «أضف سجلك التجاري لتبدأ التسعير»; «الرقم الوطني الموحد لمنشأتك (10 أرقام يبدأ بـ7)». This blocks him the first time he opens a matching request, which is when he is most motivated. «الرقم الوطني الموحد» is jargon to a shop owner who remembers his old CR number. The only way out is to switch to «وسيط تسعير», which is wrong for a shop and irreversible.",
+    "fix": "Let him send his first 1-3 offers on a verified phone number alone, and ask for the CR at award time, before the deal starts. Accept the old CR format and map it to the 700 number (Wathq does this), or accept a photo of the CR certificate and read it with OCR. Reword the copy: «رقم السجل التجاري (الموجود في شهادة السجل)»."
+   },
+   {
+    "step": "1 Sign-up / login",
+    "severity": "high",
+    "where": "src/app/(auth)/register/page.tsx:57, 75, 82; src/app/(auth)/login/page.tsx:356-357; src/lib/features.ts:31 (BUYER_PHONE_LOGIN only for buyers)",
+    "problem": "Sellers must register with email plus a strong password («كلمة المرور يجب أن تحتوي على 8 أحرف على الأقل، وحرف إنجليزي كبير، وحرف صغير، ورقم»), then confirm by email: «فعّل بريدك الإلكتروني … افحص مجلد البريد غير الهام (Junk أو Spam)». Login for a returning supplier is «ادخل بالبريد الإلكتروني». Buyers get phone login, but the sellers, who are the less technical side, get the harder path. Many AC-shop owners do not use email at all.",
+    "fix": "Give sellers phone and OTP sign-up and login, the same path as buyers (SMS now, WhatsApp OTP when ready). Make email optional. Drop the uppercase/lowercase rule, or remove passwords entirely for OTP sign-in."
+   },
+   {
+    "step": "2 Choosing what he sells",
+    "severity": "high",
+    "where": "src/lib/browseCategories.ts:25-28; src/types/index.ts:317-318, 344-345; src/components/shared/SellWhatPicker.tsx:232-333 (no search box); src/lib/supplierPacks.ts:87-89",
+    "problem": "His two trades sit in two different sections. ACs are under «التكييف والتهوية والحريق», in a list called «مكيفات (سبليت/مركزي/تشيلر)» that mixes split units with chillers, VRF and cooling towers. Heaters are under «السباكة والمياه» → «خزانات وسخانات مياه», mixed with GRP tanks, RO units and filters. The picker has no search, so he cannot type «سخان». He has to guess that heaters count as plumbing. The «تكييف وتبريد» pack (supplierPacks:87) ticks ducts, dampers and chilled-water insulation, which a split-unit shop does not sell. Opening a list starts with nothing ticked («افتح القائمة وعلِّم المواد التي تبيعها، أو اضغط «اختر الكل»», :257), so he must scroll through technical product names.",
+    "fix": "Put a search box at the top of «ماذا تبيع؟» («اكتب ما تبيعه: مكيف سبليت، سخان…») that ticks the matching lists across sections. Add trade-based quick picks such as «محل مكيفات وأجهزة منزلية (مكيفات سبليت/شباك، سخانات، مراوح)» and «فني تركيب». Split «مكيفات منزلية (سبليت/شباك/دولابي)» from «تكييف مركزي وتشيلرات». Move heaters out of «خزانات» into their own list. Also offer a photo or voice option: «صوّر رفوف محلك ونقترح ما تبيعه»."
+   },
+   {
+    "step": "4 Installation pricing",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2389-2417, 2848; src/app/(dashboard)/supplier/prices/page.tsx:27-32",
+    "problem": "The material-plus-installation split exists, but only when the buyer ticked «مع التركيب». If the buyer chose without it, he sees «يريدها المشتري بدون تركيب» (:2390) and cannot offer installation as an option, which is the main way an AC shop differentiates itself. The hint «مبلغ التركيب للكمية كاملة؛ اكتب 0 إن كان مشمولاً في السعر» (:2413) asks for a whole-quantity total, but installers think per unit (e.g. 150 ر.س per split unit). «أسعاري» has no installation field («السعر شامل ضريبة القيمة المضافة»), so he retypes the installation price on every offer. Installation extras are not modelled: copper pipe per metre, wall bracket, removing the old unit. «مبالغ أخرى» says «سعر التركيب يُدخَل في بطاقة كل مادة، لا هنا» but does not suggest those items.",
+    "fix": "Enter installation per unit, with an auto-calculated total. Add an optional «أقدّم التركيب (اختياري للمشتري)» on lines that did not request it, shown to the buyer as an add-on. Save a default installation price per product or list in «أسعاري» and pre-fill it. Add ready extra chips: «نحاس إضافي/م»، «قاعدة/حامل»، «فك المكيف القديم»، «زيارة معاينة»."
+   },
+   {
+    "step": "6 Settings: minimum order",
+    "severity": "high",
+    "where": "src/app/(dashboard)/settings/page.tsx:1079-1082, 433; src/app/(dashboard)/supplier/dashboard/page.tsx:271-278 («p_min_value: 0, // minimum order value removed (owner 2026-11-21)»)",
+    "problem": "Settings still shows «الحد الأدنى لقيمة الطلب (ر.س)» with placeholder «0 = بدون حد أدنى» and saves it, but the feed ignores it (p_min_value hard-coded to 0) and routing never reads it. Waleed sets 500 ر.س to avoid single-heater-element requests and keeps getting them. Once he sees one setting does nothing, he stops trusting the others.",
+    "fix": "Either remove the field, or bring it back as an honest filter that actually works. A better design: «لا تُرسل لي طلبات أقل من …» plus «الكمية صغيرة» dismiss feedback that offers to set it."
+   },
+   {
+    "step": "3 Supplier home",
+    "severity": "high",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:615-627, 826-863, 907-960, 988-1024, 1325-1475",
+    "problem": "The home page stacks up to around ten blocks before or around the request list: setup checklist («جهّز حسابك»), CR banner, verification-rejected banner, specialties nudge, under-review card, VAT question («هل منشأتك مسجّلة في ضريبة القيمة المضافة؟»), saved-prices nudge («احفظ أسعارك في «أسعاري»»), deal cap, missed-requests warning, push nudge, sound toggle, «ما تبيعه» chips, sales stats, win-rate, tips. On a phone, the one thing he came for (requests waiting for his price) is pushed down. The VAT and «أسعاري» nudges appear before he has priced anything.",
+    "fix": "Show one action at a time: a single «الخطوة التالية» card, then the request list right away. Move sales, tips and «ما تبيعه» to a second tab («نشاطي»). Show the VAT question only when he sends an offer to a company buyer that needs a VAT invoice."
+   },
+   {
+    "step": "1b Onboarding seller kind",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/onboarding/page.tsx:42, 270, 340",
+    "problem": "A scary irreversible choice comes first: «هل تمثّل شركة أو محلاً، أم تعمل وسيط تسعير؟ لا يمكن تغييره لاحقاً إلا بطلب من الدعم وموافقة الإدارة», followed by the confirm «تحديد نوع حسابك «…»؟ لا يمكن تغييره لاحقاً إلا بطلب من الدعم». «وسيط تسعير» is unfamiliar jargon. The map pin is mandatory for shops («حدّد موقع محلك على الخريطة»), but no radius is asked, so the pin does nothing visible for him.",
+    "fix": "Ask in plain words: «عندك محل؟ نعم / لا، أجيب أسعار من محلات». Make the choice changeable by himself until his first deal. Put the radius question right after the pin («تخدم لحد كم كيلو؟») so the pin has a clear purpose."
+   },
+   {
+    "step": "5 After award: invoice before delivery",
+    "severity": "medium",
+    "where": "src/components/shared/DealProtection.tsx:249-259, 286, 293",
+    "problem": "«يُتاح تأكيد التسليم بعد رفع الفاتورة»: he must upload his own invoice file (PDF or photo) before he can confirm delivery. Small installer shops often have no invoicing software. The deal steps (offer accepted → invoice → delivery → buyer receipt → payment) have no installation step: no install appointment, no «تم التركيب». Delivery and installation are collapsed into one «تسليم البضاعة». The deal page lives under /contractor/orders/[id].",
+    "fix": "Generate a ready simplified invoice from the offer data with one tap («أنشئ الفاتورة»), and keep upload as an option. For lines with installation, add «موعد التركيب» (date and time picker, sent to the buyer and calendar) and a «تم التركيب» confirmation, optionally with a photo. Move the deal route to a neutral /deals/[id]."
+   },
+   {
+    "step": "4 Offer editing and re-pricing",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2920, 2868-2874",
+    "problem": "«يمكنك تعديل عرضك خلال 15 دقيقة من إرساله». After that he can only lower the price when the buyer asks, or renew it when it expires. AC prices change with season and stock, and there is no quick «حدّث كل عروضي المفتوحة بنسبة X%». The price-validity options («24 ساعة / 3 أيام / أسبوع / شهر») are one more decision on every offer.",
+    "fix": "Allow editing an offer until the buyer opens it. Remember his preferred validity per seller and default to it. Add a bulk re-price action on «عروضي» for open offers."
+   },
+   {
+    "step": "6 Pausing / availability",
+    "severity": "medium",
+    "where": "No pause/vacation flag anywhere in src (grep for paused/vacation/accepting_requests returned nothing)",
+    "problem": "In peak summer, an installer is fully booked for weeks. He cannot pause new requests or mark himself busy, so requests keep expiring and the home page tells him off: «انتهت مهلة … في تخصصاتك هذا الأسبوع دون عرض منك» (dashboard:998). This feels like nagging and pushes him to uninstall.",
+    "fix": "Add a header switch «أستقبل طلبات / متوقف مؤقتاً حتى …» that routing and the missed-requests nag both respect. Also add an «installation only after N days» lead time that is applied to the offer automatically."
+   },
+   {
+    "step": "4 Pricing page length",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2098-2133 (banners), 2651-2884 (deadline, delivery, source, VAT, validity, «خيارات أخرى», payment terms, extras, ready notes)",
+    "problem": "For a two-line request (one split unit plus installation), the page still shows the deadline, delivery-included toggle, day chips, «من أين هذا السعر؟», a VAT breakdown, «تلتزم بسعرك حتى…», «خيارات أخرى (اختياري)», payment terms, extras and ready notes. He has to scroll a lot on a phone. Each line card also has warranty, catalogue upload, «ما تقدّمه (النوع، المنشأ، العلامة…)» and days.",
+    "fix": "Use a «سعر سريع» mode: price per line, installation per unit, delivery days chip, send. Put everything else behind one «تفاصيل إضافية». Pre-fill brand and warranty from his saved prices. Allow voice input for the free-text fields («قل السعر»)."
+   },
+   {
+    "step": "6 Notifications channel",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/settings/page.tsx:294 (whatsapp_notifications toggle); src/lib/notifText.ts:117; dashboard/page.tsx:1000, 1024",
+    "problem": "New-request alerts depend on in-app push or the sound toggle («فعّل التنبيهات لتصلك الطلبات فوراً»; «تنبيه صوتي عند وصول طلب جديد»). WhatsApp delivery is still pending (Cloud API not live). A shop owner standing in the shop does not keep a web app open, so he misses the «التسعير المبكر يرفع فرصتك» window.",
+    "fix": "Make WhatsApp the main channel for sellers as soon as the Cloud API is live: «طلب جديد: مكيف سبليت 2 طن + تركيب – حي النرجس – 4 كم» with a one-tap link to the pricing page. Until then, show a clear one-time prompt to enable push right after onboarding."
+   }
+  ],
+  "missing_features": [
+   "Seller-controlled service radius or district list (separate radius for installation lines), enforced in routing, feed and offer eligibility",
+   "«الأقرب» sort and distance shown on every request card",
+   "Phone OTP sign-up and login for sellers (email optional)",
+   "Pause / busy mode («متوقف مؤقتاً حتى…») and an installation lead-time setting",
+   "Search inside «ماذا تبيع؟», plus trade-based quick picks (محل مكيفات وأجهزة منزلية، فني تركيب)",
+   "Separate lists for home ACs vs central/chillers and for water heaters vs tanks/RO",
+   "Per-unit installation price, saved default installation price in «أسعاري», and installation extras (copper per metre, bracket, removal of the old unit, site visit)",
+   "Optional installation add-on on lines where the buyer did not ask for it",
+   "A working minimum order value (or removal of the dead field)",
+   "Auto-generated simple invoice from the offer instead of a mandatory upload",
+   "Installation appointment and «تم التركيب» step in the deal flow",
+   "Bulk re-pricing of open offers and editing until the buyer views the offer",
+   "WhatsApp request alerts with one-tap pricing",
+   "Voice input for prices and notes on the pricing page",
+   "Letting a shop price its first offers before entering a CR (CR required at award), and accepting the old CR number or a certificate photo"
+  ],
+  "quotes": [
+   "يا أخي أنا محلي في شمال الرياض، ليش توصلني طلبات من الخرج والسويدي؟ وين أحط إني أخدم بس الأحياء القريبة؟",
+   "سجّلت وكل شي، أول ما فتحت طلب قال لي «الرقم الوطني الموحد يبدأ بـ7». أنا عندي سجل رقمه 1010، وش هالرقم الثاني؟ قفلت التطبيق.",
+   "إيميل وكلمة مرور فيها حرف كبير وصغير؟ أنا ما عندي إيميل أصلاً، خلوه برقم الجوال زي الواتساب.",
+   "السخانات وين؟ دورت في الكهرباء وما لقيتها، طلعت تحت السباكة مع الخزانات. ليش ما فيه بحث أكتب «سخان» وخلاص؟",
+   "التركيب عندي بالحبة، 150 للسبليت. ليش يطلب مني المبلغ للكمية كاملة؟ وكل مرة أكتبه من جديد، ما يحفظه.",
+   "الزبون قال بدون تركيب، طيب خلني أعرض عليه التركيب كخيار، هذا اللي يميزني عن غيري.",
+   "حطيت حد أدنى 500 ريال وبرضه توصلني طلبات قطعة غيار سخان بعشرين ريال. الإعداد هذا ما يشتغل؟",
+   "في الصيف أنا مشغول شهر كامل، أبي زر أوقف فيه الطلبات بدل ما يقول لي «فاتتك طلبات».",
+   "الشاشة الرئيسية زحمة: ضريبة، أسعاري، سجل، نصائح… أنا أبي أشوف الطلبات وبس."
+  ]
+ },
+ {
+  "persona": "Abu Saleh, 58, owns a small hardware and building-supplies shop in a Riyadh neighbourhood (tools, nails, paints). He reads Arabic only, and slowly. On his phone he uses WhatsApp and calls, nothing more. He hates forms and sells by the piece.",
+  "overall_score": 4.2,
+  "step_scores": {
+   "1_signup_login_onboarding": 3,
+   "2_choose_what_he_sells": 4.5,
+   "3_supplier_home": 5,
+   "4_receive_and_price_request": 4,
+   "5_after_award_deal_invoice_payment_messages": 4,
+   "6_account_extras_prices_branches_team_settings_notifications": 5
+  },
+  "would_quit_at": "Two places. The likeliest is the sign-up form itself. A seller cannot sign up with just a phone and a code; that path is for buyers only (register/page.tsx:474, BUYER_PHONE_LOGIN applies to contractors only). So he is forced to give an email and a password with \"حرف إنجليزي كبير، وحرف صغير، ورقم\" (lib/password.ts:22). After that he has to open a confirmation link in his email (register/page.tsx:82, «فعّل بريدك الإلكتروني… افتحه لتفعيل حسابك»). Abu Saleh does not use email. If he gets past that, the second place is his first real request. He fills in the prices, presses «إرسال العرض», and is blocked: «وثّق بريدك الإلكتروني أولاً من الإعدادات (يصلك رمز على البريد)» or «خدمة الرسائل النصية متوقفة مؤقتاً» (rfq/[id]/page.tsx:1019-1023, 2068, 2085). He closes the app and goes back to WhatsApp.",
+  "issues": [
+   {
+    "step": "1 Signup",
+    "severity": "critical",
+    "where": "src/app/(auth)/register/page.tsx:474-478 (phone-only CTA shown only when selectedType==='contractor'); src/lib/password.ts:22; register/page.tsx:82-84",
+    "problem": "Sellers get the hardest sign-up in the product. Buyers sign up with «أسرع: سجّل برقم جوالك فقط (بدون كلمة مرور)». Sellers must give an email, a password with an English capital letter and a number (PASS_RULES_SUMMARY), and then confirm by email («افتحه لتفعيل حسابك… افحص مجلد البريد غير الهام (Junk أو Spam)»). Abu Saleh may not have an email address at all, and he will not understand Junk/Spam.",
+    "fix": "Use the same phone + OTP path for sellers (and WhatsApp OTP once the WABA token is live). Make email optional and ask for it later only if invoices need it. Drop the uppercase-English-letter rule for phone-OTP accounts. Count a verified phone as 'contact verified' so there is no email gate before pricing."
+   },
+   {
+    "step": "1 Login",
+    "severity": "critical",
+    "where": "src/components/auth/PhoneOtpForm.tsx:25 «هذا الرقم جديد. اكتب اسمك لإنشاء حساب مشتري.»; src/app/(auth)/login/page.tsx:357 «لديك حساب مورد؟ ادخل بالبريد الإلكتروني»",
+    "problem": "The login page opens on phone mode, which is for buyers. A new seller who types his number there gets a buyer account without knowing it. A returning seller has to spot a small text link to switch to email. Either way he ends up in the wrong account or stuck.",
+    "fix": "Make phone login role-neutral. After the OTP, a new number gets one big choice: «أبيع مواد» or «أشتري مواد». A returning seller's number goes straight to /supplier/dashboard."
+   },
+   {
+    "step": "4 Pricing (first offer)",
+    "severity": "critical",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1018-1023, 2057-2087 («أكّد بريدك الإلكتروني» / «أكّد بريدك أو وثّق جوالك» / «خدمة الرسائل النصية متوقفة مؤقتاً، فلا يمكن توثيق الجوال الآن»)",
+    "problem": "The contact check is enforced only when he presses send, after he has typed all his prices. The fallback is email, which he does not use. This is the moment of highest motivation, and it is also the moment he quits.",
+    "fix": "Verify the phone during sign-up with OTP, so this check is never hit later. If a check must stay, run it before the form opens, with one OTP button, never email."
+   },
+   {
+    "step": "1 Signup (CR)",
+    "severity": "high",
+    "where": "register/page.tsx:265, 484-488 «رقم السجل التجاري * … الرقم الوطني الموحد: 10 أرقام يبدأ بـ7»; sellers.ts:83 «شركة أو محل (بسجل تجاري)»",
+    "problem": "A shop must enter its unified national number (700…) before the account even exists. Many small shop owners know only their old CR number (starting 1010…), or the CR paper is in the office. The only alternative offered is «وسيط تسعير», a concept that does not fit a shop owner. Wathq is not live (features.ts wathqLive:false), so the field is only format-checked anyway.",
+    "fix": "Let a shop create its account without the CR. Accept the old 1010… number or a photo of the CR certificate, and ask for it the first time he sends an offer (or before the first award). Convert old numbers automatically, or let the team review them."
+   },
+   {
+    "step": "1 Onboarding",
+    "severity": "high",
+    "where": "src/app/(dashboard)/onboarding/page.tsx:441-451 (steps: نوع الحساب, النشاط الرئيسي, السجل التجاري, اسم المحل, الموقع, الموقع على الخريطة, ما تبيعه) + VAT card :203-222",
+    "problem": "He already chose «شركة أو محل» and typed the shop name and CR at sign-up. Onboarding asks again for «النشاط الرئيسي» (shop/distributor/trading company/factory), requires a map pin for companies (stepMap), and adds a VAT block with a 15-digit «3XXXXXXXXXXXXX3» field. That is 7+ steps on one long scrolling page. classHint also warns «لا يمكن تغييره لاحقاً إلا بطلب من الدعم وموافقة الإدارة», which makes him afraid to press anything.",
+    "fix": "Turn onboarding into a 3-screen wizard, one question per screen: (1) «وين محلك؟» with a 'use my location' button, so the map pin and city come from one tap; (2) «شو نوع محلك؟» using the packs (see the next issue); (3) done. Default the activity to retail_shop when he came from the shop path. Move VAT, the map fine-tuning and documents to a later 'improve your profile' card. Remove the scary 'cannot change' line."
+   },
+   {
+    "step": "2 Choose what he sells",
+    "severity": "high",
+    "where": "src/components/shared/SellWhatPicker.tsx:41-51 (packHome) + 258-272 «اختيار جاهز:» shown only inside an opened section; src/lib/supplierPacks.ts:52-56 (pack 'hardware' «عدد وأدوات وخردوات»)",
+    "problem": "The pack that describes Abu Saleh exactly («عدد وأدوات وخردوات», which already includes nails, anchors, paint, adhesives, locks and hinges) is hidden. It appears only after he guesses the right one of the 10 section cards and opens it. Most people will open «البناء» or «التشطيبات» and start ticking lists one by one.",
+    "fix": "Make the first screen of «ماذا تبيع؟» a short grid of shop types with plain names and icons: «محل عدد وخردوات», «محل كهرباء», «محل سباكة», «محل دهانات», «مواد بناء عامة»… One tap = done, and a live line shows «ستصلك طلبات: …». Keep sections, lists and materials behind «عدّل بالتفصيل»."
+   },
+   {
+    "step": "2 Choose what he sells",
+    "severity": "high",
+    "where": "src/lib/browseCategories.ts:32 (tools hint «عدد يدوية وكهربائية، مسامير، أقفال…») vs :55 store_fasteners → 'building' and :18 building hint «…مسامير وانكرات»",
+    "problem": "The tools section's hint promises «مسامير», but nails and screws are actually mapped to «البناء والإنشاءات». He opens «العدد والمعدات والسلامة» to tick nails and they are not there. Either he thinks the app does not carry them, or he never gets nail requests.",
+    "fix": "Show fasteners in both the tools and building sections (the same key in both lists), or remove «مسامير» from the tools hint. Run a 'search for a material' check: typing «مسامير» in the picker should jump to the right list."
+   },
+   {
+    "step": "2 Choose what he sells",
+    "severity": "medium",
+    "where": "SellWhatPicker.tsx:256-257, 309-312, 333 (open section → open list → tick materials → «تم»); specialties/page.tsx:349-350 «وعلِّم القوائم… وأزل المواد التي لا تبيعها»",
+    "problem": "There are three levels of nesting (section → list → material) with checkboxes at two levels. That means about 40-80 taps for a typical hardware shop. The specialties page instruction («أزل المواد») contradicts the current picker behaviour (lists open unticked, you «علِّم»). There is no search box.",
+    "fix": "Add a search field at the top («اكتب اسم المادة…») that ticks a material in place. Use one verb consistently: «علِّم». After the pack is chosen, show «أنت تبيع 120 مادة. تريد تشيل شي؟» as an optional step instead of the default."
+   },
+   {
+    "step": "Jargon (whole journey)",
+    "severity": "medium",
+    "where": "nav.ts:43 «تخصصاتي»; notifText.ts:117 «طلب تسعير جديد يناسب تخصصك»; dashboard/page.tsx:907-910 «حدّد تخصصاتك… حدّد تخصصاتي», 1146 «ضمن تخصصك»; rfq page 1512 «المواد ضمن تخصصك»",
+    "problem": "«تخصص» is office/admin vocabulary. Abu Saleh thinks «شو ببيع», not «تخصصاتي». The home page already says «ما تبيعه», so the app uses two names for one thing.",
+    "fix": "Replace every «تخصص/تخصصاتي» shown to a seller with «ما تبيعه» / «بضاعتي», including notification text and the menu item («بضاعتي» or «ماذا أبيع»)."
+   },
+   {
+    "step": "4 Pricing",
+    "severity": "high",
+    "where": "rfq/[id]/page.tsx:2730-2760 (availability * required: «متوفر الآن / يحتاج إلى تأكيد التوفّر / حسب الطلب»), 2676-2717 (delivery cost + days required), 2743-2758 «مصدر السعر», 1447 VAT basis chips, 2399-2416 install per item, 826-861 submit checks",
+    "problem": "The form has a long chain of required fields. For each item: a unit price, plus an installation price or «لا أقدّم التركيب». For the whole offer: delivery cost mode and amount, delivery days, availability, price source, and VAT basis for VAT-registered sellers. Each missing answer only shows up as a red error after «إرسال العرض» (e.g. «حدّد توفّر المواد لتتمكّن من الإرسال.»), one at a time. A slow reader scrolls up and down a very long page hunting for the field.",
+    "fix": "Give a shop smart defaults: availability = «متوفر الآن», source = «من مخزوني» (already defaulted), delivery days = his saved default, delivery = his saved policy. Show them as one summary line, «التوصيل: مجاني خلال يومين · متوفر الآن — تغيير». After he types the prices, the only thing left is one big «أرسل». Add a sticky 'what's left' bar that jumps to the missing field."
+   },
+   {
+    "step": "4 Pricing (units)",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx:2428-2457 «وحدتك» select + «وحدة خاصة: أدخل إجمالي المادة في الأعلى بنفسك.»",
+    "problem": "He sells by the piece. If the buyer asked for «كرتون» or «كيس» and he picks «قطعة», the app stops calculating and he has to multiply the total himself. That is mental arithmetic on a phone, and mistakes here cost him money.",
+    "fix": "When the unit differs, ask one question: «كم قطعة في الكرتون؟», then calculate the total and show «200 كرتون × 50 قطعة × 0.30 = 3,000 ر.س». Hide the unit option behind «التفاصيل» unless he taps «أبيع بوحدة مختلفة»."
+   },
+   {
+    "step": "4 Pricing (VAT)",
+    "severity": "medium",
+    "where": "rfq/[id]/page.tsx:1402, 1408 («يشترط هذا المشتري فاتورة ضريبية. بلا رقم ضريبي يُعرض سعرك سعراً نهائياً بلا ضريبة، ويظهر عرضك ضمن العروض التي لا تُصدر فاتورة ضريبية…»), 2907-2908; dashboard:466-468",
+    "problem": "These are long, two-clause tax sentences, and they repeat on the home page, in onboarding and in the offer form. Abu Saleh will read «لا تُصدر فاتورة ضريبية» as 'my offer is rejected'.",
+    "fix": "Use one short line with an icon: «المشتري يحتاج فاتورة ضريبية — عرضك يظهر له، لكن بدون شارة الفاتورة.» Put the details behind a «ليش؟» tap."
+   },
+   {
+    "step": "5 After award (invoice)",
+    "severity": "high",
+    "where": "src/components/shared/DealProtection.tsx:286 «يُتاح تأكيد التسليم بعد رفع الفاتورة.», 258-261 (file input PDF/image only), 1720 «الخطوة التالية: ارفع فاتورتك في خطوة الفاتورة أولاً، ثم أكّد التسليم.»",
+    "problem": "He cannot mark the goods as delivered until he uploads an invoice file. A neighbourhood shop that writes paper receipts or uses a cash register does not have a PDF. 'Upload' is foreign to him (he knows 'send a photo'). So the deal stalls in «بانتظار…» and he never reaches «صفقة ناجحة».",
+    "fix": "Rename the step to «صوّر الفاتورة» and make it a camera-first button (accept image/*, capture=environment). Also offer «أنشئ الفاتورة لي»: generate a simple invoice from the offer data (his name, CR, items, prices; VAT only if registered), which he confirms with one tap. Let him confirm delivery first and attach the invoice later, with a reminder."
+   },
+   {
+    "step": "5 After award (payment)",
+    "severity": "medium",
+    "where": "DealProtection.tsx:293, 379, 392-401 («سيُسجَّل هذا التأكيد بتاريخه ولا يمكن التراجع عنه»), 371-373 «اتفق مع المورد على طريقة الدفع… واطلب بيانات الحساب عبر الرسائل»",
+    "problem": "Every confirmation (delivered, payment received) shows a scary «لا يمكن التراجع عنه» dialog. Payment is left entirely to chat. He does not know whether to collect cash on delivery, and he is afraid of confirming money he hasn't counted yet.",
+    "fix": "Add a payment-method choice on the offer (نقداً عند الاستلام / تحويل) with a saved IBAN that shows automatically to the awarded buyer. Soften the dialogs: «تأكد إنك استلمت المبلغ كامل قبل ما تضغط»."
+   },
+   {
+    "step": "5 Messages",
+    "severity": "high",
+    "where": "src/app/(dashboard)/messages/page.tsx (no file/image input and no voice recording; the only attachment reference is the canned «أرفق الفاتورة في صفحة الصفقة من فضلك.» at :349)",
+    "problem": "The inbox is text-only. Abu Saleh's natural replies are a photo of the product or a voice note ('this is the brand I have'). Typing Arabic on a phone is slow for him, so he will move the buyer to WhatsApp, and the deal leaves the platform.",
+    "fix": "Add photo attachments (camera-first) and voice notes to the chat. Pin canned quick replies above the keyboard: «متوفر», «غير متوفر», «أقدر أوفر بديل», «السعر نهائي»."
+   },
+   {
+    "step": "3 Supplier home",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx: hero :668-760, four tiles :742-753, setup checklist «جهّز حسابك» :1325, alerts :826-1001 (CR, verification, review, VAT, saved prices, notifications, sound), sales card :1414-1460, tips «كيف تفوز بالعروض؟» :1470, tabs + filters «الكل / تنتهي قريباً / الأعلى قيمة» :1045-1048",
+    "problem": "The home page has a hero, 4 tiles, a checklist with a progress ring, priority alerts, VAT/prices nudges, a sales comparison («نسبة الفوز», «متوسط الصفقة», «% عن الشهر الماضي»), tips, request cards and offer filters. For a 58-year-old that is a dashboard, not a to-do list. The words «الأعلى قيمة» and «نسبة الفوز» mean nothing to him.",
+    "fix": "Add a 'simple mode' as the default for shops. The top shows one big card per new request («طلب جديد: مسامير 3 إنش × 20 كرتون — سعّر الآن»). Below it, «صفقات تحتاجك» in plain words. Hide the sales stats, tips and filters behind «المزيد»."
+   },
+   {
+    "step": "6 Nav & extras",
+    "severity": "medium",
+    "where": "src/lib/nav.ts:43-48 (تخصصاتي, أسعاري, فروع الشركة only:'company', فريق العمل only:'company'); src/lib/sellers.ts:82-84 (shop = 'company' kind)",
+    "problem": "A one-man shop counts as the «company» kind, so his menu shows «فروع الشركة» and «فريق العمل», which are irrelevant and add noise and doubt ('do I need to fill this?').",
+    "fix": "Hide branches and team when provider_type = retail_shop until he asks for them («عندي أكثر من محل؟»). Keep the seller menu to 4 items: الطلبات، صفقاتي، بضاعتي وأسعاري، حسابي."
+   },
+   {
+    "step": "6 Saved prices",
+    "severity": "medium",
+    "where": "src/app/(dashboard)/supplier/prices/page.tsx:27-35, 155, 274 («اختر المادة وقسمها والوحدة والسعر.» / «السعر المكتوب يدوياً… لا يظهر اقتراحاً إلا إذا طابق الاسم… تماماً»)",
+    "problem": "«أسعاري» is the key time-saver, but prices are entered one at a time, each needing material + section + unit + city/all cities. A hardware shop has hundreds of SKUs. A hand-typed name silently never matches anything.",
+    "fix": "Offer «صوّر قائمة أسعارك» or «ارفع ملف Excel» and parse it into suggested prices for him to confirm. Pre-fill the list with the materials he ticked in «ماذا تبيع؟», so he only types numbers. Also auto-save the prices from every offer he sends («احفظ أسعار هذا العرض» should default to on)."
+   },
+   {
+    "step": "Notifications",
+    "severity": "medium",
+    "where": "supabase/functions/notify/index.ts:29-38 (WhatsApp only when cfg.whatsapp_enabled, as a delayed step); dashboard/page.tsx:394-397 sound toggle off by default; notifText.ts:117",
+    "problem": "A new request reaches him through web/app push or email. He lives in WhatsApp and does not check email. If WhatsApp isn't enabled, or the delay is long, he misses the early-pricing window the app itself tells him matters («التسعير المبكر يرفع فرصتك»).",
+    "fix": "Treat WhatsApp as the main channel for sellers: a template with the item summary and a deep link straight into the pricing page, sent immediately for new requests and awards. Ideally let him reply with a price from WhatsApp for single-item requests."
+   },
+   {
+    "step": "Missing control",
+    "severity": "medium",
+    "where": "No pause / vacation option found in settings/page.tsx or supplier/dashboard/page.tsx; min order exists only deep in settings (settings/page.tsx:1081 «الحد الأدنى لقيمة الطلب (ر.س)»)",
+    "problem": "He cannot say «مسكّر هالأسبوع» or «لا تبعتلي طلبات أقل من 200 ريال» from the home page. When he travels or is busy, ignored requests make him look unresponsive, or he just uninstalls.",
+    "fix": "Add a big on/off switch on the home page («أستقبل طلبات الآن / موقف مؤقتاً حتى…»). Surface min order and delivery range («أوصّل لحد 10 كم / استلام من المحل فقط») as simple choices during onboarding or in the switch's sheet."
+   },
+   {
+    "step": "4 Pricing (hide request)",
+    "severity": "low",
+    "where": "rfq/[id]/page.tsx:1113-1115, 2964-2973 («هذا الطلب لا يناسبني» + reasons)",
+    "problem": "This works, but it sits at the bottom of a very long page, and the reasons list is optional text. He will just ignore the request instead, so the request stays in his list as 'waiting' forever.",
+    "fix": "Put a «ما عندي» button next to «سعّر الآن» on each request card on the home page, with one tap and no page visit."
+   }
+  ],
+  "missing_features": [
+   "Seller sign-up and login with phone + OTP only (WhatsApp OTP), with no email and no password",
+   "Role-neutral phone login, so a new number is asked whether he sells or buys instead of silently becoming a buyer",
+   "'What kind of shop are you?' one-tap pack chooser as the first screen of «ماذا تبيع؟» (the hardware pack already exists but is hidden inside a section)",
+   "Search box inside the «ماذا تبيع؟» picker",
+   "Smart saved defaults per seller (delivery policy, delivery days, availability, payment method) so most offers need only prices",
+   "Unit conversion helper («كم قطعة في الكرتون؟») when the seller sells by a different unit than the buyer asked",
+   "Voice input for prices and notes on the pricing page, and voice notes in chat",
+   "Photo and file attachments in messages",
+   "Camera-first «صوّر الفاتورة» and an auto-generated simple invoice from the offer; confirm delivery before the invoice is attached",
+   "Saved IBAN / payment method shown to the awarded buyer automatically",
+   "Pause / vacation switch on the home page («أستقبل طلبات / موقف مؤقتاً»)",
+   "Minimum order and delivery range shown as simple choices outside deep settings",
+   "Bulk price-list import (photo of a price list or Excel) into «أسعاري», pre-filled with the materials he sells",
+   "WhatsApp as the main real-time channel for new requests and awards, with deep links straight to the pricing screen",
+   "One-tap «ما عندي» (not for me) on request cards on the home page",
+   "Simple mode for the supplier home: one card per new request and deals that need action, with stats and tips hidden",
+   "Accepting the old CR number (1010…) or a CR photo, and asking for CR at first offer instead of at sign-up",
+   "Hiding branches and team for single-shop sellers"
+  ],
+  "quotes": [
+   "يا ابني أنا ما عندي إيميل، ليش تطلبوا مني إيميل وكلمة سر فيها حرف إنجليزي كبير؟ أنا بدي أدخل برقم جوالي زي الواتساب.",
+   "كتبت الأسعار كلها وضغطت إرسال، قالي «وثّق بريدك الإلكتروني أولاً». خلص، سكّرت التطبيق.",
+   "«الرقم الوطني الموحد يبدأ بـ7»؟ أنا سجلي رقمه 1010… والورقة بالمكتب. ليش ما تخلوني أصوّرها؟",
+   "أنا محل عدد وخردوات، فتحت «العدد والمعدات» أدوّر عالمسامير ما لقيتها! طلعت تحت «البناء والإنشاءات». مين بيعرف هالشي؟",
+   "شو يعني «تخصصاتي»؟ قول لي شو بتبيع وبس.",
+   "المشتري طالب كراتين وأنا ببيع بالحبة، صار بدي آلة حاسبة عشان أحسب الإجمالي.",
+   "«ارفع الفاتورة» قبل ما أأكد التسليم؟ أنا فاتورتي ورق من الدفتر. طيب خليني أصوّرها بالكاميرا مباشرة.",
+   "المحادثة ما فيها صورة ولا رسالة صوتية؟ خلص بقول للزبون كلمني عالواتساب أسهل.",
+   "الشاشة الرئيسية فيها مبيعات ونسبة فوز ونصائح وجداول… أنا بدي أشوف بس: في طلب جديد؟ وكم سعره؟",
+   "لما أسافر أسبوع، كيف أوقف الطلبات؟ ما لقيت زر."
+  ]
+ }
+]

@@ -26,6 +26,8 @@
 //   only_new     true = materials added to a request the supplier already had (new_rfq)
 //   resolution   the recorded outcome (dispute_resolved)     material_name  suggested material (material_rejected)
 //   reason       why (deal_closed, material_rejected)        until        also the suspension end (account_banned)
+//   rank / of    lost offer's rank among comparable offers   gap_band     '0-5'|'5-10'|'10-20'|'20+' % above the chosen
+//   reasons      buyer's award reasons (lost)                cheaper      true = the lost offer was cheaper
 
 export type NotifLocale = 'ar' | 'en' | 'ur'
 export type NotifLike = { type?: string | null; title?: string | null; body?: string | null; data?: any }
@@ -112,6 +114,74 @@ export function notifRfqLabel(d: any, locale: string): string | null {
 
 const q = (s: string, l: NotifLocale) => (l === 'en' ? `“${s}”` : `«${s}»`)
 
+// ── a lost offer (migration 299): rank, price band and the buyer's optional reasons ──
+// The supplier learns his rank among the comparable offers and how far his price was from the chosen
+// one (a band), never who won or the winner's price.
+export const LOSS_REASON_KEYS = ['price', 'delivery', 'quality', 'design', 'rating', 'specs', 'other'] as const
+const LOSS_REASONS: Record<string, Tri> = {
+  price: { ar: 'السعر الأقل', en: 'lower price', ur: 'کم قیمت' },
+  delivery: { ar: 'سرعة التوصيل', en: 'faster delivery', ur: 'تیز ڈیلیوری' },
+  quality: { ar: 'الجودة أو الماركة', en: 'quality or brand', ur: 'معیار یا برانڈ' },
+  design: { ar: 'التصميم', en: 'design', ur: 'ڈیزائن' },
+  rating: { ar: 'تقييم المورد', en: 'supplier rating', ur: 'سپلائر کی ریٹنگ' },
+  specs: { ar: 'مطابقة المواصفات', en: 'matching the specifications', ur: 'تفصیلات سے مطابقت' },
+  other: { ar: 'سبب آخر', en: 'another reason', ur: 'کوئی اور وجہ' },
+  price_higher: { ar: 'سعر أعلى من المختار', en: 'price above the chosen one', ur: 'منتخب سے زیادہ قیمت' },
+}
+export function lossReasonLabel(key: string, locale: string): string {
+  const t = LOSS_REASONS[key]
+  return t ? t[loc(locale)] : key
+}
+const AR_ORD = ['', 'الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر']
+function ordinal(n: number, l: NotifLocale): string {
+  if (l === 'ar') return AR_ORD[n] || `رقم ${n}`
+  if (l === 'ur') return `${n}`
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'
+  return `${n}${s}`
+}
+function bandText(band: string, l: NotifLocale): string | null {
+  if (band === '20+') return { ar: 'بأكثر من 20%', en: 'by more than 20%', ur: '20% سے زیادہ' }[l]
+  const m = /^(\d+)-(\d+)$/.exec(band)
+  if (!m) return null
+  return { ar: `بنسبة ${m[1]}–${m[2]}%`, en: `by ${m[1]}–${m[2]}%`, ur: `${m[1]}–${m[2]}% تک` }[l]
+}
+/**
+ * The texts of a lost offer from its params (data of a 'lost' notice, or the offer's loss_* columns:
+ * rank/of/gap_band/reasons/cheaper or loss_rank/loss_of/loss_gap_band/loss_reasons/loss_cheaper).
+ * rankLine: «كان ترتيب عرضك الثاني من 5» (null when unknown); reasonLine: why (null when unknown);
+ * tip: a short hint for next time (null when none); priceHigher: the chosen offer was cheaper.
+ */
+export function lossSummary(d: any, locale: string): { rankLine: string | null; reasonLine: string | null; tip: string | null; priceHigher: boolean } {
+  const l = loc(locale)
+  const pick = (t: Tri) => t[l]
+  const rank = num(d?.rank ?? d?.loss_rank), of = num(d?.of ?? d?.loss_of)
+  const band = str(d?.gap_band ?? d?.loss_gap_band)
+  const rawCheaper = d?.cheaper ?? d?.loss_cheaper
+  const cheaper = rawCheaper === true || rawCheaper === 'true' ? true : rawCheaper === false || rawCheaper === 'false' ? false : null
+  const rawReasons = d?.reasons ?? d?.loss_reasons
+  const reasons = (Array.isArray(rawReasons) ? rawReasons : []).map((x: any) => String(x)).filter((x: string) => x !== 'other' && LOSS_REASONS[x])
+  const rankLine = rank !== null && of !== null && rank >= 1 && of >= rank
+    ? pick({ ar: `كان ترتيب عرضك ${ordinal(rank, 'ar')} من ${of}`, en: `Your offer ranked ${ordinal(rank, 'en')} of ${of}`, ur: `آپ کی آفر ${of} میں سے ${rank} نمبر پر تھی` })
+    : null
+  const bt = band ? bandText(band, l) : null
+  const priceLine = bt ? pick({ ar: `سعرك أعلى من العرض المختار ${bt}.`, en: `Your price was higher than the chosen offer ${bt}.`, ur: `آپ کی قیمت منتخب آفر سے ${bt} زیادہ تھی۔` }) : null
+  let reasonLine: string | null = null
+  if (reasons.length) {
+    const list = reasons.map((x: string) => LOSS_REASONS[x][l]).join(l === 'en' ? ', ' : '، ')
+    reasonLine = pick({ ar: `اختار المشتري عرضاً آخر بسبب: ${list}.`, en: `The buyer chose another offer for: ${list}.`, ur: `خریدار نے دوسری آفر اس وجہ سے منتخب کی: ${list}۔` })
+    if (priceLine) reasonLine += ' ' + priceLine
+    else if (cheaper) reasonLine += ' ' + pick({ ar: 'وكان سعرك أقل من العرض المختار.', en: 'Your price was lower than the chosen offer.', ur: 'آپ کی قیمت منتخب آفر سے کم تھی۔' })
+  } else if (priceLine) reasonLine = priceLine
+  else if (cheaper === true) reasonLine = pick({ ar: 'كان سعرك أقل، واختار المشتري عرضاً آخر لأسباب غير السعر.', en: 'Your price was lower; the buyer chose another offer for reasons other than price.', ur: 'آپ کی قیمت کم تھی؛ خریدار نے قیمت کے علاوہ کسی وجہ سے دوسری آفر منتخب کی۔' })
+  else if (cheaper === false) reasonLine = pick({ ar: 'اختار المشتري عرضاً آخر لأسباب غير السعر.', en: 'The buyer chose another offer for reasons other than price.', ur: 'خریدار نے قیمت کے علاوہ کسی وجہ سے دوسری آفر منتخب کی۔' })
+  let tip: string | null = null
+  if (band) tip = pick({ ar: 'جرّب مراجعة أسعارك لهذه المواد.', en: 'Consider reviewing your prices for these materials.', ur: 'ان اشیاء کی اپنی قیمتوں پر نظرثانی کریں۔' })
+  else if (reasons.includes('delivery')) tip = pick({ ar: 'جرّب تقديم مدة توصيل أقصر في عروضك القادمة.', en: 'Try offering a shorter delivery time next time.', ur: 'اگلی بار کم ڈیلیوری وقت پیش کریں۔' })
+  else if (reasons.includes('specs') || reasons.includes('quality')) tip = pick({ ar: 'وضّح الماركة والمواصفات في عرضك القادم.', en: 'State the brand and specifications clearly in your next offer.', ur: 'اگلی آفر میں برانڈ اور تفصیلات واضح کریں۔' })
+  else if (reasons.includes('rating')) tip = pick({ ar: 'أكمل ملفك ووثّق نشاطك لرفع ثقة المشترين.', en: 'Complete your profile and verify your business to build buyer trust.', ur: 'خریداروں کا اعتماد بڑھانے کے لیے اپنا پروفائل مکمل اور کاروبار کی تصدیق کریں۔' })
+  return { rankLine, reasonLine, tip, priceHigher: !!band }
+}
+
 // ── titles that need no parameter (also used for old notices) ──
 const TITLES: Record<string, Tri> = {
   new_rfq: { ar: 'طلب تسعير جديد يناسب تخصصك', en: 'New price request in your specialty', ur: 'آپ کے شعبے کی نئی قیمت کی درخواست' },
@@ -123,6 +193,7 @@ const TITLES: Record<string, Tri> = {
   info_request: { ar: 'طلب معلومات إضافية', en: 'More information requested', ur: 'مزید معلومات کی درخواست' },
   info_response: { ar: 'ردّ على طلب المعلومات', en: 'Reply to your information request', ur: 'معلومات کی درخواست کا جواب' },
   award: { ar: 'اختار المشتري عرضك', en: 'The buyer chose your offer', ur: 'خریدار نے آپ کی آفر منتخب کی' },
+  lost: { ar: 'لم يُختر عرضك هذه المرة', en: 'Your offer was not chosen this time', ur: 'اس بار آپ کی آفر منتخب نہیں ہوئی' },
   not_selected: { ar: 'لم يُختر عرضك هذه المرة', en: 'Your offer was not chosen this time', ur: 'اس بار آپ کی آفر منتخب نہیں ہوئی' },
   rfq_cancelled: { ar: 'أُلغي طلب التسعير', en: 'The price request was cancelled', ur: 'قیمت کی درخواست منسوخ ہو گئی' },
   extras_confirm: { ar: 'أكّد رسوم التوصيل للمواد التي فزت بها', en: 'Confirm delivery fees for the materials you won', ur: 'جیتی ہوئی اشیاء کی ڈیلیوری فیس کی تصدیق کریں' },
@@ -246,6 +317,14 @@ function body(key: string, d: any, l: NotifLocale): string | null {
     case 'not_selected':
       if (!L) return null
       return pick({ ar: `اختار المشتري مورداً آخر في ${L}. افتح الطلب لترى الفرق عن السعر المختار.`, en: `The buyer chose another supplier for ${L}. Open the request to see how your price compares with the chosen one.`, ur: `خریدار نے ${L} کے لیے دوسرا سپلائر منتخب کیا۔ منتخب قیمت سے اپنا فرق دیکھنے کے لیے درخواست کھولیں۔` })
+    case 'lost': {
+      if (!L) return null
+      const ls = lossSummary(d, l)
+      const head = ls.rankLine
+        ? pick({ ar: `${ls.rankLine} في ${L}.`, en: `${ls.rankLine} on ${L}.`, ur: `${L} میں ${ls.rankLine}۔` })
+        : pick({ ar: `اختار المشتري عرضاً آخر في ${L}.`, en: `The buyer chose another offer on ${L}.`, ur: `خریدار نے ${L} میں دوسری آفر منتخب کی۔` })
+      return ls.reasonLine ? `${head} ${ls.reasonLine}` : head
+    }
     case 'rfq_cancelled':
       if (!L) return null
       return pick({ ar: `ألغى المشتري ${L}، فأُغلق عرضك عليه.`, en: `The buyer cancelled ${L}, so your offer on it was closed.`, ur: `خریدار نے ${L} منسوخ کر دی، اس لیے آپ کی آفر بند ہو گئی۔` })

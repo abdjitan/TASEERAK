@@ -11,10 +11,13 @@
 // Focus stays inside the open dialog (Tab cycles, the page behind is inert) and returns to the
 // control that opened it when it closes (UX-106).
 import { createRoot } from 'react-dom/client'
-import { useEffect, useRef, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type ReactElement } from 'react'
 import { Info, Check, AlertCircle, type LucideIcon } from 'lucide-react'
 
-type Opts = { danger?: boolean; okLabel?: string; cancelLabel?: string; title?: string; dismissValue?: null }
+// chips (migration 299): an optional multi-choice question inside the dialog (e.g. «why this offer?»);
+// onChips receives the chosen keys when the person confirms. Never required to confirm.
+type Chip = { key: string; label: string }
+type Opts = { danger?: boolean; okLabel?: string; cancelLabel?: string; title?: string; dismissValue?: null; chips?: Chip[]; chipsTitle?: string; onChips?: (keys: string[]) => void }
 export type NotifyTone = 'info' | 'success' | 'error'
 type NotifyOpts = { tone?: NotifyTone; okLabel?: string; title?: string }
 
@@ -30,6 +33,9 @@ function Dialog({ message, opts, done }: { message: string; opts: Opts; done: (v
   const okRef = useRef<HTMLButtonElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const l = labels()
+  const [picked, setPicked] = useState<string[]>([])
+  const toggle = (k: string) => setPicked(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k]))
+  const confirm = () => { if (opts.onChips && picked.length) { try { opts.onChips(picked) } catch { /* optional */ } } done(true) }
   useEffect(() => {
     // destructive: the safe choice has the focus
     ;(opts.danger ? cancelRef.current : okRef.current)?.focus()
@@ -44,9 +50,25 @@ function Dialog({ message, opts, done }: { message: string; opts: Opts; done: (v
         className={`w-full max-w-sm rounded-2xl bg-white shadow-2xl border-t-4 ${opts.danger ? 'border-[#B42318]' : 'border-[#D4A543]'} p-5 animate-fade-in`}>
         {opts.title && <h2 className="text-base font-bold text-[#071827] mb-1.5">{opts.title}</h2>}
         <p className="text-[15px] leading-relaxed text-[#071827] whitespace-pre-line">{message}</p>
+        {opts.chips && opts.chips.length > 0 && (
+          <div className="mt-4 pt-3 border-t border-[#E7E2D6]">
+            {opts.chipsTitle && <p className="text-[13px] font-semibold text-[#0B2438] mb-2">{opts.chipsTitle}</p>}
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={opts.chipsTitle || undefined}>
+              {opts.chips.map(c => {
+                const on = picked.includes(c.key)
+                return (
+                  <button key={c.key} type="button" aria-pressed={on} onClick={() => toggle(c.key)}
+                    className={`px-3 py-1.5 rounded-full text-[13px] border transition-colors ${on ? 'bg-[#0B2438] text-white border-[#0B2438]' : 'bg-white text-[#0B2438] border-[#D9D2C3] hover:border-[#D4A543]'}`}>
+                    {c.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
         <div className="mt-5 flex gap-2">
           {/* the shared button classes (round-4 UX-103): gold main action, red only when destructive */}
-          <button ref={okRef} type="button" onClick={() => done(true)}
+          <button ref={okRef} type="button" onClick={confirm}
             className={`${opts.danger ? 'btn-danger' : 'btn-primary'} flex-1 text-sm`}>
             {opts.okLabel || l.ok}
           </button>

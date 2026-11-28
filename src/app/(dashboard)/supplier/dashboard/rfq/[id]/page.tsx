@@ -37,6 +37,10 @@ import PartialExtrasConfirm from '@/components/shared/PartialExtrasConfirm'
 import { PAYMENT_TERMS } from '@/lib/paymentTerms'
 import { compressImage } from '@/lib/compressImage'
 import { askConfirm } from '@/lib/askConfirm'
+import { lossSummary } from '@/lib/notifText'
+
+// migration 299: the offer carries computed loss details (rank / price band / reasons)
+const hasLossInfo = (o: any): boolean => !!o && (o.loss_rank != null || o.loss_gap_band != null || o.loss_cheaper != null || (Array.isArray(o.loss_reasons) && o.loss_reasons.length > 0))
 import { expectedDeliveryDate, memberDealsNote } from '@/lib/dealStage'
 // Arabic-Indic / Persian digits and «٫» from Arabic and Urdu keyboards → 12.5 (type=number refused them silently)
 const latinNum = (v: string) => String(v ?? '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٫,]/g, '.').replace(/[^0-9.]/g, '')
@@ -1663,7 +1667,19 @@ export default function SupplierRFQPage() {
                 {!isMember && <button type="button" onClick={() => openConversation()} className="mt-2 inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl font-bold text-white text-sm" style={{ background: '#0B2438' }}>{L('Message the buyer', 'خریدار کو پیغام بھیجیں', 'راسل المشتري')}</button>}
               </div>
             )}
-            {oc === 'lost' && !declinedOpen && (
+            {/* migration 299: the honest loss card (rank among comparable offers, price band, the buyer's reasons; never who won) */}
+            {oc === 'lost' && !declinedOpen && hasLossInfo(existingOffer) && (() => {
+              const ls = lossSummary(existingOffer, locale)
+              return (
+                <div className="mt-3 text-start rounded-xl border border-[#E7E2D6] bg-[#FAF7F0] p-3.5">
+                  {ls.rankLine && <p className="text-sm font-bold text-[#0B2438] leading-relaxed">{ls.rankLine}</p>}
+                  {ls.reasonLine && <p className="text-[13px] text-gray-700 mt-1 leading-relaxed">{ls.reasonLine}</p>}
+                  {ls.tip && <p className="text-[13px] font-semibold text-[#8F6820] mt-1.5 leading-relaxed">{ls.tip}</p>}
+                  {ls.priceHigher && <Link href="/supplier/prices" className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[#8F6820] hover:underline">{L('Update my saved prices', 'میری محفوظ قیمتیں اپ ڈیٹ کریں', 'حدّث أسعاري المحفوظة')} <span aria-hidden="true">{FWD}</span></Link>}
+                </div>
+              )
+            })()}
+            {oc === 'lost' && !declinedOpen && !hasLossInfo(existingOffer) && (
               <div className="mt-2">
                 <p className="text-[13px] text-gray-600 leading-relaxed">
                   {lostReason === 'price'

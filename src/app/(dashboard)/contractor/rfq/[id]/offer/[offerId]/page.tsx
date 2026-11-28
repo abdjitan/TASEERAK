@@ -23,6 +23,7 @@ import { SourceShopBadge } from '@/components/rfq/SourceShop'
 import { dbMessage } from '@/lib/dbMessage'
 import { useEnsureVerified } from '@/components/shared/VerifyGate'
 import { askConfirm } from '@/lib/askConfirm'
+import { awardReasonChips, saveAwardReasons } from '@/lib/awardReasons'
 import { useHomeBuyer } from '@/components/buyer/useHomeBuyer'
 import { cleanArName, getPlaceLabel } from '@/lib/displayName'
 import { arMaterials } from '@/lib/text'
@@ -192,14 +193,16 @@ export default function OfferDetailPage() {
       ? '\n\n' + L('This offer’s price has expired. Confirm the price with the supplier in messages before choosing it.', 'اس آفر کی قیمت کی مدت ختم ہو گئی ہے۔ منتخب کرنے سے پہلے پیغامات میں سپلائر سے قیمت کنفرم کریں۔', 'انتهت صلاحية سعر هذا العرض. تأكّد من السعر مع المورد عبر الرسائل قبل اختياره.') : ''
     // round-7 UX-003: a request that needs a tax invoice, an offer without one
     const noTax = noTaxOffer
+    let reasons: string[] = []  // «لماذا اخترت هذا العرض؟» (optional, migration 299)
     const nt = noTax ? '\n\n' + L('This supplier does not issue a tax invoice, and you asked for a tax invoice.', 'یہ سپلائر ٹیکس انوائس جاری نہیں کرتا، اور آپ نے ٹیکس انوائس مانگی تھی۔', 'هذا المورد لا يُصدر فاتورة ضريبية، وقد طلبتَ فاتورة ضريبية.') : ''
     if (!(await askConfirm(L(
       `Choose the offer from ${who} for ${total} SAR (${vatTag(offer, 'en')})?\nWe will tell the other suppliers and close the request, and a deal opens with this supplier.${gone}${nt}`,
       `${who} کی آفر ${total} ریال (${vatTag(offer, 'ur')}) میں منتخب کریں؟\nہم باقی سپلائرز کو بتا دیں گے اور درخواست بند ہو جائے گی، اور اس سپلائر کے ساتھ ڈیل کھل جائے گی۔${gone}${nt}`,
       `اختيار عرض ${who} بمبلغ ${total} ر.س (${vatTag(offer, 'ar')})؟\nسنُبلغ بقية الموردين ويُغلق الطلب، وتُفتح صفقة مع هذا المورد.${gone}${nt}`),
-      { okLabel: noTax ? L('Yes, choose it without a tax invoice', 'ہاں، ٹیکس انوائس کے بغیر منتخب کریں', 'نعم، أختاره دون فاتورة ضريبية') : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض'), cancelLabel: L('Go back', 'واپس', 'تراجع') }))) return
+      { okLabel: noTax ? L('Yes, choose it without a tax invoice', 'ہاں، ٹیکس انوائس کے بغیر منتخب کریں', 'نعم، أختاره دون فاتورة ضريبية') : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض'), cancelLabel: L('Go back', 'واپس', 'تراجع'), ...awardReasonChips(locale), onChips: (k: string[]) => { reasons = k } }))) return
     setActing(true)
     const supabase = createClient()
+    await saveAwardReasons(supabase, String(id), reasons)
     const { error } = await supabase.rpc('accept_offer', { p_offer_id: offerId })
     if (error) { setActing(false); showErr(dbMessage(error, L('Could not choose the offer; it may already be chosen. Refresh the page.', 'آفر منتخب نہیں ہو سکی؛ شاید پہلے ہی منتخب ہو چکی ہے۔ صفحہ ریفریش کریں۔', 'تعذّر اختيار العرض، وقد يكون اختير مسبقاً. حدّث الصفحة.'))); return }
     router.push(`/contractor/orders/${offerId}?new=1`)
