@@ -14,6 +14,7 @@ import { tierLabel, COMPANY_ACTIVITIES } from '@/lib/sellers'
 import Glyph from '@/components/shared/Glyph'
 import { askConfirm } from '@/lib/askConfirm'
 import AccountModeration from '@/components/admin/AccountModeration'
+import ResetLinkButton from '@/components/admin/ResetLinkButton'
 import { countryAr, outsideSaudi } from '@/lib/countries'
 
 const RFQ_STATUS: Record<string, string> = { open: 'مفتوح', closed: 'مغلق', awarded: 'تمّ اختيار العرض', cancelled: '✕ ملغي', expired: 'منتهي' }
@@ -243,7 +244,8 @@ export default function AdminUserDetail() {
           {/* Password */}
           {showPw && (
             <div className="mt-4 p-4 bg-amber-50 rounded-xl border border-amber-200">
-              <div className="text-xs text-amber-700 mb-2"><Glyph e="⚠" /> تعيين كلمة مرور جديدة لهذا الحساب — أبلغ صاحبه بها.</div>
+              <ResetLinkButton userId={id} />
+              <div className="text-xs text-amber-700 mb-2"><Glyph e="⚠" /> أو: تعيين كلمة مرور جديدة لهذا الحساب — أبلغ صاحبه بها.</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <input type="text" value={pw} onChange={(e: any) => setPw(e.target.value)} className="input-field font-mono" placeholder="كلمة المرور الجديدة" dir="ltr" />
                 <input type="text" value={pwConfirm} onChange={(e: any) => setPwConfirm(e.target.value)} className="input-field font-mono" placeholder="تأكيد" dir="ltr" />
