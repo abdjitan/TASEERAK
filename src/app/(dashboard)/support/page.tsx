@@ -1,14 +1,14 @@
 'use client'
-// «الدعم» (owner 2026-11-16): one place to reach Taseerak — the company WhatsApp, or a message to
-// the admin team (support_messages thread, answered from /admin/users/<id>).
+// «الدعم» (owner 2026-11-16): one place to reach Taseerak — a message to the admin team
+// (support_messages thread, answered from /admin/users/<id>). The WhatsApp button was removed
+// (owner 2026-11-28): visitors use the public contact form at /contact.
 // ?topic=kind pre-fills a request to change the account type (company ↔ pricing agent), which only
 // the admin can approve.
 // Inside the app shell (menu + bottom bar, UX-033). A suspended or not-yet-verified seller (the
 // middleware lets them reach this page) gets the simple gate header with «back» instead. Visitors
-// (signed out) reach it too: WhatsApp is offered and the thread asks them to sign in (round-6 UX-036).
+// (signed out) reach it too: they are pointed to /contact (round-6 UX-036, owner 2026-11-28).
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { MessageCircle } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useTranslation } from '@/i18n'
 import SupportThread from '@/components/shared/SupportThread'
@@ -21,9 +21,6 @@ import { storedBuyerType } from '@/lib/buyerType'
 import GateHeader from '../verify/GateHeader'
 import { isSellerVerified } from '@/components/shared/verifyRule'
 import { crSupportMessage, crSupportNote } from '@/lib/cr'
-import { OPERATOR } from '@/lib/legal'
-
-const SUPPORT_WHATSAPP = '12135614366'
 
 export default function SupportPage() {
   return <Suspense fallback={<PageLoader variant="thread" />}><Support /></Suspense>
@@ -79,8 +76,6 @@ function Support() {
     : topic === 'login' ? L('I signed up with my mobile number and the sign-in message does not arrive, and there is no email on my account. My registered mobile number: ', 'میں نے اپنے موبائل نمبر سے رجسٹر کیا تھا اور سائن اِن کا پیغام نہیں پہنچ رہا، اور میرے اکاؤنٹ میں کوئی ای میل نہیں۔ میرا رجسٹرڈ موبائل نمبر: ', 'سجّلت برقم جوالي ولا تصلني رسالة الدخول، ولا يوجد بريد في حسابي. رقم جوالي المسجّل: ')
     : topic === 'sms' ? L('The verification text message does not reach my mobile. ', 'تصدیقی ٹیکسٹ میسج میرے موبائل پر نہیں پہنچ رہا۔ ', 'لا تصل رسالة رمز التحقق إلى جوالي. ')
     : ''
-  // the WhatsApp text carries the topic, so a signed-out visitor does not retype it (round-8 UX-016)
-  const waText = encodeURIComponent(L('Hello Taseerak, I need help with: ', 'السلام علیکم تسعیرک، مجھے مدد چاہیے: ', 'مرحباً تسعيرك، أحتاج مساعدة بخصوص: ') + prefill)
 
   if (!loaded) return <PageLoader variant="thread" />
 
@@ -99,7 +94,7 @@ function Support() {
       <div className={atGate ? '' : 'sr-only'}>
         <h1 className="text-2xl font-bold text-[#071827]">{L('Support', 'سپورٹ', 'الدعم')}</h1>
       </div>
-      <p className="text-sm text-gray-600">{L('Reach the Taseerak team on WhatsApp, or send a message to the admin team here.', 'تسعیرک ٹیم سے واٹس ایپ پر رابطہ کریں، یا یہاں انتظامیہ کو پیغام بھیجیں۔', 'تواصل مع فريق تسعيرك على واتساب، أو أرسل رسالة إلى الإدارة من هنا.')}</p>
+      <p className="text-sm text-gray-600">{L('Send a message to the Taseerak team here; the reply reaches you in your account.', 'یہاں تسعیرک ٹیم کو پیغام بھیجیں؛ جواب آپ کو آپ کے اکاؤنٹ میں ملے گا۔', 'أرسل رسالة إلى فريق تسعيرك من هنا، ويصلك الرد في حسابك.')}</p>
 
       <div className="bg-white rounded-2xl p-5 sm:p-6 border border-gray-100 shadow-sm">
         <h2 className="text-lg font-bold text-[#0B2438] mb-1">{L('Message the admin team', 'انتظامیہ کو پیغام', 'رسالة إلى الإدارة')}</h2>
@@ -108,23 +103,13 @@ function Support() {
           <p className="text-[13px] text-warn-text bg-warn-bg border border-warn-border rounded-lg p-2 mb-3">{L('Changing the account type needs the admin’s approval. Tell us why; we may ask for documents.', 'اکاؤنٹ کی قسم بدلنے کے لیے انتظامیہ کی منظوری ضروری ہے۔ وجہ بتائیں؛ ہم دستاویزات مانگ سکتے ہیں۔', 'تغيير نوع الحساب يحتاج موافقة الإدارة. اذكر السبب، وقد نطلب منك مستندات.')}</p>
         )}
         {topic === 'cr' && (
-          <p className="text-[13px] text-warn-text bg-warn-bg border border-warn-border rounded-lg p-2 mb-3" role="note">{crSupportNote(locale)}{' '}{L('Send the photo over WhatsApp (below), and write your message here.', 'تصویر نیچے واٹس ایپ پر بھیجیں، اور اپنا پیغام یہاں لکھیں۔', 'أرسل الصورة عبر واتساب (أدناه)، واكتب رسالتك هنا.')}</p>
+          <p className="text-[13px] text-warn-text bg-warn-bg border border-warn-border rounded-lg p-2 mb-3" role="note">{crSupportNote(locale)}{' '}{L('Write your message here; the team will tell you how to send the photo.', 'اپنا پیغام یہاں لکھیں؛ ٹیم آپ کو بتائے گی کہ تصویر کیسے بھیجیں۔', 'اكتب رسالتك هنا، وسيخبرك الفريق بطريقة إرسال الصورة.')}</p>
         )}
         {userId
           ? <SupportThread userId={userId} viewerRole="user" initialText={prefill} />
-          : <p className="text-sm text-gray-600">{L('Sign in to message the team, use WhatsApp below, or email us at', 'ٹیم کو پیغام بھیجنے کے لیے سائن اِن کریں، نیچے واٹس ایپ استعمال کریں، یا ہمیں ای میل کریں:', 'سجّل الدخول لمراسلة الفريق، أو استخدم واتساب أدناه، أو راسلنا بالبريد على')} <a href={'mailto:' + OPERATOR.email} dir="ltr" className="inline-flex items-center min-h-[44px] font-bold text-[#8F6820] underline">{OPERATOR.email}</a></p>}
+          : <p className="text-sm text-gray-600">{L('Sign in to message the team from your account, or', 'اپنے اکاؤنٹ سے ٹیم کو پیغام بھیجنے کے لیے سائن اِن کریں، یا', 'سجّل الدخول لمراسلة الفريق من حسابك، أو')} <a href="/contact" className="inline-flex items-center min-h-[44px] font-bold text-[#8F6820] underline">{L('write to us without an account', 'بغیر اکاؤنٹ کے ہمیں لکھیں', 'راسلنا دون حساب')}</a></p>}
       </div>
 
-      <a href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${waText}`} target="_blank" rel="noopener noreferrer"
-        className="flex items-center justify-between gap-3 rounded-2xl p-4 text-white transition hover:brightness-110"
-        style={{ background: 'linear-gradient(120deg,#071827,#0B2438)' }}>
-        <div className="min-w-0">
-          <div className="font-bold flex items-center gap-2"><MessageCircle className="w-5 h-5 text-[#F5C55B]" aria-hidden />{L('Message the Taseerak team on WhatsApp', 'تسعیرک ٹیم کو واٹس ایپ پر پیغام بھیجیں', 'راسل فريق تسعيرك على واتساب')}</div>
-          <div className="text-[13px] text-[#C7CED6] mt-0.5">{/* round-7 UX-204 */}<span dir="ltr">+1 213 561 4366</span>: {L('Taseerak’s official WhatsApp Business number (it starts with +1 and shows the name Taseerak)', 'تسعیرک کا سرکاری واٹس ایپ بزنس نمبر (یہ +1 سے شروع ہوتا ہے اور تسعیرک کے نام سے دکھائی دیتا ہے)', 'رقم تسعيرك الرسمي على واتساب للأعمال (يبدأ بـ ‎+1 ويظهر باسم تسعيرك)')}</div>
-        </div>
-        {/* an outline, not a second gold button on the page (UX-142) */}
-        <span className="shrink-0 min-h-[44px] inline-flex items-center px-4 rounded-xl text-sm font-bold border border-[#F5C55B] text-[#F5C55B]">{L('Open', 'کھولیں', 'فتح')}</span>
-      </a>
 
       {/* the rules behind the platform, one tap away (UX-160) */}
       <nav aria-label={L('Policies', 'پالیسیاں', 'السياسات')} className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

@@ -7,11 +7,9 @@ import Logo from '@/components/shared/Logo'
 import PublicTopBar from '@/components/public/PublicTopBar'
 import Glyph from '@/components/shared/Glyph'
 import { useSignedIn } from '@/components/public/useSignedIn'
-import { OPERATOR } from '@/lib/legal'
 import { Search, PackageCheck, AlertTriangle, Headset, Star, Scale, MessageCircle } from 'lucide-react'
 
 const SECTION_ICONS = [Search, PackageCheck, AlertTriangle, Headset, Star, Scale]
-const SUPPORT_WHATSAPP = '12135614366'
 
 // «كيف نحمي صفقتك» (owner's decisions file, 2026-10-31): what happens when a material arrives wrong
 // or short, and how a problem is handled. It describes what the platform really does (receipt
@@ -91,12 +89,9 @@ export default function DealProtectionPage() {
         </div>
         <div className="mt-5 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-700 flex flex-wrap items-center gap-x-3">
           <span className="font-bold text-[#0B2438]">{L('Need help now?', 'ابھی مدد چاہیے؟', 'تحتاج مساعدة الآن؟')}</span>
-          <span>{L('Contact the Taseerak team on', 'تسعیرک ٹیم سے رابطہ کریں', 'تواصل مع فريق تسعيرك عبر')}</span>
-          <a href={`https://wa.me/${SUPPORT_WHATSAPP}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 min-h-[44px] font-bold text-[#8F6820] underline"><MessageCircle className="w-4 h-4" aria-hidden />{L('WhatsApp', 'واٹس ایپ', 'واتساب')}</a>
-          <span>{L('or at', 'یا', 'أو على')}</span>
-          <a href={`mailto:${OPERATOR.email}`} dir="ltr" className="inline-flex items-center min-h-[44px] font-bold text-[#8F6820] underline">{OPERATOR.email}</a>
-          {/* round-7 UX-204 */}
-          <span className="basis-full text-[12px] text-gray-600">{L('WhatsApp: Taseerak’s official WhatsApp Business number (it starts with +1 and shows the name Taseerak).', 'واٹس ایپ: تسعیرک کا سرکاری واٹس ایپ بزنس نمبر (یہ +1 سے شروع ہوتا ہے اور تسعیرک کے نام سے دکھائی دیتا ہے)۔', 'واتساب: رقم تسعيرك الرسمي على واتساب للأعمال (يبدأ بـ ‎+1 ويظهر باسم تسعيرك).')}</span>
+          <span>{L('Write to the Taseerak team:', 'تسعیرک ٹیم کو لکھیں:', 'اكتب إلى فريق تسعيرك:')}</span>
+          {/* one contact option, the contact form (owner 2026-11-28) */}
+          <a href="/contact" className="inline-flex items-center gap-1 min-h-[44px] font-bold text-[#8F6820] underline"><MessageCircle className="w-4 h-4" aria-hidden />{L('Contact us', 'ہم سے رابطہ کریں', 'تواصل معنا')}</a>
         </div>
         {/* a next step at the end (UX-095) */}
         <div className="mt-6 rounded-2xl p-5 text-white" style={{ background: 'linear-gradient(135deg,#071827,#0B2438)' }}>

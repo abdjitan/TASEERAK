@@ -84,11 +84,10 @@ export default function ForgotPasswordPage() {
   const supportNote = (
     <p className="mt-3 text-[13px] text-gray-700">
       {L('Still no message?', 'پیغام اب بھی نہیں آیا؟', 'ما زالت الرسالة لا تصل؟')}{' '}
-      <a href="https://wa.me/12135614366" target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] font-bold underline" style={{ color: '#8F6820' }}>
-        {L('Contact the support team on WhatsApp', 'واٹس ایپ پر سپورٹ ٹیم سے رابطہ کریں', 'تواصل مع فريق الدعم عبر واتساب')}
+      {/* one contact option, the contact form (owner 2026-11-28) */}
+      <a href="/contact" className="inline-flex items-center min-h-[44px] font-bold underline" style={{ color: '#8F6820' }}>
+        {L('Contact us', 'ہم سے رابطہ کریں', 'تواصل معنا')}
       </a>
-      {/* a US number with no word on it can look like a scam (round-7 UX-204) */}
-      <span className="block text-[12px] text-gray-600">{L('Taseerak’s official WhatsApp Business number (it starts with +1 and shows the name Taseerak).', 'تسعیرک کا سرکاری واٹس ایپ بزنس نمبر (یہ +1 سے شروع ہوتا ہے اور تسعیرک کے نام سے دکھائی دیتا ہے)۔', 'رقم تسعيرك الرسمي على واتساب للأعمال (يبدأ بـ ‎+1 ويظهر باسم تسعيرك).')}</span>
     </p>
   )
   function backToForm(focus: boolean) {

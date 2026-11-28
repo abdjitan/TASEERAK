@@ -5,11 +5,11 @@ import type { ReactNode } from 'react'
 import {
   House, FilePlus2, ClipboardList, Package, FileSpreadsheet, MessageSquare, TrendingUp, MapPin,
   Settings, ShieldCheck, Search, FolderTree, Brain, Target, ChartLine, Trophy, Building2, Users, Star, UserPlus, Lightbulb, FileStack,
-  LifeBuoy, Bell, Circle, LayoutDashboard, FileText, Bot, Flag, MessageCircle,
+  LifeBuoy, Bell, Circle, LayoutDashboard, FileText, Bot, Flag, MessageCircle, Mail,
 } from 'lucide-react'
 
 const BY_PATH: [RegExp, any][] = [
-  [/^\/admin\/discover/, Search], [/^\/admin\/taxonomy/, FolderTree], [/^\/admin\/learning/, Brain], [/^\/admin\/invites/, MessageSquare], [/^\/admin\/suggestions/, Lightbulb], [/^\/suggestions/, Lightbulb], [/^\/admin$/, ShieldCheck],
+  [/^\/admin\/contact/, Mail], [/^\/admin\/discover/, Search], [/^\/admin\/taxonomy/, FolderTree], [/^\/admin\/learning/, Brain], [/^\/admin\/invites/, MessageSquare], [/^\/admin\/suggestions/, Lightbulb], [/^\/suggestions/, Lightbulb], [/^\/admin$/, ShieldCheck],
   [/^\/admin\/overview/, LayoutDashboard], [/^\/admin\/report$/, FileText], [/^\/admin\/ai-lab/, Bot], [/^\/admin\/reports/, Flag], [/^\/admin\/whatsapp/, MessageCircle], [/^\/admin\//, ShieldCheck],
   [/^\/supplier\/dashboard$/, House], [/^\/supplier\/deals/, Package], [/^\/supplier\/specialties/, Target],
   [/^\/supplier\/prices/, ChartLine], [/^\/supplier\/analytics/, Trophy], [/^\/supplier\/branches/, Building2],

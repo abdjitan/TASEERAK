@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/join/company`, lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
     { url: `${base}/privacy`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
     { url: `${base}/deal-protection`, lastModified: now, changeFrequency: 'yearly', priority: 0.4 },
+    { url: `${base}/contact`, lastModified: now, changeFrequency: 'yearly', priority: 0.4 },
     { url: `${base}/terms`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
   ]
 }

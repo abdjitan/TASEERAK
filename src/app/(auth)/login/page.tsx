@@ -17,9 +17,7 @@ import { BUYER_PHONE_LOGIN as PHONE_OTP_ENABLED } from '@/lib/features'
 import { pendingTeamInvite } from '@/lib/sellers'
 import { captureRef } from '@/lib/referral'
 import { firebaseReady } from '@/lib/firebaseConfig'
-import { OPERATOR } from '@/lib/legal'
 
-const SUPPORT_WHATSAPP = '12135614366'
 const PHONE_FLAG_KEY = 'tsk_phone_login_on'
 const SMS_DOWN_KEY = 'tsk_sms_down'
 function smsDownCached(): boolean { try { return sessionStorage.getItem(SMS_DOWN_KEY) === '1' } catch { return false } }
@@ -375,8 +373,7 @@ function LoginForm() {
                   <span>{error}
                     {/* suspended account: real support channels, not a raw number in the sentence (UX-130) */}
                     {bannedErr && <span className="flex flex-wrap gap-x-4 mt-1">
-                      <a href={`https://wa.me/${SUPPORT_WHATSAPP}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] font-bold underline">{L('Support on WhatsApp', 'واٹس ایپ پر سپورٹ', 'واتساب الدعم')}</a>
-                      <a href={`mailto:${OPERATOR.email}`} dir="ltr" className="inline-flex items-center min-h-[44px] font-bold underline">{OPERATOR.email}</a>
+                      <a href="/contact" className="inline-flex items-center min-h-[44px] font-bold underline">{L('Contact us', 'ہم سے رابطہ کریں', 'تواصل معنا')}</a>
                     </span>}
                   </span></div>}
                 {unconfirmed && email && password && <FixSignupEmail email={email} password={password} locale={locale} onFixed={(e) => { setEmail(e); setError('') }} />}

@@ -29,8 +29,8 @@ export default function PublicFooter() {
           <span className="hidden sm:inline text-gray-300" aria-hidden>·</span>
           <Link href="/terms" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('Terms and conditions', 'شرائط و ضوابط', 'الشروط والأحكام')}</Link>
           <span className="hidden sm:inline text-gray-300" aria-hidden>·</span>
-          {/* /support is open to visitors (round-6 UX-036) */}
-          <Link href="/support" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('Contact us', 'ہم سے رابطہ کریں', 'تواصل معنا')}</Link>
+          {/* the public contact form (owner 2026-11-28) */}
+          <Link href="/contact" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('Contact us', 'ہم سے رابطہ کریں', 'تواصل معنا')}</Link>
           <span className="hidden sm:inline text-gray-300" aria-hidden>·</span>
           <Link href="/account/delete" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('Delete an account', 'اکاؤنٹ حذف کریں', 'حذف الحساب')}</Link>
         </div>

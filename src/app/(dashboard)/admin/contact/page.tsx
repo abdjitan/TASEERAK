@@ -1,0 +1,117 @@
+'use client'
+// «رسائل التواصل» (owner 2026-11-28): messages sent from the public /contact form (migration 306).
+// Newest first, filter new / answered; the admin replies by phone or email (the contact is shown with
+// tap-to-call / mailto), then marks the message answered with an optional note.
+
+import { useEffect, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import AppShell from '@/components/shared/AppShell'
+import { getNav } from '@/lib/nav'
+import PageLoader from '@/components/shared/PageLoader'
+import { useTranslation } from '@/i18n'
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
+export default function AdminContactPage() {
+  const { locale, dir } = useTranslation()
+  const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
+  const [loading, setLoading] = useState(true)
+  const [rows, setRows] = useState<any[]>([])
+  const [filter, setFilter] = useState<'new' | 'answered' | 'all'>('new')
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState('')
+  const [err, setErr] = useState('')
+
+  const topicLabel = (k: string | null) => k === 'question' ? L('Question', 'سوال', 'استفسار')
+    : k === 'problem' ? L('Problem', 'مسئلہ', 'مشكلة')
+    : k === 'partnership' ? L('Partnership', 'شراکت', 'شراكة')
+    : k === 'other' ? L('Other', 'دیگر', 'أخرى') : ''
+
+  async function load() {
+    const { data, error } = await createClient().from('contact_messages').select('*').order('created_at', { ascending: false }).limit(500)
+    if (error) { setErr(L('Could not load the messages.', 'پیغامات لوڈ نہیں ہو سکے۔', 'تعذّر تحميل الرسائل.')); return }
+    const list: any[] = data || []
+    setRows(list)
+    const n: Record<string, string> = {}
+    for (const r of list) n[r.id] = r.admin_note || ''
+    setNotes(n)
+  }
+
+  useEffect(() => {
+    (async () => {
+      const sb = createClient()
+      const { data: { user } } = await sb.auth.getUser()
+      if (!user) { window.location.href = '/login'; return }
+      const { data: ok } = await sb.rpc('is_admin')
+      if (ok !== true) { window.location.href = '/'; return }
+      await load()
+      setLoading(false)
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function save(id: string, status: 'new' | 'answered') {
+    setBusy(id); setErr('')
+    const { error } = await createClient().from('contact_messages')
+      .update({ status, admin_note: (notes[id] || '').trim() || null }).eq('id', id)
+    setBusy('')
+    if (error) { setErr(L('Could not save. Try again.', 'محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'تعذّر الحفظ، حاول مرة أخرى.')); return }
+    await load()
+  }
+
+  if (loading) return <PageLoader />
+  const shown = rows.filter((r: any) => filter === 'all' || r.status === filter)
+  const count = (s: string) => rows.filter((r: any) => r.status === s).length
+  const fmt = (d: string) => { try { return new Date(d).toLocaleString(locale === 'en' ? 'en-GB' : 'ar-SA-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) } catch { return d } }
+  const contactHref = (c: string) => EMAIL_RE.test(c.trim()) ? 'mailto:' + c.trim() : 'tel:' + c.replace(/[^\d+]/g, '')
+
+  return (
+    <AppShell title={L('Contact messages', 'رابطہ پیغامات', 'رسائل التواصل')} nav={getNav('admin', locale, '/admin/contact')} dir={dir}>
+      <div className="max-w-5xl mx-auto space-y-4">
+        <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
+          <h1 className="text-xl font-extrabold text-navy">{L('Contact messages', 'رابطہ پیغامات', 'رسائل التواصل')}</h1>
+          <p className="text-sm text-gray-500 mt-1">{L('Messages from the public «Contact us» page. Reply by phone or email, then mark the message answered.', 'عوامی «ہم سے رابطہ کریں» صفحے سے آنے والے پیغامات۔ فون یا ای میل سے جواب دیں، پھر پیغام کو «جواب دیا گیا» نشان زد کریں۔', 'رسائل صفحة «تواصل معنا» العامة. ردّ عبر الجوال أو البريد، ثم علّم الرسالة «تم الرد».')}</p>
+          <div className="flex gap-2 mt-3 flex-wrap text-xs">
+            {(['new', 'answered', 'all'] as const).map((s) => (
+              <button key={s} type="button" onClick={() => setFilter(s)} className={`min-h-[36px] px-3 py-1.5 rounded-lg border ${filter === s ? 'bg-[#0B2438] text-white border-[#0B2438]' : 'border-gray-200 text-gray-600'}`}>
+                {s === 'all' ? `${L('All', 'سب', 'الكل')} (${rows.length})`
+                  : s === 'new' ? `${L('New', 'نئے', 'جديدة')} (${count('new')})`
+                  : `${L('Answered', 'جواب دیا گیا', 'تم الرد')} (${count('answered')})`}
+              </button>
+            ))}
+          </div>
+          {err && <div className="mt-3 text-sm text-red-600" role="alert">{err}</div>}
+        </div>
+
+        {shown.length === 0 ? (
+          <div className="bg-white rounded-2xl p-8 border border-gray-100 text-center text-sm text-gray-500">{L('No messages.', 'کوئی پیغام نہیں۔', 'لا توجد رسائل.')}</div>
+        ) : shown.map((r: any) => (
+          <div key={r.id} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="font-bold text-[#071827]">{r.name}</span>
+              <a href={contactHref(r.contact)} dir="ltr" className="font-bold text-[#8F6820] underline">{r.contact}</a>
+              {r.topic && <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-xs font-bold">{topicLabel(r.topic)}</span>}
+              {r.user_id && <a href={`/admin/users/${r.user_id}`} className="px-2 py-0.5 rounded-full bg-[#0B2438]/5 text-[#0B2438] text-xs font-bold underline">{L('Registered user', 'رجسٹرڈ صارف', 'مستخدم مسجّل')}</a>}
+              <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${r.status === 'new' ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800'}`}>{r.status === 'new' ? L('New', 'نیا', 'جديدة') : L('Answered', 'جواب دیا گیا', 'تم الرد')}</span>
+              <span className="text-xs text-gray-500 ms-auto">{fmt(r.created_at)}</span>
+            </div>
+            <p className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed break-words">{r.body}</p>
+            <div className="space-y-2">
+              <label htmlFor={`note-${r.id}`} className="block text-xs font-bold text-gray-600">{L('Admin note (optional)', 'انتظامی نوٹ (اختیاری)', 'ملاحظة الإدارة (اختياري)')}</label>
+              <textarea id={`note-${r.id}`} value={notes[r.id] || ''} maxLength={1000}
+                onChange={(e) => setNotes((m) => ({ ...m, [r.id]: e.target.value }))}
+                className="w-full min-h-[60px] rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+              <div className="flex flex-wrap gap-2">
+                {r.status === 'new'
+                  ? <button type="button" disabled={busy === r.id} onClick={() => save(r.id, 'answered')} className="min-h-[40px] px-4 rounded-lg bg-[#0F6E56] text-white text-sm font-bold disabled:opacity-60">{L('Mark answered', 'جواب دیا گیا نشان زد کریں', 'تعليم «تم الرد»')}</button>
+                  : <button type="button" disabled={busy === r.id} onClick={() => save(r.id, 'new')} className="min-h-[40px] px-4 rounded-lg border border-gray-300 text-gray-700 text-sm font-bold disabled:opacity-60">{L('Back to new', 'واپس نیا', 'إعادة إلى «جديدة»')}</button>}
+                <button type="button" disabled={busy === r.id} onClick={() => save(r.id, r.status)} className="min-h-[40px] px-4 rounded-lg border border-gray-300 text-gray-700 text-sm font-bold disabled:opacity-60">{L('Save note', 'نوٹ محفوظ کریں', 'حفظ الملاحظة')}</button>
+              </div>
+              {r.answered_at && <div className="text-xs text-gray-500">{L('Answered', 'جواب دیا گیا', 'تم الرد')}: {fmt(r.answered_at)}</div>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </AppShell>
+  )
+}
