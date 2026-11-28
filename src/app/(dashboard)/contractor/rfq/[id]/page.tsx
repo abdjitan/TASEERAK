@@ -1,5 +1,6 @@
 'use client'
 
+import { askFeedback } from '@/lib/feedback'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronUp, Check, Star } from 'lucide-react'
 import { friendlyError } from '@/lib/friendlyError'
@@ -441,7 +442,7 @@ export default function RFQDetailPage() {
       ;({ error } = await supabase.rpc('accept_offer', { p_offer_id: offerId }))
     } catch (e) { error = e }
     if (error) { setAcceptingId(null); notify(dbMessage(error, L('Could not choose the offer; it may already be chosen. Refresh the page and try again.', 'آفر منتخب نہیں ہو سکی؛ شاید پہلے ہی منتخب ہو چکی ہے۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر اختيار العرض، وقد يكون اختير مسبقاً. حدّث الصفحة وحاول مرة أخرى.'))); return }
-    router.push(`/contractor/orders/${offerId}?new=1`)
+    askFeedback('award', 3000); router.push(`/contractor/orders/${offerId}?new=1`)
   }
 
   // round-7 UX-238: share an invite with a shop the buyer knows (the text is in Arabic, the shop's language)
@@ -657,7 +658,7 @@ export default function RFQDetailPage() {
     if (error) { notify(dbMessage(error, L('Could not confirm your choices. Refresh the page and try again.', 'انتخاب کی تصدیق نہیں ہو سکی۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر تأكيد اختيار العروض. حدّث الصفحة وحاول مرة أخرى.'))); return }
     // update in place, no page reload (UX-017): the request is closed, the offers and awards reload
     setRfq((prev: any) => ({ ...prev, status: 'closed' }))
-    setJustFinalized(true)
+    setJustFinalized(true); askFeedback('award')
     setRefresh(r => r + 1)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -1687,7 +1688,7 @@ export default function RFQDetailPage() {
                                     {b.offer.supplier?.city && <span><Glyph e="📍" /> {getPlaceLabel(b.offer.supplier.city, null, locale)}</span>}
                                     {(() => { const km = distKm(b.offer); return km != null ? <span title={L('Distance from the delivery location', 'ڈیلیوری کی جگہ سے فاصلہ', 'المسافة من موقع التوصيل')}><Glyph e="📏" /> {km < 1 ? '<1' : Math.round(km)} {L('km', 'کلومیٹر', 'كم')}</span> : null })()}
                                     {b.entry.specification && <span title={b.entry.specification} className="truncate max-w-[220px]"><Glyph e="⚙" /> <AutoTr text={b.entry.specification} locale={locale} /></span>}
-                                    {b.entry.warranty && <span className="text-[#0F6E56] font-semibold"><Glyph e="🛡" /> {b.entry.warranty}</span>}
+                                    {b.entry.warranty && <span className="text-[#0F6E56] font-semibold"><Glyph e="🛡" /> <AutoTr text={b.entry.warranty} locale={locale} /></span>}
                                     {b.entry.attachment_url && <a href={fileHref(b.entry.attachment_url)} target="_blank" rel="noopener noreferrer" onClick={(e: any) => e.stopPropagation()} className="inline-flex items-center min-h-[44px] text-[#0B2438] hover:underline"><Glyph e="📎" /> {L('Catalog', 'کیٹلاگ', 'كتالوج')}</a>}
                                     <Link href={`/contractor/rfq/${id}/offer/${b.offer.id}`} className="inline-flex items-center gap-1 min-h-[44px] font-bold text-xs px-2.5 rounded-full border border-[#0B2438]/30 text-[#0B2438] hover:bg-[#0B2438]/5">{L('Full offer', 'پوری آفر', 'العرض كاملاً')}</Link>
                                   </div>
@@ -2118,7 +2119,7 @@ export default function RFQDetailPage() {
                     <div className="bg-[#0B2438]/[0.04] border border-[#0B2438]/15 rounded-lg p-2.5 mb-2 text-xs">
                       <div className="flex justify-between text-gray-700"><span>{L('Goods', 'مال', 'البضاعة')}</span><span>{money2(lineComparable(goods, offer))} {SAR}</span></div>
                       {exList.map((e: any, idx: number) => (
-                        <div key={idx} className="flex justify-between text-gray-700"><span>+ {e.label}</span><span>{money2(lineComparable(e.amount, offer))} {SAR}</span></div>
+                        <div key={idx} className="flex justify-between text-gray-700"><span>+ <AutoTr text={e.label} locale={locale} /></span><span>{money2(lineComparable(e.amount, offer))} {SAR}</span></div>
                       ))}
                       <div className="flex justify-between font-bold text-gray-900 border-t border-[#0B2438]/15 mt-1 pt-1"><span>{totalLabel(offer, locale)}</span><span>{money(comparable)} {SAR}</span></div>
                     </div>
@@ -2132,7 +2133,7 @@ export default function RFQDetailPage() {
                   <div className="flex flex-wrap gap-1.5 mb-2">
                     {Object.entries(offer.attributes).map(([k, v]: any) => (
                       <span key={k} className="text-xs bg-[#D4A543]/10 text-[#8F6820] px-2 py-1 rounded-lg">
-                        <strong>{k}:</strong> {v}
+                        <AutoTr text={`${k}: ${String(v)}`} locale={locale} />
                       </span>
                     ))}
                   </div>

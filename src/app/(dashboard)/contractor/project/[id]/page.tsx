@@ -19,6 +19,7 @@ import { fmtNum } from '@/components/tender/labels'
 import { tierLabel, tierIcon, sourceLabel, isDirectSource } from '@/lib/sellers'
 import SellerIcon from '@/components/shared/SellerIcon'
 import Glyph from '@/components/shared/Glyph'
+import AutoTr from '@/components/shared/AutoTr'
 
 const SECTOR_ICONS = { civil: <Glyph e="🏗" />, architectural: <Glyph e="🏛" />, electrical: <Glyph e="⚡" />, mechanical: <Glyph e="⚙" />, equipment: <Glyph e="🚜" />, supply_store: <Glyph e="🏪" /> }
 // one dark, on-brand tone per sector (no purple, no green: green means success)
@@ -324,7 +325,7 @@ export default function ProjectResultsPage() {
                         )}
                         {acceptedOffer.attributes && Object.entries(acceptedOffer.attributes).map(([k, v]: any) => (
                           <span key={k} className="text-xs bg-white text-gray-600 px-2 py-1 rounded-lg border border-gray-100">
-                            {attrLabel(item.product_name, k)}: {String(v)}
+                            {attrLabel(item.product_name, k)}: <AutoTr text={String(v)} locale={locale} />
                           </span>
                         ))}
                       </div>
@@ -393,7 +394,7 @@ export default function ProjectResultsPage() {
                                 : <span className="badge badge-green text-xs" aria-label={L('Chosen', 'منتخب', 'مختار')}><Glyph e="✓" /></span>)}
                             </div>
                           </div>
-                          {offer.notes && <p className="text-xs text-gray-500 mt-1 pe-6">{offer.notes}</p>}
+                          {offer.notes && <p className="text-xs text-gray-500 mt-1 pe-6"><AutoTr text={offer.notes} locale={locale} /></p>}
                         </div>
                       ))}
                     </div>

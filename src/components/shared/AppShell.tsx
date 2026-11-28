@@ -6,6 +6,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import LanguageSwitcher from '@/components/shared/LanguageSwitcher'
 import NotificationBell from '@/components/shared/NotificationBell'
 import AiAssistant from '@/components/shared/AiAssistant'
+import FeedbackWidget from '@/components/shared/FeedbackWidget'
 import { createClient } from '@/lib/supabase/client'
 import { useTranslation } from '@/i18n'
 import { clearAllLocalDrafts } from '@/lib/localDraft'
@@ -430,6 +431,7 @@ export default function AppShell({
             </div>
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               {actions}
+              {sessionUid && <FeedbackWidget />}
               {/* phones: one compact language button; wider screens: the three codes */}
               <span className="sm:hidden"><LanguageSwitcher variant="nav" compact /></span>
               <span className="hidden sm:flex"><LanguageSwitcher variant="minimal" /></span>

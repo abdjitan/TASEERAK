@@ -17,6 +17,7 @@ import LoadError from '@/components/shared/LoadError'
 import { dealTotal } from '@/lib/dealTotal'
 import { normalizeText } from '@/lib/normalize'
 import { getProductLabel } from '@/types'
+import AutoTr from '@/components/shared/AutoTr'
 
 // «صفقاتي» للمورّد — الصفقات المُرساة عليه (عروضه المقبولة) مع مرحلتها، وترتبط بصفحة إدارة
 // الصفقة (حماية الصفقة: تسليم/استلام/دفع). الهوية تُكشف بعد الترسية فقط.
@@ -191,7 +192,13 @@ export default function SupplierDealsPage() {
                   className={`flex items-center justify-between gap-3 bg-white rounded-2xl p-4 border shadow-sm hover:border-[#D4A543]/50 transition-colors ${mine ? 'border-[#D4A543] border-2' : 'border-gray-100'}`}>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-2 flex-wrap">
-                      <div className="font-bold text-sm line-clamp-2 min-w-0 flex-1" style={{ color: '#0B2438' }}>{d.rfq ? rfqDisplayName({ ...d.rfq, title: null }, locale) : L('Deal', 'ڈیل', 'صفقة')}</div>
+                      <div className="font-bold text-sm line-clamp-2 min-w-0 flex-1" style={{ color: '#0B2438' }}>{d.rfq ? (() => {
+                        // a material typed by hand is shown in the supplier's language (no toggle: the card is a link)
+                        const s = rfqDisplayName({ ...d.rfq, title: null }, locale)
+                        const single = !(Array.isArray(d.rfq.items) && d.rfq.items.length > 1) ? (d.rfq.items?.[0]?.product_name || d.rfq.product_name) : ''
+                        const label = single ? getProductLabel(single, locale) : ''
+                        return label && s.endsWith(label) ? <>{s.slice(0, s.length - label.length)}<AutoTr text={label} locale={locale} noToggle /></> : s
+                      })() : L('Deal', 'ڈیل', 'صفقة')}</div>
                       {!isMember && buyerDisputeOpen(d)
                         ? <span className="shrink-0 text-[12px] font-bold px-2.5 py-0.5 rounded-full border-2 border-red-300 bg-white text-red-800">{buyerDisputeChip(locale)}</span>
                         : mine && <span className="shrink-0 text-[12px] font-bold px-2.5 py-0.5 rounded-full text-[#071827]" style={{ background: '#D4A543' }}>{L('Action needed', 'آپ کی کارروائی درکار', 'مطلوب منك')}</span>}

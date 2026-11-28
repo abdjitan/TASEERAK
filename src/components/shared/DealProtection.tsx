@@ -1,5 +1,6 @@
 'use client'
 
+import { askFeedback } from '@/lib/feedback'
 import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { friendlyError } from '@/lib/friendlyError'
@@ -134,6 +135,8 @@ export default function DealProtection({
     }
     if (data) setOffer((prev: any) => ({ ...prev, ...(data as any) }))
     setBusy('')
+    if (fn === 'confirm_receipt') askFeedback('receipt')
+    else if (fn === 'confirm_payment' || fn === 'supplier_confirm_cash_payment') askFeedback('deal_done')
     return true
   }
 

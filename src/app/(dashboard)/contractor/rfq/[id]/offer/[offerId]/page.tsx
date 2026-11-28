@@ -450,7 +450,8 @@ export default function OfferDetailPage() {
                   )}
                   {it.install_offered === false && <p className="text-xs font-semibold text-gray-600 mt-1">{L('Without installation (the supplier does not install)', 'تنصیب کے بغیر (سپلائر تنصیب نہیں کرتا)', 'بدون تركيب (المورد لا يقدّم التركيب)')}</p>}
                   {(it.specification || it.notes) && <p className="text-xs text-gray-600 bg-gray-50 rounded-lg p-1.5 mt-1.5"><Glyph e="📝" /> <AutoTr text={it.specification || it.notes} locale={locale} /></p>}
-                  {it.warranty && <p className="text-xs font-semibold text-[#0F6E56] mt-1"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} {it.warranty}</p>}
+                  {it.specification && it.notes && String(it.notes).trim() !== String(it.specification).trim() && <p className="text-xs text-gray-600 bg-gray-50 rounded-lg p-1.5 mt-1"><AutoTr text={it.notes} locale={locale} /></p>}
+                  {it.warranty && <p className="text-xs font-semibold text-[#0F6E56] mt-1"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} <AutoTr text={it.warranty} locale={locale} /></p>}
                   {it.attachment_url && (
                     <a href={fileHref(it.attachment_url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 min-h-[44px] text-xs text-[#8F6820] underline mt-0.5">
                       <Glyph e="📎" /> {it.attachment_name || L('Specs file', 'اسپیسیفکیشن فائل', 'ملف المواصفات')}
@@ -473,7 +474,7 @@ export default function OfferDetailPage() {
                   without a VAT number), so the lines add up to the total; the net/VAT split is on the tax invoice */}
               <div className="flex justify-between text-gray-600"><span>{isMulti && partial ? L(`Total for what the supplier priced (${pricedN} of ${allN})`, `سپلائر کی قیمت دی گئی اشیاء کا کل (${allN} میں سے ${pricedN})`, `الإجمالي لما سعّره المورد (${pricedN} من ${allN})`) : ip.length > 0 ? L('Goods total', 'مال کا کل', 'إجمالي البضاعة') : L('Goods', 'مال', 'البضاعة')}</span><span>{fmt(lineComparable(goods, offer))} {SAR}</span></div>
               {exList.map((e: any, i: any) => (
-                <div key={i} className="flex justify-between text-gray-700"><span>+ {e.label}</span><span>{fmt(lineComparable(e.amount, offer))} {SAR}</span></div>
+                <div key={i} className="flex justify-between text-gray-700"><span>+ <AutoTr text={e.label} locale={locale} /></span><span>{fmt(lineComparable(e.amount, offer))} {SAR}</span></div>
               ))}
               {(() => {
                 const total = offerComparable(offer)
@@ -512,7 +513,7 @@ export default function OfferDetailPage() {
           {offer.attributes && Object.keys(offer.attributes).length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">
               {Object.entries(offer.attributes).map(([k, v]) => (
-                <span key={k} className="text-xs bg-[#D4A543]/10 text-[#8F6820] px-2 py-1 rounded-lg"><strong>{k}:</strong> {String(v)}</span>
+                <span key={k} className="text-xs bg-[#D4A543]/10 text-[#8F6820] px-2 py-1 rounded-lg"><AutoTr text={`${k}: ${String(v)}`} locale={locale} /></span>
               ))}
             </div>
           )}
@@ -539,7 +540,7 @@ export default function OfferDetailPage() {
             <div className="space-y-2">
               <div className="bg-gray-50 rounded-lg p-2.5 text-sm"><span className="text-gray-500 text-xs">{L('Your question:', 'آپ کا سوال:', 'سؤالك:')}</span><div>{offer.info_request}</div></div>
               {offer.info_response
-                ? <div className="bg-[#E1F5EE] rounded-lg p-2.5 text-sm"><span className="text-[#0F6E56] text-xs">{L('Supplier reply:', 'سپلائر کا جواب:', 'رد المورد:')}</span><div>{offer.info_response}</div></div>
+                ? <div className="bg-[#E1F5EE] rounded-lg p-2.5 text-sm"><span className="text-[#0F6E56] text-xs">{L('Supplier reply:', 'سپلائر کا جواب:', 'رد المورد:')}</span><div><AutoTr text={offer.info_response} locale={locale} /></div></div>
                 : <div className="text-xs text-warn-text"><Glyph e="⏳" /> {L('Waiting for the supplier reply…', 'سپلائر کے جواب کا انتظار ہے…', 'بانتظار رد المورد…')}</div>}
             </div>
           ) : (

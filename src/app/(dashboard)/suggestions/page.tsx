@@ -36,7 +36,7 @@ export default function SuggestionsPage() {
       supabase.from('profiles').select('role').eq('id', session.user.id).single(),
       supabase.from('suggestions').select('*').eq('user_id', session.user.id).order('created_at', { ascending: false }).limit(50),
     ])
-    setRole(prof?.role || 'contractor'); setList(data || []); setListErr(!!listError); setLoading(false)
+    setRole(prof?.role || 'contractor'); setList((data || []).filter((x: any) => (x.body || '').trim())); setListErr(!!listError); setLoading(false)
     const { data: pub } = await supabase.rpc('list_public_suggestions')
     setBoard(pub || [])
   }

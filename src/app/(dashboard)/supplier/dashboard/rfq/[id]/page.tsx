@@ -1,5 +1,6 @@
 'use client'
 
+import { askFeedback } from '@/lib/feedback'
 import LoadError from '@/components/shared/LoadError'
 import { useFocusTrap } from '@/components/shared/useFocusTrap'
 import { loadVisibleBudgets, budgetShown } from '@/lib/budget'
@@ -1041,7 +1042,7 @@ export default function SupplierRFQPage() {
       if (sErr) ({ error: sErr } = await supabase.rpc('set_offer_source', srcArgs))
       if (sErr) { console.error('set_offer_source', sErr); setSrcSaveFailed(true) }
     }
-    setSentSummary({ n: isMultiItem ? (itemPricesPayload || []).length : 1, gross: offerTotals().gross })
+    setSentSummary({ n: isMultiItem ? (itemPricesPayload || []).length : 1, gross: offerTotals().gross }); askFeedback('offer_sent')
     // UX-043: a copy of what was sent, to refill the matching lines if the buyer edits the request
     try {
       const lines = isMultiItem
@@ -1688,14 +1689,14 @@ export default function SupplierRFQPage() {
             {/* round-4 UX-081: an open report from the buyer comes first, before the usual next steps */}
             {st === 'accepted' && existingOffer.dispute_status === 'open' && existingOffer.dispute_by !== existingOffer.supplier_id && (
               <div role="alert" className="mt-3 text-start rounded-xl border border-red-300 bg-red-50 p-3">
-                <p className="text-sm font-bold text-red-800 leading-relaxed">{L('The buyer reported a problem with this deal: ', 'خریدار نے اس سودے میں ایک مسئلہ رپورٹ کیا: ', 'أبلغ المشتري عن مشكلة في هذه الصفقة: ')}<span dir="auto">{existingOffer.dispute_reason}</span></p>
+                <p className="text-sm font-bold text-red-800 leading-relaxed">{L('The buyer reported a problem with this deal: ', 'خریدار نے اس سودے میں ایک مسئلہ رپورٹ کیا: ', 'أبلغ المشتري عن مشكلة في هذه الصفقة: ')}<span dir="auto"><AutoTr text={existingOffer.dispute_reason} locale={locale} /></span></p>
                 <a href="#deal-dispute" className="mt-1 inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-red-800 underline underline-offset-2">{isMember ? L('See the report', 'رپورٹ دیکھیں', 'اطّلع على البلاغ') : L('See the report and message the buyer', 'رپورٹ دیکھیں اور خریدار کو پیغام بھیجیں', 'اطّلع على البلاغ وراسل المشتري')} <span aria-hidden="true">{FWD}</span></a>
               </div>
             )}
             {dealClosed && (
               <div className="mt-2 text-[13px] text-gray-600 leading-relaxed">
                 {/* round-8 UX-103 (5): the reason is said once, in the deal steps below («بقرار فريق تسعيرك: …»); here only when no reason row is stored there */}
-                {dealClosedReason && !existingOffer.deal_closed_reason && <p><span className="font-semibold">{L('Reason: ', 'وجہ: ', 'السبب: ')}</span><span dir="auto">{dealClosedReason}</span></p>}
+                {dealClosedReason && !existingOffer.deal_closed_reason && <p><span className="font-semibold">{L('Reason: ', 'وجہ: ', 'السبب: ')}</span><span dir="auto"><AutoTr text={dealClosedReason} locale={locale} /></span></p>}
                 {existingOffer.deal_closed_at && <p>{L(`Cancelled on ${formatDateTime(existingOffer.deal_closed_at)}.`, `${formatDateTime(existingOffer.deal_closed_at)} کو منسوخ ہوا۔`, `تاريخ الإلغاء: ${formatDateTime(existingOffer.deal_closed_at)}.`)}</p>}
                 <p>{L('Do not deliver the goods for this deal. Steps that were not completed stay as they are.', 'اس سودے کا سامان نہ پہنچائیں۔ جو مراحل مکمل نہیں ہوئے وہ ویسے ہی رہیں گے۔', 'لا تسلّم بضاعة هذه الصفقة، وتبقى الخطوات غير المكتملة كما هي.')}</p>
                 {/* round-8 UX-031: no invoice upload is asked on a cancelled deal */}
@@ -1775,7 +1776,7 @@ export default function SupplierRFQPage() {
             {existingOffer.info_request && (
               <div className="mt-4 bg-white border-2 border-[#D4A543]/70 rounded-xl p-4 text-start">
                 <div className="font-bold text-[#0B2438] mb-1"><Glyph e="❓" /> {L('A question from the buyer', 'خریدار کا سوال', 'سؤال من المشتري')}</div>
-                <div className="text-sm text-gray-800 bg-[#f4f6f9] rounded-lg p-2.5 mb-2" dir="auto">{existingOffer.info_request}</div>
+                <div className="text-sm text-gray-800 bg-[#f4f6f9] rounded-lg p-2.5 mb-2" dir="auto"><AutoTr text={existingOffer.info_request} locale={locale} /></div>
                 {existingOffer.info_response ? (
                   <div className="text-sm bg-emerald-50 rounded-lg p-2.5"><span className="text-emerald-700 text-[12px] font-bold">{L('Your reply:', 'آپ کا جواب:', 'ردّك:')}</span><div dir="auto">{existingOffer.info_response}</div></div>
                 ) : oc === 'pending' ? (
@@ -1999,7 +2000,7 @@ export default function SupplierRFQPage() {
                 <div className="bg-gray-50 px-3 py-2 text-[13px] font-bold text-gray-600">{L('The prices you typed (not sent)', 'آپ کی درج کردہ قیمتیں (نہیں بھیجی گئیں)', 'الأسعار التي كتبتها (لم تُرسل)')}</div>
                 {myItems.map((it: any, k: number) => parseFloat(itemForms[k]?.line_total) > 0 ? (
                   <div key={k} className="px-3 py-2 border-t border-gray-100 flex items-center justify-between gap-3 text-sm">
-                    <span className="min-w-0 text-gray-800">{getProductLabel(it.product_name, locale)}</span>
+                    <span className="min-w-0 text-gray-800"><AutoTr text={getProductLabel(it.product_name, locale)} locale={locale} /></span>
                     <span className="font-bold text-[#0B2438] whitespace-nowrap">{(parseFloat(itemForms[k].line_total) || 0).toLocaleString('en-US')} {SAR}</span>
                   </div>
                 ) : null)}
@@ -2385,6 +2386,9 @@ export default function SupplierRFQPage() {
                               </p>
                             )
                           })()}
+                          {!it.with_install && it.install_declined && (
+                            <p className="mt-2 text-[13px] font-bold text-[#48596E]">{L('The buyer wants it without installation', 'خریدار کو تنصیب کے بغیر چاہیے', 'يريدها المشتري بدون تركيب')}</p>
+                          )}
                           {it.with_install && (
                             <div id={`install-${i}`} className={`mt-3 rounded-xl border p-2.5 space-y-2 ${line > 0 && !installAnswered(form, it) ? 'border-[#D4A543] bg-[#D4A543]/5' : 'border-[#0B2438]/15 bg-[#0B2438]/[0.03]'}`}>
                               <p className="text-[13px] font-bold text-[#0B2438]"><Glyph e="🔧" /> {L('The buyer asked for the price with installation', 'خریدار نے تنصیب سمیت قیمت مانگی ہے', 'طلب المشتري السعر مع التركيب')}</p>
@@ -2610,7 +2614,7 @@ export default function SupplierRFQPage() {
               <span className="text-gray-500 text-[12px] font-semibold"><Glyph e="🚚" /> {T.delivery}</span><br/>
               {rfq.delivery_required ? (
                 <div className="flex items-center justify-between gap-2 flex-wrap mt-0.5">
-                  <strong className="text-warn-text">{T.required}{rfq.delivery_location ? `${L(", ", "، ", "، ")}${rfq.delivery_location}` : ''}</strong>
+                  <strong className="text-warn-text">{T.required}{rfq.delivery_location ? <>{L(", ", "، ", "، ")}<AutoTr text={rfq.delivery_location} locale={locale} /></> : ''}</strong>
                   {(rfq.delivery_geo || rfq.delivery_location) && (
                     <a href={rfq.delivery_geo ? `https://www.google.com/maps?q=${rfq.delivery_geo}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rfq.delivery_location)}`}
                       target="_blank" rel="noopener noreferrer"
@@ -2639,7 +2643,7 @@ export default function SupplierRFQPage() {
                 </>
               )}
             </div>
-            {rfq.specification && (!Array.isArray(rfq.items) || rfq.items.length <= 1) && <div className="bg-[#f4f6f9] rounded-lg p-3 col-span-2"><span className="text-gray-500 text-[12px] font-semibold"><Glyph e="⚙" /> {T.spec}</span><br/><strong>{rfq.specification}</strong></div>}
+            {rfq.specification && (!Array.isArray(rfq.items) || rfq.items.length <= 1) && <div className="bg-[#f4f6f9] rounded-lg p-3 col-span-2"><span className="text-gray-500 text-[12px] font-semibold"><Glyph e="⚙" /> {T.spec}</span><br/><strong><AutoTr text={rfq.specification} locale={locale} /></strong></div>}
             {cleanNotes && <div className="bg-[#f4f6f9] rounded-lg p-3 col-span-2"><span className="text-gray-500 text-[12px] font-semibold"><Glyph e="📝" /> {T.notes}</span><br/><AutoTr text={cleanNotes} locale={locale} /></div>}
             <div className="bg-[#f4f6f9] rounded-lg p-3"><span className="text-gray-500 text-[12px] font-semibold"><Glyph e="🗓" /> {L('Posted', 'درخواست کی تاریخ', 'تاريخ الطلب')}</span><br/><strong className="text-sm">{formatDateTime(rfq.created_at)}</strong></div>
             {rfq.expires_at && (

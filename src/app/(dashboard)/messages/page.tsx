@@ -422,7 +422,7 @@ function Messages() {
                 {second && <div className={`text-xs truncate ${buyer ? 'text-[#8F6820]' : 'text-gray-600'}`} dir="auto">{buyer && <><Glyph e="📦" /> </>}{second}</div>}
                 <div className="flex items-center justify-between gap-2 mt-0.5">
                   {c.last_message
-                    ? <div className={`text-xs truncate ${n ? 'text-gray-800 font-semibold' : 'text-gray-500'}`} dir="auto">{lastMine[c.id] ? L('You: ', 'آپ: ', 'أنت: ') : ''}{c.last_message}</div>
+                    ? <div className={`text-xs truncate ${n ? 'text-gray-800 font-semibold' : 'text-gray-500'}`} dir="auto">{lastMine[c.id] ? <>{L('You: ', 'آپ: ', 'أنت: ')}{c.last_message}</> : <AutoTr text={c.last_message} locale={locale} noToggle />}</div>
                     : <span />}
                   {n > 0 && (
                     <span className="shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-[12px] leading-none font-bold grid place-items-center" style={{ background: '#D4A543', color: '#071827' }}

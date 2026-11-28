@@ -6,19 +6,36 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
 type Lang = 'ar' | 'en' | 'ur'
-const URDU = /[ٹڈڑںےۓگھ]/
 const ARABIC = /[؀-ۿ]/
-const LATIN = /[A-Za-z]{3,}/
+// Urdu and Arabic share one script, so the language is told apart by letters (2026-11-28 audit):
+// - Urdu-only letters: ٹ ڈ ڑ ں ے ۓ ہ ۀ ھ, and the Urdu/Persian forms of kaf and yeh (ک U+06A9, ی U+06CC)
+//   that an Urdu keyboard types where Arabic has ك ي. The old set missed ک ی ہ, so common Urdu
+//   such as «پانی» or «کام» was read as Arabic (an Arabic reader saw it untranslated).
+// - Letters an Urdu writer never types: ة ك ي ى (Arabic keyboard forms).
+// - پ چ ژ گ are shared with Gulf Arabic spellings (e.g. «چ», «گ»), so they count as Urdu only when
+//   no Arabic-only letter is present.
+const URDU_STRONG = /[ٹڈڑںےۓہۀھکی]/g
+const URDU_WEAK = /[پچژگ]/
+const ARABIC_ONLY = /[ةكيى]/g
+export function looksUrdu(t: string): boolean {
+  const ur = (t.match(URDU_STRONG) || []).length
+  const ar = (t.match(ARABIC_ONLY) || []).length
+  if (ur) return ur >= ar
+  return URDU_WEAK.test(t) && ar === 0
+}
+/** Longest text sent for translation (the server skips longer ones). */
+export const TR_MAX_LEN = 1500
 
 /** Does this text need translating for a reader in `to`? (cheap script check, no network) */
 export function needsTranslate(text: string, to: Lang): boolean {
   const t = (text || '').trim()
-  if (t.length < 2) return false
+  if (t.length < 2 || t.length > TR_MAX_LEN) return false
   const latinWords = (t.match(/[A-Za-z]{3,}/g) || []).length
   const arabicLetters = (t.match(/[؀-ۿ]/g) || []).length
+  const mostlyLatin = latinWords >= 2 && arabicLetters < 4
   if (to === 'en') return ARABIC.test(t)
-  if (to === 'ar') return URDU.test(t) || (latinWords >= 2 && arabicLetters < 4)
-  return (ARABIC.test(t) && !URDU.test(t)) || (latinWords >= 2 && arabicLetters < 4) // ur
+  if (to === 'ar') return (ARABIC.test(t) && looksUrdu(t)) || mostlyLatin
+  return (ARABIC.test(t) && !looksUrdu(t)) || mostlyLatin // ur
 }
 
 const mem = new Map<string, string>()
@@ -122,7 +139,7 @@ export default function AutoTr({ text, locale, className, noToggle }: { text: st
     <span className={className} dir="auto">
       {isolateLatin(orig ? src : tr)}{' '}
       <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); setOrig(o => !o) }}
-        className="inline-flex items-center min-h-[44px] px-2 text-[12px] font-bold text-[#8F6820] hover:underline align-middle whitespace-nowrap">
+        className="inline-flex items-center min-h-[44px] px-2 text-[12px] font-bold text-[#8F6820] hover:underline align-middle whitespace-nowrap print:hidden">
         {orig ? L('Translation', 'ترجمہ', 'الترجمة') : L('Translated · original', 'ترجمہ · اصل', 'مترجم · الأصل')}
       </button>
     </span>

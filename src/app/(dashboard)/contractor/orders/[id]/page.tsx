@@ -446,7 +446,7 @@ export default function OrderDetailPage() {
         {dealClosed && (
           <div role="status" className="rounded-xl bg-gray-100 border border-gray-300 text-gray-800 text-sm font-semibold px-4 py-3 leading-relaxed print:border-gray-500">
             <Glyph e="ℹ" /> {L(`This deal was cancelled by a decision of the Taseerak team on ${closedOn}.`, `یہ ڈیل ${closedOn} کو تسعیرک کی ٹیم کے فیصلے سے منسوخ کر دی گئی۔`, `أُلغيت هذه الصفقة بقرار فريق تسعيرك بتاريخ ${closedOn}.`)}
-            {offer.deal_closed_reason ? <> <span dir="auto">{L('Reason: ', 'وجہ: ', 'السبب: ')}{offer.deal_closed_reason}</span></> : null}
+            {offer.deal_closed_reason ? <> <span dir="auto">{L('Reason: ', 'وجہ: ', 'السبب: ')}<AutoTr text={offer.deal_closed_reason} locale={locale} /></span></> : null}
           </div>
         )}
         {dealClosed && (
@@ -613,7 +613,7 @@ export default function OrderDetailPage() {
                   <div className="flex flex-wrap gap-2">
                     {Object.entries(offer.attributes).map(([k, v]: any) => (
                       <span key={k} className="text-sm bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-100">
-                        <strong className="text-gray-700">{k}:</strong> <span className="text-gray-600">{v}</span>
+                        <span className="text-gray-700"><AutoTr text={`${k}: ${String(v)}`} locale={locale} /></span>
                       </span>
                     ))}
                   </div>
@@ -646,9 +646,9 @@ export default function OrderDetailPage() {
                   <tr key={idx} className="border-b border-gray-100">
                     <td className="py-4 text-sm text-gray-500">{idx + 1}</td>
                     <td className="py-4">
-                      <div className="font-semibold text-gray-900" dir="auto">{rowName(it)}</div>
-                      {(it.specification || it.notes) && <div className="text-xs text-gray-500 mt-0.5">{it.specification || it.notes}</div>}
-                      {it.warranty && <div className="text-xs text-gray-600 mt-0.5"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} {it.warranty}</div>}
+                      <div className="font-semibold text-gray-900" dir="auto"><AutoTr text={rowName(it)} locale={locale} /></div>
+                      {(it.specification || it.notes) && <div className="text-xs text-gray-500 mt-0.5"><AutoTr text={it.specification || it.notes} locale={locale} /></div>}
+                      {it.warranty && <div className="text-xs text-gray-600 mt-0.5"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} <AutoTr text={it.warranty} locale={locale} /></div>}
                       {it.attachment_url && (
                         <a href={fileHref(it.attachment_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 min-h-[44px] text-xs text-[#8F6820] hover:underline print:hidden"><Glyph e="📎" /> {it.attachment_name || L('Specs file', 'اسپیسیفکیشن فائل', 'ملف المواصفات')}</a>
                       )}
@@ -666,9 +666,9 @@ export default function OrderDetailPage() {
                 <li key={idx} className="py-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-semibold text-gray-900" dir="auto">{rowName(it)}</div>
-                      {(it.specification || it.notes) && <div className="text-xs text-gray-500 mt-0.5">{it.specification || it.notes}</div>}
-                      {it.warranty && <div className="text-xs text-gray-600 mt-0.5"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} {it.warranty}</div>}
+                      <div className="font-semibold text-gray-900" dir="auto"><AutoTr text={rowName(it)} locale={locale} /></div>
+                      {(it.specification || it.notes) && <div className="text-xs text-gray-500 mt-0.5"><AutoTr text={it.specification || it.notes} locale={locale} /></div>}
+                      {it.warranty && <div className="text-xs text-gray-600 mt-0.5"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} <AutoTr text={it.warranty} locale={locale} /></div>}
                       <div className="text-sm text-gray-600 mt-0.5">
                         {qtyText(it)}{Number(it.unitNet) > 0 ? ` × ${money(shown(it.unitNet))}` : ''}
                       </div>
@@ -737,7 +737,7 @@ export default function OrderDetailPage() {
                 return (
                   <div className="flex items-start gap-2 sm:col-span-2">
                     <span className="text-[#0B2438] mt-0.5"><Glyph e="📍" /></span>
-                    <span>{L('Delivery location:', 'ڈیلیوری کی جگہ:', 'موقع التسليم:')} {[rfq.city ? getPlaceLabel(rfq.city, null, locale) : getPlaceLabel(null, rfq.region, locale), district].filter(Boolean).join(locale === 'en' ? ', ' : '، ')}
+                    <span>{L('Delivery location:', 'ڈیلیوری کی جگہ:', 'موقع التسليم:')} {rfq.city ? getPlaceLabel(rfq.city, null, locale) : getPlaceLabel(null, rfq.region, locale)}{district ? <>{locale === 'en' ? ', ' : '، '}<AutoTr text={district} locale={locale} /></> : null}
                       {hasGeo && <a href={`https://www.google.com/maps?q=${geo[0]},${geo[1]}`} target="_blank" rel="noopener noreferrer" className="print:hidden ms-2 inline-flex items-center min-h-[44px] text-sm font-bold text-[#8F6820] underline">{L('View the place on the map', 'جگہ نقشے پر دیکھیں', 'عرض الموقع على الخريطة')}</a>}
                     </span>
                   </div>
@@ -888,7 +888,7 @@ export default function OrderDetailPage() {
                     ))}
                   </div>
                 )}
-                {reviewParts.text && <p className="text-sm text-gray-600 mt-2 whitespace-pre-line" dir="auto">{reviewParts.text}</p>}
+                {reviewParts.text && <p className="text-sm text-gray-600 mt-2 whitespace-pre-line" dir="auto"><AutoTr text={reviewParts.text} locale={locale} /></p>}
                 {justRated && <p className="text-sm font-semibold text-[#0F6E56] mt-2" role="status">{supplierPublic
                   ? L('Your rating will show on the supplier’s page.', 'آپ کی ریٹنگ سپلائر کے صفحے پر نظر آئے گی۔', 'سيظهر تقييمك في صفحة المورد.')
                   : L('Thank you, your rating counts in the supplier’s record.', 'شکریہ، آپ کی ریٹنگ سپلائر کے ریکارڈ میں شمار ہوتی ہے۔', 'شكراً لك، يُحتسب تقييمك في سجلّ المورد.')}</p>}

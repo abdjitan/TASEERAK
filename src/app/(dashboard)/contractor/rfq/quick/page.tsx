@@ -27,7 +27,9 @@ import Glyph from '@/components/shared/Glyph'
 import { arCount, arMaterials, countLabel, dateLocale } from '@/lib/text'
 import { TIERS, tierLabel, tierHint } from '@/lib/sellers'
 import LineSpecialty, { choiceDone } from '@/components/shared/LineSpecialty'
+import { askFeedback } from '@/lib/feedback'
 import { isInstallable } from '@/lib/installation'
+import { qtyQuestion } from '@/lib/qtyQuestion'
 import { useEnsureVerified } from '@/components/shared/VerifyGate'
 import { askConfirm } from '@/lib/askConfirm'
 import { canUseProjects } from '@/lib/plans'
@@ -51,6 +53,22 @@ import { useFocusTrap } from '@/components/shared/useFocusTrap'
 
 // Every catalog product name — a line outside it gets the «which specialty?» chooser.
 const CATALOG_NAMES = new Set<string>(Object.values(SECTOR_PRODUCTS).flat() as string[])
+// owner 2026-11-28: the specialty a photographed item goes to, chosen by the system: its own name first, then the
+// closest catalog item the server found; null only when nothing matches (the buyer then picks the section)
+function photoRoute(name: string, sector: string, sugg?: { name: string; sector: string } | null, cands?: { name: string; sector: string }[]): { sector: string; sub: string } | null {
+  const tries: { name: string; sector: string }[] = [{ name, sector }, ...(sugg ? [sugg] : []), ...((cands || []).slice(0, 3))]
+  for (const t of tries) {
+    const sub = t?.name ? detectSubCategory(String(t.name), t.sector as Sector) : null
+    if (sub) return { sector: t.sector, sub }
+  }
+  // the model may have named the wrong sector: the same name in every other sector
+  for (const sec of Object.keys(SECTOR_LABELS)) {
+    if (sec === sector) continue
+    const sub = name ? detectSubCategory(String(name), sec as Sector) : null
+    if (sub) return { sector: sec, sub }
+  }
+  return null
+}
 const UNITS = ['حبة', 'كيس', 'طن', 'م³', 'م²', 'متر', 'م.ط', 'لفة', 'كرتون', 'سطل', 'لوح', 'جالون', 'لتر', 'كغ', 'طقم', 'نقلة', 'يوم', 'ساعة', 'عدد']
 const COUNT_UNITS = ['حبة', 'عدد', 'طقم']
 
@@ -78,6 +96,9 @@ type Line = {
   moreFiles?: { id: string; name: string }[] // owner 2026-10-31: more than one file/photo per line (up to 5 in all)
   spec?: { sector: string; sub: string | null; section?: string } // a «not in the guide» item filed under a specialty by the buyer
   with_install?: boolean // «اطلب السعر مع التركيب» (only on an installable specialty, src/lib/installation.ts)
+  // owner 2026-11-28: on an installable line the buyer must choose «مع التركيب» or «بدون تركيب» (undefined = not chosen yet)
+  install_choice?: 'with' | 'without'
+  unitAuto?: boolean      // home buyer: the unit was set automatically (no picker), re-derived when the material changes
   budget?: string         // R23: «أقصى مبلغ للوحدة شامل الضريبة (اختياري)», SAR incl. VAT; saved before VAT to rfq_item_budgets, never in items
   budgetVisible?: boolean // shown to suppliers only when ticked (off by default)
   review?: string[]       // UX-064: what to check on a line read from the text: keys 'qty_missing' | 'qty_guess' | 'unit_guess' (round-2 UX-136)
@@ -105,7 +126,7 @@ type Photo = {
   localName?: string // the AI's name in the buyer's language (the line itself keeps the Arabic trade name)
   question?: string // one short question from the AI when it is not sure what the photo shows
 }
-type Problem = { msg: string; hint: string; key?: string; field?: 'region' | 'location' }
+type Problem = { msg: string; hint: string; key?: string; field?: 'region' | 'location' | 'delivery' }
 
 let seq = 0
 const uid = () => 'k' + Date.now().toString(36) + (seq++)
@@ -118,7 +139,12 @@ function specText(name: string, specs?: Record<string, string>) {
 // The line's specialty (the buyer's choice for a «not in the guide» item, else detected).
 const lineSub = (l: Line) => l.spec ? l.spec.sub : detectSubCategory(`${l.product_name} ${specText(l.product_name, l.specs)}`, l.sector as any)
 // «مع التركيب» applies only while the line's specialty is installable.
-const wantsInstall = (l: Line) => !!l.with_install && isInstallable(l.sector, lineSub(l))
+const wantsInstall = (l: Line) => installChoice(l) === 'with' && isInstallable(l.sector, lineSub(l))
+// the buyer's explicit choice; a line that asked «مع التركيب» (pack, reorder, draft) counts as chosen 'with'
+const installChoice = (l: Line): 'with' | 'without' | undefined => l.install_choice || (l.with_install ? 'with' : undefined)
+const installDeclined = (l: Line) => installChoice(l) === 'without' && isInstallable(l.sector, lineSub(l))
+// home buyer: the unit is set for him (no picker), from the product's order unit, else its specialty's
+const autoUnitOf = (l: Line) => getDefaultUnit(l.product_name.trim(), l.sector as any) || 'حبة'
 const isImageName = (n?: string) => /\.(jpe?g|png|webp)$/i.test(n || '')
 // A saved request item (rfqs.items / rfq_drafts) back into an editable line.
 function lineFromItem(it: any): Line {
@@ -147,7 +173,8 @@ function lineFromItem(it: any): Line {
   return {
     key: uid(), product_name: name, sector,
     quantity: it.quantity ? String(it.quantity) : '', unit: it.unit || '', details, specs, ...(brand ? { brand } : {}),
-    ...(it.with_install ? { with_install: true } : {}),
+    // with_install → chosen «مع التركيب»; install_declined → chosen «بدون تركيب»; neither (older requests) → the buyer chooses again
+    ...(it.with_install ? { with_install: true, install_choice: 'with' as const } : it.install_declined ? { install_choice: 'without' as const } : {}),
     ...(spec ? { spec } : {}),
     ...(prev.length ? { prevFiles: prev.slice(0, 5) } : {}),
     done: !!(name && Number(it.quantity) > 0 && it.unit),
@@ -201,7 +228,9 @@ export default function QuickRequestPage() {
   const simple = buyerType !== 'business'
   // who prices it (owner 2026-10-24): all / companies & factories / shops / independents — rfqs.target_tiers
   const [tier, setTier] = useState<'all' | 'company' | 'shop' | 'independent'>('all')
-  const [pickup, setPickup] = useState(false) // the buyer collects from the supplier instead of delivery
+  // the buyer collects from the supplier instead of delivery; null = not chosen yet (owner 2026-11-28: an explicit choice
+  // on every new request, blocked at send); restored drafts/reorders/guest saves keep their boolean
+  const [pickup, setPickup] = useState<boolean | null>(null)
   const [geo, setGeo] = useState<{ lat: number; lng: number } | null>(null) // delivery point (map / GPS)
   const [address, setAddress] = useState('')                                // district, street, landmark
   const [geoFromProfile, setGeoFromProfile] = useState(false) // pre-filled: say so, so the buyer checks it
@@ -225,7 +254,7 @@ export default function QuickRequestPage() {
   const [errKey, setErrKey] = useState<string | null>(null)   // the line the error is about (shown under it)
   const [errSoft, setErrSoft] = useState(false) // something missing (gold frame, navy text); red stays for upload/network failures (round-4 UX-120)
   const [infoWarn, setInfoWarn] = useState(false) // the status line asks for a check: navy with a gold ⚠, not green (round-4 UX-120)
-  const [errField, setErrField] = useState<'region' | 'location' | null>(null) // a delivery field error, shown under that field (round-2 UX-041)
+  const [errField, setErrField] = useState<'region' | 'location' | 'delivery' | null>(null) // a delivery field error, shown under that field (round-2 UX-041)
   const [upload, setUpload] = useState<{ done: number; total: number } | null>(null) // attachments being uploaded on send (round-2 UX-044)
   const [pastItems, setPastItems] = useState<{ name: string; sector: string }[]>([]) // «طلبتَها سابقاً» (round-2 UX-167)
   const [flash, setFlash] = useState<string | null>(null)     // a gold ring for 2 s on the line we scrolled to
@@ -422,7 +451,7 @@ export default function QuickRequestPage() {
           if (dd.region) { setRegion(dd.region); setCity(dd.city || '') }
           if (dd.notes) setNotes(dd.notes)
           if (dd.vatRequired === true || (dd.vatRequired === false && dd.vatV === 2)) setVatRequired(!!dd.vatRequired) // round-7 UX-025
-          setVerifiedOnly(!!dd.verifiedOnly); if (dd.tier) setTier(dd.tier); setPickup(dd.deliveryRequired === false)
+          setVerifiedOnly(!!dd.verifiedOnly); if (dd.tier) setTier(dd.tier); if (typeof dd.deliveryRequired === 'boolean') setPickup(!dd.deliveryRequired)
           if (typeof dd.nearbyOnly === 'boolean') setNearbyOnly(dd.nearbyOnly)
           // the offer window, the delivery date and the delivery point come back too (round-4 UX-092)
           if (typeof dd.hours === 'number' && dd.hours > 0) setHours(dd.hours)
@@ -565,14 +594,14 @@ export default function QuickRequestPage() {
           sector: l.sector, product_name: l.product_name.trim(), sub_category: lineSub(l),
           specification: [specText(l.product_name, l.specs), l.details.trim()].filter(Boolean).join(' — '),
           ...((l.brand || '').trim() ? { brand: l.brand!.trim().slice(0, 80) } : {}),
-          ...(l.with_install ? { with_install: true } : {}),
-          quantity: parseFloat(l.quantity) || null, unit: l.unit, specsObj,
+          ...(installChoice(l) === 'with' ? { with_install: true } : installChoice(l) === 'without' ? { install_declined: true } : {}),
+          quantity: parseFloat(l.quantity) || null, unit: simple && !l.unit && l.product_name.trim() ? autoUnitOf(l) : l.unit, specsObj,
           ...(l.spec ? { spec: l.spec } : {}),
           ...(l.prevFiles?.length ? { prevFiles: l.prevFiles } : {}),
           custom: !CATALOG_NAMES.has(l.product_name.trim()),
         }
       })
-      const data: any = { items, region, city, notes, vatRequired, vatV: 2, verifiedOnly, tier, deliveryRequired: !pickup, nearbyOnly, hours, needDays, geo, address, ...(template ? { is_template: true } : {}) }
+      const data: any = { items, region, city, notes, vatRequired, vatV: 2, verifiedOnly, tier, deliveryRequired: pickup == null ? null : !pickup, nearbyOnly, hours, needDays, geo, address, ...(template ? { is_template: true } : {}) }
       const first = nameLabel(items[0].product_name)
       const title = template ? tplName.trim().slice(0, 60) : (items.length > 1 ? `${first} +${items.length - 1}` : first).slice(0, 80)
       const sb = createClient()
@@ -595,9 +624,29 @@ export default function QuickRequestPage() {
   }
 
   // a line the buyer finished is folded into one row when the next material comes in (UX-174)
-  const complete = (l: Line) => !!(l.product_name.trim() && parseFloat(l.quantity) > 0 && l.unit) && !l.review?.length
+  const complete = (l: Line) => !!(l.product_name.trim() && parseFloat(l.quantity) > 0 && lu(l)) && !l.review?.length
+    && !(isInstallable(l.sector, lineSub(l)) && !installChoice(l)) // owner 2026-11-28: stays open until installation is chosen
     && (simple || !missingSpecs(l.product_name, l.sector as any, l.specs, l.details, !!l.fileId).length)
   const foldDone = (prev: Line[]) => prev.map(l => (!l.done && complete(l) ? { ...l, done: true } : l))
+  // owner 2026-11-28: a home buyer never sees the unit. A line without one gets the automatic unit (sent to suppliers
+  // as usual), re-derived while it stays automatic and the material changes; «check the unit» flags are dropped.
+  useEffect(() => {
+    if (!simple) return
+    setLines(prev => {
+      let changed = false
+      const next = prev.map(l => {
+        if (!l.product_name.trim() || typingKey === l.key) return l
+        const patch: Partial<Line> = {}
+        const guess = !!l.review?.includes('unit_guess') // the unit read from the text was only a default: use the material's own
+        if (!l.unit || l.unitAuto || guess) { const u = autoUnitOf(l); if (u !== l.unit || !l.unitAuto) { patch.unit = u; patch.unitAuto = true } }
+        if (guess) patch.review = dropFlags(l.review, ['unit_guess'])
+        if (!Object.keys(patch).length) return l
+        changed = true
+        return { ...l, ...patch }
+      })
+      return changed ? next : prev
+    })
+  }, [simple, lines, typingKey])
 
   // 🎤 Speech to text (browser built-in). The transcript is appended to the text box and, when the
   // buyer stops, turned into lines at once (UX-064).
@@ -745,12 +794,16 @@ export default function QuickRequestPage() {
           const arName = String(j.seen.ar || seen).slice(0, 120)
           const guess = detectSectorsFromText(arName)[0]?.sector
           setPhotos(prev => prev.map(p => p.id === id ? { ...p, status: 'done', confidence: 'low', notItem: String(seen), localName: locale !== 'ar' && seen !== arName ? String(seen) : undefined } : p))
-          setLines(prev => prev.map(l => l.photoId === id && !l.product_name ? { ...l, product_name: arName, ...(guess ? { sector: guess } : {}), suggestion: null } : l))
+          const auto = photoRoute(arName, guess || 'supply_store', null)
+          setLines(prev => prev.map(l => l.photoId === id && !l.product_name ? { ...l, product_name: arName, ...(guess ? { sector: guess } : {}), suggestion: null, ...(auto ? { spec: auto, sector: auto.sector } : {}) } : l))
           return
         }
         setPhotos(prev => prev.map(p => p.id === id ? { ...p, status: s ? 'done' : 'failed', confidence: s?.confidence, localName: s?.local_name || undefined, question: s?.question || undefined } : p))
         if (s) setLines(prev => prev.map(l => l.photoId === id && !l.product_name ? {
-          ...l, product_name: s.product_name, photoName: s.product_name, sector: s.sector, details: s.details || '', unit: s.unit || l.unit, suggestion: s.catalog_suggestion || null,
+          // owner 2026-11-28: a photo is routed by the system itself (the closest specialty of our lists), never a
+          // «هل تقصد» question or the sections picker; the photo and its description stay on the line, and the buyer may still edit
+          ...l, product_name: s.product_name, photoName: s.product_name, sector: s.sector, details: s.details || '', unit: s.unit || l.unit, suggestion: null,
+          ...(() => { const r = CATALOG_NAMES.has(String(s.product_name || '').trim()) ? null : photoRoute(s.product_name, s.sector, s.catalog_suggestion, s.candidates); return r ? { spec: r } : {} })(),
           // read off the label: spec fields of the catalog item, and the brand
           ...(s.specs && Object.keys(s.specs).length ? { specs: s.specs } : {}),
           ...(s.brand && !l.brand ? { brand: String(s.brand).slice(0, 80) } : {}),
@@ -846,7 +899,9 @@ export default function QuickRequestPage() {
     }
     // a home buyer picking a piece item gets «1» at once, changed with «− 1 +» on the tile (UX-189)
     const one = simple && COUNT_UNITS.includes(unit) && CATALOG_NAMES.has(name)
-    setLines(prev => [...foldDone(prev), { key: uid(), product_name: name, sector, quantity: one ? '1' : '', unit, details: '', ...(one ? { done: true } : {}), ...(sub ? { spec: { sector, sub } } : section ? { spec: { sector, sub: null, section } } : {}) }])
+    // an installable material stays open so the buyer sees «مع التركيب / بدون تركيب» (owner 2026-11-28)
+    const fold = one && !isInstallable(sector, sub || detectSubCategory(name, sector))
+    setLines(prev => [...foldDone(prev), { key: uid(), product_name: name, sector, quantity: one ? '1' : '', unit, details: '', ...(fold ? { done: true } : {}), ...(sub ? { spec: { sector, sub } } : section ? { spec: { sector, sub: null, section } } : {}) }])
   }
 
   // AI check (free tier, warning only) that an attached photo shows the line's material
@@ -956,10 +1011,13 @@ export default function QuickRequestPage() {
   const sendable = lines.filter(l => !photoFailed(l))
   const skipped = lines.length - sendable.length
   const identifying = photos.some(p => p.status === 'identifying')
-  const lineOk = (l: Line) => !!(l.product_name.trim() && parseFloat(l.quantity) > 0 && l.unit)
+  const lineOk = (l: Line) => !!(l.product_name.trim() && parseFloat(l.quantity) > 0 && lu(l))
+  const noInstallChoice = (l: Line) => isInstallable(l.sector, lineSub(l)) && !installChoice(l)
   // round-6 UX-091: a hand-written item without its section cannot be folded yet (the same rule as the send check)
   const noSection = (l: Line) => !!l.product_name.trim() && !CATALOG_NAMES.has(l.product_name.trim()) && (l.spec ? !choiceDone(l.spec) : !detectSubCategory(l.product_name, l.sector as any))
   const l2n = (l: Line) => nameLabel(l.product_name.trim()).slice(0, 40)
+  // the line's unit; a home buyer has no picker, so an empty unit falls back to the automatic one (owner 2026-11-28)
+  function lu(l: Line) { return l.unit || (simple && l.product_name.trim() ? autoUnitOf(l) : '') }
   // the first thing that keeps the request from going, with the line it is on (UX-007)
   function firstProblem(): Problem | null {
     if (!sendable.length) return { msg: L('Add at least one item.', 'کم از کم ایک چیز شامل کریں۔', 'أضف مادة واحدة على الأقل.'), hint: L('Add at least one item', 'کم از کم ایک چیز شامل کریں', 'أضف مادة واحدة على الأقل') }
@@ -967,7 +1025,8 @@ export default function QuickRequestPage() {
     if (noName) return { key: noName.key, msg: L('Write the name of this item.', 'اس چیز کا نام لکھیں۔', 'اكتب اسم هذه المادة.'), hint: L('Write the name of every item', 'ہر چیز کا نام لکھیں', 'اكتب اسم كل مادة') }
     const noQty = sendable.find(l => !(parseFloat(l.quantity) > 0))
     if (noQty) return { key: noQty.key, msg: L(`Enter the quantity of «${l2n(noQty)}».`, `«${l2n(noQty)}» کی مقدار لکھیں۔`, `أدخل كمية «${l2n(noQty)}».`), hint: L(`Enter the quantity of «${l2n(noQty)}»`, `«${l2n(noQty)}» کی مقدار لکھیں`, `أدخل كمية «${l2n(noQty)}»`) }
-    const noUnit = sendable.find(l => !l.unit)
+    // a home buyer never picks a unit: his line always has the automatic one (lu), so this never stops him
+    const noUnit = sendable.find(l => !lu(l))
     if (noUnit) return { key: noUnit.key, msg: L(`Choose the unit of «${l2n(noUnit)}».`, `«${l2n(noUnit)}» کی یونٹ منتخب کریں۔`, `اختر وحدة «${l2n(noUnit)}».`), hint: L(`Choose the unit of «${l2n(noUnit)}»`, `«${l2n(noUnit)}» کی یونٹ منتخب کریں`, `اختر وحدة «${l2n(noUnit)}»`) }
     // materials priced by size/grade need their specs (owner 2026-10-27)
     const noSpec = simple ? undefined : sendable.find(l => missingSpecs(l.product_name, l.sector as any, l.specs, l.details, !!l.fileId).length)
@@ -984,8 +1043,13 @@ export default function QuickRequestPage() {
     // an item written by hand needs at least its main section (owner 2026-10-24)
     const lost = sendable.find(l => !CATALOG_NAMES.has(l.product_name.trim()) && (l.spec ? !choiceDone(l.spec) : !detectSubCategory(l.product_name, l.sector as any)))
     if (lost) return { key: lost.key, msg: L(`Choose the section of «${l2n(lost)}» so it reaches the right suppliers.`, `«${l2n(lost)}» کا شعبہ منتخب کریں تاکہ صحیح سپلائرز تک پہنچے۔`, `اختر قسم «${l2n(lost)}» ليصل إلى الموردين المختصين.`), hint: L(`Choose the section of «${l2n(lost)}»`, `«${l2n(lost)}» کا شعبہ منتخب کریں`, `اختر قسم «${l2n(lost)}»`) }
+    // owner 2026-11-28: an installable line needs an explicit «مع التركيب» or «بدون تركيب»
+    const noInstall = sendable.find(noInstallChoice)
+    if (noInstall) return { key: noInstall.key, msg: L(`Choose: with installation or without installation for «${l2n(noInstall)}».`, `«${l2n(noInstall)}» کے لیے منتخب کریں: تنصیب کے ساتھ یا تنصیب کے بغیر۔`, `اختر: مع التركيب أو بدون تركيب لـ «${l2n(noInstall)}».`), hint: L(`Choose installation for «${l2n(noInstall)}»`, `«${l2n(noInstall)}» کی تنصیب منتخب کریں`, `حدّد التركيب لـ «${l2n(noInstall)}»`) }
+    // owner 2026-11-28: delivery or pickup is chosen on every request (no default)
+    if (pickup == null) return { field: 'delivery', msg: L('Choose how you receive the materials: delivery or pickup from the supplier.', 'سامان وصول کرنے کا طریقہ منتخب کریں: ڈیلیوری یا سپلائر سے خود وصولی۔', 'اختر طريقة الاستلام: توصيل أو استلام من المورد.'), hint: L('Choose delivery or pickup', 'ڈیلیوری یا خود وصولی منتخب کریں', 'اختر التوصيل أو الاستلام') }
     if (!city || !region) return { field: 'region', msg: L('Choose your city.', 'اپنا شہر منتخب کریں۔', 'اختر مدينتك.'), hint: L('Choose the city', 'شہر منتخب کریں', 'حدّد المدينة') }
-    if (!pickup && !geo && !address.trim()) return { field: 'location', msg: L('Set the delivery location: use your current location, paste a Google Maps link, or write the district.', 'ڈیلیوری کا مقام بتائیں: موجودہ مقام استعمال کریں، Google Maps کا لنک پیسٹ کریں، یا محلہ لکھیں۔', 'حدّد موقع التوصيل: باستخدام موقعك الحالي، أو بلصق رابط خرائط Google، أو بكتابة الحي.'), hint: L('Set the delivery location', 'ڈیلیوری کا مقام بتائیں', 'حدّد موقع التوصيل') }
+    if (pickup === false && !geo && !address.trim()) return { field: 'location', msg: L('Set the delivery location: use your current location, paste a Google Maps link, or write the district.', 'ڈیلیوری کا مقام بتائیں: موجودہ مقام استعمال کریں، Google Maps کا لنک پیسٹ کریں، یا محلہ لکھیں۔', 'حدّد موقع التوصيل: باستخدام موقعك الحالي، أو بلصق رابط خرائط Google، أو بكتابة الحي.'), hint: L('Set the delivery location', 'ڈیلیوری کا مقام بتائیں', 'حدّد موقع التوصيل') }
     return null
   }
   const problem = firstProblem()
@@ -1070,7 +1134,7 @@ export default function QuickRequestPage() {
     const timer = setTimeout(() => setReachState(st => (st === 'loading' ? 'failed' : st)), 8000)
     try {
       const items = sendable.map(l => ({ sector: l.sector, product_name: l.product_name.trim(), sub_category: lineSub(l) }))
-      const base = { p_items: items, p_region: region, p_city: city || null, p_geo: pickup || !geo ? null : `${geo.lat},${geo.lng}`, p_nearby: simple || nearbyOnly }
+      const base = { p_items: items, p_region: region, p_city: city || null, p_geo: pickup === true || !geo ? null : `${geo.lat},${geo.lng}`, p_nearby: simple || nearbyOnly }
       const sb = createClient()
       // round-6 UX-010: the estimate follows «الموردون الموثّقون فقط» and the chosen seller kind, like the routing.
       // Until the server takes p_verified_only/p_tiers, the call falls back to the old signature.
@@ -1093,7 +1157,7 @@ export default function QuickRequestPage() {
     } else if (p.field) {
       // shown under the field itself, with a gold frame (round-2 UX-041)
       setError(p.msg); setErrKey(null); setErrField(p.field)
-      setTimeout(() => document.getElementById(p.field === 'region' ? 'quick-region' : 'quick-location-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
+      setTimeout(() => document.getElementById(p.field === 'region' ? 'quick-region' : p.field === 'delivery' ? 'quick-receive' : 'quick-location-box')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
     } else showError(p.msg, undefined, true)
     return false
   }
@@ -1175,9 +1239,9 @@ export default function QuickRequestPage() {
           sub_category: lineSub(l),
           specification: withBrand([st, l.details.trim()].filter(Boolean).join(' — '), l.brand),
           ...((l.brand || '').trim() ? { brand: l.brand!.trim().slice(0, 80) } : {}),
-          ...(wantsInstall(l) ? { with_install: true } : {}),
+          ...(wantsInstall(l) ? { with_install: true } : installDeclined(l) ? { install_declined: true } : {}),
           quantity: parseFloat(l.quantity),
-          unit: l.unit,
+          unit: lu(l),
           supplier_tiers: null, in_stock: false, max_days: needDays, specsObj,
           spec_file_url: fileUrl || photoUrl,
           // stored in Arabic whatever the buyer's language: suppliers read them (UX-133)
@@ -1201,9 +1265,9 @@ export default function QuickRequestPage() {
         sectors: Array.from(new Set(items.map(it => it.sector))),
         sub_category: first.sub_category, specification: first.specification, quantity: first.quantity, unit: first.unit,
         items,
-        region, city: city || null, delivery_required: !pickup, vat_invoice_required: !simple && vatRequired,
+        region, city: city || null, delivery_required: pickup !== true, vat_invoice_required: !simple && vatRequired,
         delivery_location: address.trim().slice(0, 300) || null, // round-8 UX-085: what the buyer wrote is never dropped (pickup too)
-        delivery_geo: pickup || !geo ? null : `${geo.lat},${geo.lng}`,
+        delivery_geo: pickup === true || !geo ? null : `${geo.lat},${geo.lng}`,
         // the buyer's identity is always hidden from suppliers until an offer is accepted (UX-077)
         hide_identity: true, verified_only: verifiedOnly, nearby_only: simple || nearbyOnly,
         target_tiers: simple || tier === 'all' ? null : [tier],
@@ -1252,7 +1316,7 @@ export default function QuickRequestPage() {
       sentOk = true
       setSent({ id: sentId, expires, coverage, stale, budgetFailed })
       setFirstHours(null); setFirstOffer(false)
-      setDone(true)
+      setDone(true); askFeedback('rfq_sent')
     } catch {
       showError(L('Network problem: your request was not sent. It is still saved here; try again.', 'نیٹ ورک کا مسئلہ: درخواست نہیں گئی۔ یہ یہاں محفوظ ہے؛ دوبارہ کوشش کریں۔', 'حدثت مشكلة في الاتصال ولم يُرسل الطلب. ما زال محفوظاً هنا؛ حاول مرة أخرى.'))
     } finally {
@@ -1289,7 +1353,7 @@ export default function QuickRequestPage() {
       ...Object.entries(l.specs || {}).filter(([k, v]) => !known.has(k) && k !== 'unit' && (v || '').trim()).map(([, v]) => val(v.trim())),
     ]
   }
-  const qtyText = (l: Line) => `${l.quantity} ${unitLabel(l.unit)}`
+  const qtyText = (l: Line) => `${l.quantity} ${unitLabel(lu(l))}`
   const fileWord = (n?: string) => isImageName(n) ? L('Photo attached', 'تصویر منسلک', 'صورة مرفقة') : L('File attached', 'فائل منسلک', 'ملف مرفق')
   const stepBadge = (n: number) => <span className="inline-grid place-items-center w-6 h-6 me-1.5 rounded-full bg-[#D4A543] text-[#071827] text-[12px] font-extrabold align-middle">{n}</span>
 
@@ -1671,7 +1735,8 @@ export default function QuickRequestPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#0B2438]/5 border border-[#0B2438]/10 px-4 py-2">
             <span className="text-[13px] font-bold text-[#0B2438]" dir="auto">
               {countLabel(sendable.length || lines.length, locale, arMaterials, 'item', (sendable.length || lines.length) === 1 ? 'چیز' : 'اشیاء')}
-              {' · '}{pickup ? L('Pickup from the supplier', 'سپلائر سے خود وصولی', 'استلام من المورد')
+              {' · '}{pickup == null ? L('Receiving method not chosen yet', 'وصولی کا طریقہ ابھی طے نہیں', 'لم تُحدَّد طريقة الاستلام بعد')
+                : pickup ? L('Pickup from the supplier', 'سپلائر سے خود وصولی', 'استلام من المورد')
                 : city ? L(`Delivery to ${getPlaceLabel(city, null, 'en')}${address.trim() ? ', ' + address.trim() : ''}`, `${getPlaceLabel(city, null, 'ur')}${address.trim() ? '، ' + address.trim() : ''} تک ڈیلیوری`, `التوصيل إلى ${getPlaceLabel(city, null, 'ar')}${address.trim() ? '، ' + address.trim() : ''}`)
                 : L('Delivery place not set yet', 'ڈیلیوری کی جگہ ابھی طے نہیں', 'لم يُحدَّد مكان التوصيل بعد')}
             </span>
@@ -1717,13 +1782,13 @@ export default function QuickRequestPage() {
                           {specPairs(l).length ? ' · ' + specPairs(l).join('، ') : ''}
                           {l.brand?.trim() ? ' · ' + L('Brand: ', 'برانڈ: ', 'الماركة: ') + l.brand.trim() : ''}
                           {l.details.trim() ? ' · ' + l.details.trim() : ''}
-                          {wantsInstall(l) ? ' · ' + L('with installation', 'تنصیب سمیت', 'مع التركيب') : ''}
+                          {wantsInstall(l) ? ' · ' + L('with installation', 'تنصیب سمیت', 'مع التركيب') : installDeclined(l) ? ' · ' + L('without installation', 'تنصیب کے بغیر', 'بدون تركيب') : ''}
                           {l.fileId ? ' · ' + fileWord(l.fileName) : l.prevFiles?.length ? ' · ' + L('Attachment from the earlier request', 'پچھلی درخواست کی فائل', 'مرفق من الطلب السابق') : ''}
                         </span>
                       </span>
                       <span className="text-[12px] font-bold text-gray-600 shrink-0 inline-flex items-center gap-1"><Pencil className="w-3.5 h-3.5" aria-hidden /> <span className="hidden sm:inline">{L('Edit', 'ترمیم', 'تعديل')}</span></span>
                     </button>
-                    {simple && COUNT_UNITS.includes(l.unit) && (
+                    {simple && COUNT_UNITS.includes(lu(l)) && (
                       <div className="order-last sm:order-none basis-full sm:basis-auto ps-14 sm:ps-0 shrink-0"><div className="inline-flex items-center rounded-xl border border-gray-200 bg-white" role="group" aria-label={L('Quantity', 'مقدار', 'الكمية')}>
                         <button type="button" onClick={() => updateLine(l.key, { quantity: String(Math.max(1, (parseFloat(l.quantity) || 1) - 1)) })} disabled={(parseFloat(l.quantity) || 1) <= 1}
                           className="w-[44px] h-[44px] grid place-items-center text-lg font-bold text-[#0B2438] disabled:opacity-30" aria-label={L('Decrease the quantity', 'مقدار کم کریں', 'إنقاص الكمية')}><Minus className="w-5 h-5" aria-hidden /></button>
@@ -1835,6 +1900,23 @@ export default function QuickRequestPage() {
                     </div>
                     <button type="button" onClick={() => removeLine(l.key)} className="min-w-[44px] min-h-[44px] grid place-items-center rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 shrink-0" aria-label={L(`Remove ${nameLabel(l.product_name) || 'item'}`, `${nameLabel(l.product_name)} ہٹائیں`, `حذف ${nameLabel(l.product_name) || 'المادة'}`)}><X className="w-5 h-5" aria-hidden /></button>
                   </div>
+                  {/* owner 2026-11-28: a home buyer never picks a unit; a count unit is just a number, any other unit asks a plain question */}
+                  {simple ? (() => {
+                    const u = lu(l)
+                    const count = !u || COUNT_UNITS.includes(u)
+                    const qid = 'qty-' + l.key
+                    const bad = !(parseFloat(l.quantity) > 0) && errKey === l.key
+                    return (
+                      <div>
+                        {!count && <label htmlFor={qid} className="block text-[13px] font-bold text-[#0B2438] mb-1">{qtyQuestion(u, locale)}</label>}
+                        <input id={qid} type="text" inputMode="decimal" value={l.quantity} aria-invalid={bad || undefined}
+                          onChange={e => updateLine(l.key, { quantity: toLatinNumber(e.target.value), review: dropFlags(l.review, QTY_FLAGS) })}
+                          className={`input-field min-h-[44px] text-[16px] sm:text-sm ${bad ? 'border-[#D4A543] bg-[#D4A543]/5' : ''}`}
+                          placeholder={count ? qtyQuestion('', locale) : L('Quantity', 'مقدار', 'الكمية')}
+                          aria-label={count ? qtyQuestion('', locale) : qtyQuestion(u, locale)} />
+                      </div>
+                    )
+                  })() : (
                   <div className="grid grid-cols-2 gap-2">
                     <input type="text" inputMode="decimal" value={l.quantity} aria-invalid={(!(parseFloat(l.quantity) > 0) && errKey === l.key) || undefined} onChange={e => updateLine(l.key, { quantity: toLatinNumber(e.target.value), review: dropFlags(l.review, QTY_FLAGS) })}
                       className={`input-field text-[16px] sm:text-sm ${!(parseFloat(l.quantity) > 0) && errKey === l.key ? 'border-[#D4A543] bg-[#D4A543]/5' : ''}`} placeholder={L('Quantity', 'مقدار', 'الكمية')} aria-label={L('Quantity', 'مقدار', 'الكمية')} />
@@ -1844,6 +1926,7 @@ export default function QuickRequestPage() {
                       {Array.from(new Set([...(unitChoicesFor(l.product_name, l.sector as any) || UNITS), ...(l.unit ? [l.unit] : [])])).map(u => <option key={u} value={u}>{getUnitLabelLong(u, locale) || u}</option>)}
                     </select>
                   </div>
+                  )}
                   {(() => {
                     const avg = market[`${l.product_name.trim()}|${l.unit}`]
                     if (!avg) return null
@@ -1983,12 +2066,26 @@ export default function QuickRequestPage() {
                       </>
                     )
                   })()}
-                  {isInstallable(l.sector, lineSub(l)) && (
-                    <label className="flex items-center gap-2 min-h-[44px] text-[13px] text-gray-700 cursor-pointer select-none">
-                      <input type="checkbox" checked={!!l.with_install} onChange={e => updateLine(l.key, { with_install: e.target.checked || undefined })} className="w-5 h-5 accent-[#0B2438]" />
-                      <Glyph e="🔧" /> {L('Ask for the price with installation', 'تنصیب سمیت قیمت مانگیں', 'اطلب السعر مع التركيب')}
-                    </label>
-                  )}
+                  {/* owner 2026-11-28: on an installable line the buyer chooses «مع التركيب» or «بدون تركيب» before sending */}
+                  {isInstallable(l.sector, lineSub(l)) && (() => {
+                    const ch = installChoice(l)
+                    const missing = !ch && errKey === l.key
+                    return (
+                      <div>
+                        <div id={'install-q-' + l.key} className="text-[13px] font-bold text-[#0B2438] mb-1.5">{L('Do you need installation?', 'کیا تنصیب بھی چاہیے؟', 'هل تحتاج التركيب؟')}</div>
+                        <div role="radiogroup" aria-labelledby={'install-q-' + l.key}
+                          className={`grid grid-cols-2 gap-2 rounded-2xl ${missing ? 'ring-2 ring-[#D4A543] ring-offset-2' : ''}`}>
+                          {([['with', L('With installation', 'تنصیب کے ساتھ', 'مع التركيب')], ['without', L('Without installation', 'تنصیب کے بغیر', 'بدون تركيب')]] as const).map(([v, t]) => (
+                            <button key={v} type="button" role="radio" aria-checked={ch === v}
+                              onClick={() => updateLine(l.key, { install_choice: v, with_install: v === 'with' ? true : undefined })}
+                              className={`min-h-[44px] rounded-2xl border-2 px-3 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all ${ch === v ? CHOICE_ON : CHOICE_OFF}`}>
+                              {ch === v && <Check className="w-4 h-4" aria-hidden />}{t}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })()}
                   {ph && (
                     <label className="flex items-center gap-2 min-h-[44px] text-[13px] text-gray-700 cursor-pointer select-none">
                       <input type="checkbox" checked={ph.share} onChange={e => setPhotos(prev => prev.map(p => p.id === ph.id ? { ...p, share: e.target.checked } : p))} className="w-5 h-5 accent-[#0B2438]" />
@@ -1998,12 +2095,13 @@ export default function QuickRequestPage() {
                   {lineErr}
                   {/* «تم» folds the line into one row (it is saved either way) */}
                   <button type="button" onClick={() => { setSpecsOpen(null); updateLine(l.key, { done: true, review: undefined }) }}
-                    disabled={!lineOk(l) || noSection(l) || (!simple && missingSpecs(l.product_name, l.sector as any, l.specs, l.details, !!l.fileId).length > 0)}
+                    disabled={!lineOk(l) || noSection(l) || noInstallChoice(l) || (!simple && missingSpecs(l.product_name, l.sector as any, l.specs, l.details, !!l.fileId).length > 0)}
                     className="w-full min-h-[44px] rounded-xl text-sm font-bold border-2 border-[#0B2438]/30 bg-white text-[#0B2438] disabled:opacity-50 inline-flex items-center justify-center gap-1.5">
                     {!l.product_name.trim() ? L('Write the item name', 'چیز کا نام لکھیں', 'اكتب اسم المادة')
                       : !(parseFloat(l.quantity) > 0) ? L('Enter the quantity', 'مقدار لکھیں', 'أدخل الكمية')
-                      : !l.unit ? L('Choose the unit', 'یونٹ منتخب کریں', 'اختر الوحدة')
+                      : !lu(l) ? L('Choose the unit', 'یونٹ منتخب کریں', 'اختر الوحدة')
                       : noSection(l) ? L('Choose the section', 'شعبہ منتخب کریں', 'اختر القسم')
+                      : noInstallChoice(l) ? L('Choose: with or without installation', 'منتخب کریں: تنصیب کے ساتھ یا بغیر', 'اختر: مع التركيب أو بدون تركيب')
                       : !simple && missingSpecs(l.product_name, l.sector as any, l.specs, l.details, !!l.fileId).length ? L('Enter the specifications', 'تفصیلات لکھیں', 'أدخل المواصفات')
                       : <><Check className="w-4 h-4" aria-hidden />{L('Done', 'ہو گیا', 'تم')}</>}
                   </button>
@@ -2053,11 +2151,14 @@ export default function QuickRequestPage() {
           <div id="quick-delivery" className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3 scroll-mt-24">
             {/* the step title comes first, then the choices (UX-078) */}
             <h2 className="font-bold text-navy flex items-center gap-1.5">{simple && stepBadge(3)}<SellerIcon name="pin" className="w-4 h-4 text-[#9D7425]" />{simple ? L('Where and when do you receive the materials?', 'سامان کہاں اور کب وصول کریں گے؟', 'أين ومتى تستلم المواد؟') : L('Where do you receive the materials?', 'سامان کہاں وصول کریں گے؟', 'أين تستلم المواد؟')}</h2>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={L('Receiving', 'وصولی', 'طريقة الاستلام')}>
-              {([[false, 'truck', L('Delivery', 'ڈیلیوری', 'توصيل'), L('The supplier delivers to my site', 'سپلائر میرے مقام تک پہنچائے گا', 'يوصل المورد إلى موقعي')],
-                 [true, 'store', L('Pickup', 'خود لوں گا', 'استلام'), L('I collect from the supplier', 'میں سپلائر سے خود لوں گا', 'أستلم من المورد بنفسي')]] as [boolean, string, string, string][]).map(([v, ic, t, sub]) => (
-                <button key={String(v)} type="button" role="radio" aria-checked={pickup === v} onClick={() => setPickup(v)}
-                  className={`rounded-xl border-2 p-3 text-start transition-all ${pickup === v ? CHOICE_ON : CHOICE_OFF}`}>
+            {/* owner 2026-11-28: delivery or pickup is an explicit choice on every new request (no default) */}
+            <div id="quick-receive" className="scroll-mt-28">
+            <div className="text-[13px] font-bold text-[#0B2438] mb-1.5">{L('How do you receive the materials?', 'سامان کیسے وصول کریں گے؟', 'كيف تستلم المواد؟')}</div>
+            <div className={`grid grid-cols-2 gap-2 rounded-2xl ${errField === 'delivery' ? 'ring-2 ring-[#D4A543] ring-offset-2' : ''}`} role="radiogroup" aria-label={L('Receiving', 'وصولی', 'طريقة الاستلام')}>
+              {([[false, 'truck', L('Delivery to my site', 'میرے مقام تک ڈیلیوری', 'توصيل إلى موقعي'), L('The supplier delivers to my site', 'سپلائر میرے مقام تک پہنچائے گا', 'يوصل المورد إلى موقعي')],
+                 [true, 'store', L('I collect from the supplier', 'میں سپلائر سے خود لوں گا', 'أستلم من المورد'), L('I pick the materials up myself', 'میں سامان خود اٹھاؤں گا', 'أستلم المواد بنفسي من المورد')]] as [boolean, string, string, string][]).map(([v, ic, t, sub]) => (
+                <button key={String(v)} type="button" role="radio" aria-checked={pickup === v} onClick={() => { setPickup(v); if (errField === 'delivery') { setErrField(null); setError('') } }}
+                  className={`min-h-[44px] rounded-2xl border-2 p-3 text-start transition-all ${pickup === v ? CHOICE_ON : CHOICE_OFF}`}>
                   <div className="flex items-center gap-2.5">
                     <span className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 ${pickup === v ? 'bg-[#0B2438] text-[#F5C55B]' : 'bg-gray-100 text-[#0B2438]'}`}>
                       <SellerIcon name={ic} className="w-5 h-5" />
@@ -2069,6 +2170,8 @@ export default function QuickRequestPage() {
                   </div>
                 </button>
               ))}
+            </div>
+            {errField === 'delivery' && error && <p role="alert" className="mt-1.5 rounded-lg border-2 border-[#D4A543] bg-[#D4A543]/10 px-3 py-2 text-[13px] font-bold text-[#0B2438]">{error}</p>}
             </div>
             {/* «استخدم موقعي الحالي» first, it fills the city (UX-073); round-8 UX-105: the map first in both modes */}
             {!pickup && (
@@ -2288,6 +2391,9 @@ export default function QuickRequestPage() {
                         )}
                         {wantsInstall(l) && (
                           <div className="text-[12px] font-bold text-[#0B2438] mt-1"><Glyph e="🔧" /> {L('Price requested with installation', 'تنصیب سمیت قیمت مطلوب', 'السعر مطلوب مع التركيب')}</div>
+                        )}
+                        {installDeclined(l) && (
+                          <div className="text-[12px] font-semibold text-gray-600 mt-1">{L('Without installation', 'تنصیب کے بغیر', 'بدون تركيب')}</div>
                         )}
                       </li>
                     )

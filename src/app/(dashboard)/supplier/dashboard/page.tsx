@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import AutoTr from '@/components/shared/AutoTr'
 import Link from 'next/link'
 import EnablePush from '@/components/shared/EnablePush'
 import PageLoader from '@/components/shared/PageLoader'
@@ -507,12 +508,19 @@ export default function SupplierDashboard() {
   const winRate = decided ? Math.round((accepted / decided) * 100) : 0
   const avgDeal = accepted ? Math.round(totalRevenue / accepted) : 0
 
-  const cardTitle = (rfq: any): string => {
+  // A material the buyer typed by hand (not in the catalog) is shown in the supplier's language
+  // (AutoTr, no toggle: the card is a link); catalog names already come translated.
+  const cardTitle = (rfq: any): ReactNode => {
     const names: string[] = Array.isArray(rfq._myNames) ? rfq._myNames : []
-    if (names.length < 2) return rfqDisplayName({ ...rfq, title: null }, locale, rfq._myItemCount)
-    const two = names.slice(0, 2).map((n: string) => getProductLabel(n, locale)).join(L(', ', '، ', '، '))
+    if (names.length < 2) {
+      const s = rfqDisplayName({ ...rfq, title: null }, locale, rfq._myItemCount)
+      const single = names[0] || (!(Array.isArray(rfq.items) && rfq.items.length > 1) ? rfq.product_name : '')
+      const label = single ? getProductLabel(single, locale) : ''
+      return label && s.endsWith(label) ? <>{s.slice(0, s.length - label.length)}<AutoTr text={label} locale={locale} noToggle /></> : s
+    }
+    const two = names.slice(0, 2).map((n: string, i: number) => <span key={i}>{i ? L(', ', '، ', '، ') : ''}<AutoTr text={getProductLabel(n, locale)} locale={locale} noToggle /></span>)
     const more = names.length - 2
-    return more > 0 ? `${two} ${L(`and ${more} more`, `اور ${more} مزید`, `و${arCount(more, 'مادة أخرى', 'مادتان أخريان', 'مواد أخرى', 'مادة أخرى')}`)}` : two
+    return more > 0 ? <>{two} {L(`and ${more} more`, `اور ${more} مزید`, `و${arCount(more, 'مادة أخرى', 'مادتان أخريان', 'مواد أخرى', 'مادة أخرى')}`)}</> : <>{two}</>
   }
   const needsMe = (o: any) => offerNeedsSupplier(o)
   const offerStatusLabel = (o: any) => outcomeLabel(outcomeOf(o), locale)
@@ -785,7 +793,7 @@ export default function SupplierDashboard() {
                   return (
                     <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#D4A543]/10 px-3 py-2">
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-[#0B2438] truncate">{o.rfq ? rfqDisplayName({ ...o.rfq, title: null }, locale) : '—'}</div>
+                        <div className="text-sm font-bold text-[#0B2438] truncate">{o.rfq ? cardTitle(o.rfq) : '—'}</div>
                         <div className="text-[13px] text-gray-700">{disc
                           ? L(`The buyer asked for a discount — reply by ${formatDateTime(o.reduction_deadline)}`, `خریدار نے رعایت مانگی — ${formatDateTime(o.reduction_deadline)} تک جواب دیں`, `طلب المشتري خصماً، والمهلة حتى ${formatDateTime(o.reduction_deadline)}`)
                           : priceGone ? L('Your price commitment has ended: renew the price so your offer can still be chosen', 'قیمت کی پابندی ختم ہو گئی: قیمت کی تجدید کریں تاکہ آپ کی آفر منتخب ہو سکے', 'انتهت صلاحية سعرك، فجدّد السعر ليبقى عرضك قابلاً للاختيار')
@@ -1176,7 +1184,7 @@ export default function SupplierDashboard() {
                       {/* round-5 UX-215: a rough distance from the city centre (city, time left and item count sit under the title) */}
                       {(() => { const km = kmTo(rfq); return km != null ? <span className="font-semibold text-[#0B2438]">{L(`about ${km} km away`, `تقریباً ${km} کلومیٹر دور`, `على بُعد نحو ${km} كم`)}</span> : null })()}
                       {rfq.created_at && <span><Glyph e="🗓" /> {formatDateTime(rfq.created_at)}</span>}
-                      {rfq.specification && !(Array.isArray(rfq.items) && rfq.items.length > 1) && <span className="truncate max-w-[180px]"><Glyph e="⚙" /> {rfq.specification}</span>}
+                      {rfq.specification && !(Array.isArray(rfq.items) && rfq.items.length > 1) && <span className="truncate max-w-[180px]"><Glyph e="⚙" /> <AutoTr text={rfq.specification} locale={locale} noToggle /></span>}
                       {/* UX-191: an unpriced request invites the first price */}
                       {!(Number(rfq.offer_count) > 0)
                         ? <span className="font-bold text-[#8F6820]">{L('Nobody has priced it yet: be the first', 'ابھی کسی نے قیمت نہیں دی: پہلے بنیں', 'لم يسعّره أحد بعد، كن أول من يسعّره')}</span>
@@ -1251,7 +1259,7 @@ export default function SupplierDashboard() {
                           oc === 'won' ? 'bg-emerald-100' : oc !== 'pending' ? 'bg-gray-100 text-gray-500' : 'bg-[#D4A543]/10'
                         }`}>{oc === 'won' ? <Glyph e="✅" /> : oc !== 'pending' ? <Glyph e="📭" /> : <Glyph e="⏳" />}</div>
                         <div className="min-w-0">
-                          <span className="font-bold line-clamp-2" style={{ color: '#0B2438' }}>{offer.rfq ? rfqDisplayName({ ...offer.rfq, title: null }, locale) : '—'}</span>
+                          <span className="font-bold line-clamp-2" style={{ color: '#0B2438' }}>{offer.rfq ? cardTitle(offer.rfq) : '—'}</span>
                           {offer.rfq?.sector && rfqSection(offer.rfq) && (
                             <span className="badge text-[12px] bg-[#0B2438]/5 text-[#0B2438] mx-2">{rfqSection(offer.rfq)}</span>
                           )}

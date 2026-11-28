@@ -94,8 +94,14 @@ export default function AdminSuggestionsPage() {
   }
 
   if (loading) return <PageLoader />
-  const counts: Record<string, number> = {}; for (const r of rows) counts[r.status] = (counts[r.status] || 0) + 1
-  const shown = filter === 'all' ? rows : rows.filter(r => r.status === filter)
+  const counts: Record<string, number> = {}; for (const r of rows.filter(x => (x.body || "").trim())) counts[r.status] = (counts[r.status] || 0) + 1
+  // 298: one-tap ratings without text are summarised, not listed one by one
+  const rated = rows.filter(r => r.kind === 'experience' && r.rating)
+  const rateCount = (n: number) => rated.filter(r => r.rating === n).length
+  const MOMENTS: Record<string, string> = { rfq_sent: 'بعد إرسال طلب', offer_sent: 'بعد إرسال عرض', award: 'بعد الترسية', receipt: 'بعد الاستلام', deal_done: 'بعد إتمام الصفقة' }
+  const RATES: Record<number, string> = { 3: 'جيدة', 2: 'مقبولة', 1: 'سيئة' }
+  const listed = rows.filter(r => (r.body || '').trim())
+  const shown = filter === 'all' ? listed : listed.filter(r => r.status === filter)
 
   return (
     <AppShell title="اقتراحات المستخدمين" nav={getNav('admin', 'ar', '/admin/suggestions')} dir="rtl">
@@ -127,11 +133,17 @@ export default function AdminSuggestionsPage() {
             ))}
           </div>
         ) : (<>
+        {rated.length > 0 && (
+          <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm text-sm">
+            <span className="font-bold text-[#0B2438]">تقييم التجربة ({rated.length}):</span>{' '}
+            <span className="text-[#0F6E56] font-bold">جيدة {rateCount(3)}</span> · <span className="text-[#8F6820] font-bold">مقبولة {rateCount(2)}</span> · <span className="text-red-700 font-bold">سيئة {rateCount(1)}</span>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {[['new', 'جديدة'], ['planned', 'قيد التنفيذ'], ['done', 'تمّت'], ['declined', 'لن تُنفّذ'], ['all', 'الكل']].map(([k, l]) => (
             <button key={k} type="button" onClick={() => setFilter(k)} aria-pressed={filter === k}
               className={`px-3 py-1.5 rounded-full text-sm font-bold border ${filter === k ? 'bg-[#0B2438] text-white border-[#0B2438]' : 'bg-white text-gray-600 border-gray-200'}`}>
-              {l} ({k === 'all' ? rows.length : counts[k] || 0})
+              {l} ({k === 'all' ? listed.length : counts[k] || 0})
             </button>
           ))}
         </div>
@@ -144,7 +156,7 @@ export default function AdminSuggestionsPage() {
           return (
             <div key={r.id} className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap text-xs">
-                <span className="font-bold text-gray-600">{k.ar} · {p ? (p.company_name_ar || p.full_name || '—') : '—'} ({p?.role === 'supplier' ? 'مورد' : 'مشتري'}) · {formatDateTime(r.created_at)}</span>
+                <span className="font-bold text-gray-600">{r.kind === 'experience' ? `تقييم تجربة: ${RATES[r.rating] || '—'}${r.moment && MOMENTS[r.moment] ? ' (' + MOMENTS[r.moment] + ')' : ''}` : k.ar} · {p ? (p.company_name_ar || p.full_name || '—') : '—'} ({p?.role === 'supplier' ? 'مورد' : 'مشتري'}) · {formatDateTime(r.created_at)}</span>
                 <span className="flex items-center gap-2">{r.is_public && <span className="font-bold text-[#0B2438]">{votes[r.id] || 0} صوت</span>}<span className="font-bold px-2 py-0.5 rounded-full" style={{ color: st.tone, background: st.tone + '14' }}>{st.ar}</span></span>
               </div>
               <p className="text-sm text-gray-800 whitespace-pre-line">{r.body}</p>
