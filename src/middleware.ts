@@ -72,6 +72,8 @@ function sameText(a: string, b: string) {
 // ─── Middleware ───────────────────────────────────────────────────────────────
 
 export async function middleware(request: NextRequest) {
+  // the public home: a visitor with no session cookie is never slowed down (only a signed-in user is sent to his account)
+  if (request.nextUrl.pathname === '/' && !request.cookies.getAll().some(c => c.name.startsWith('sb-'))) return NextResponse.next()
   // We must create a new response object and forward cookies properly
   // so Supabase Auth session tokens get refreshed automatically.
   let response = NextResponse.next({ request })
@@ -207,13 +209,14 @@ export async function middleware(request: NextRequest) {
   // ── Rule 1: Already logged in → skip login/register, go to the DASHBOARD ──
   // (not the marketing landing) so a post-login cookie-refresh race can't bounce
   // the user back to "/" and look like the login "failed".
-  if (user && AUTH_PAGES.some(matches)) {
+  // owner 2026-11-28: a signed-in user who opens the home page goes straight to his account
+  if (user && (AUTH_PAGES.some(matches) || pathname === '/')) {
     let home = '/contractor'
     try {
       const profile = await profileOf(user.id)
       home = profile?.role === 'admin' ? '/admin' : !profile?.role_chosen_at ? '/welcome' : profile?.role === 'supplier' ? '/supplier/dashboard' : '/contractor'
       // a signed-in user who opens a /login?next=… link goes straight to that page (UX-097)
-      const nx = request.nextUrl.searchParams.get('next') || ''
+      const nx = pathname === '/' ? '' : request.nextUrl.searchParams.get('next') || ''
       let safe = profile?.role_chosen_at && nx[0] === '/' && nx[1] !== '/'
       for (let i = 0; safe && i < nx.length; i++) { const c = nx.charCodeAt(i); if (c === 92 || c < 32) safe = false }
       if (safe) home = nx
@@ -296,7 +299,7 @@ export async function middleware(request: NextRequest) {
 // auth check on every request (API routes check the user themselves with getRouteUser()).
 export const config = {
   matcher: [
-    '/contractor/:path*', '/supplier/:path*', '/settings/:path*', '/admin/:path*', '/location/:path*',
+    '/', '/contractor/:path*', '/supplier/:path*', '/settings/:path*', '/admin/:path*', '/location/:path*',
     '/market/:path*', '/onboarding/:path*', '/welcome/:path*', '/messages/:path*', '/notifications/:path*',
     '/verification/:path*', '/suggestions/:path*', '/invite-friends/:path*', '/support/:path*', '/verify/:path*', '/banned/:path*', '/login', '/register',
   ],

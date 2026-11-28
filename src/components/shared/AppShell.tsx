@@ -40,8 +40,8 @@ const lastSeenTouch = { at: 0 }
 const shellCache: { ready: boolean; collapsed: boolean; kind: string | null; buyerType: string | null; typeSynced?: boolean; card?: ShellCard | null } = { ready: false, collapsed: false, kind: null, buyerType: null }
 // The user card (name, meta line, verified) is remembered across pages: most pages do not pass it,
 // and the card used to vanish on them (round-4 UX-146). Kept per device for the next visit too.
-type ShellCard = { company: string; meta?: string; verified?: boolean }
-const CARD_KEY = 'tsk_shell_card'
+type ShellCard = { company: string; meta?: string; verified?: boolean; uid?: string }
+const CARD_KEY = 'tsk_shell_card2' // v2: tied to the account (uid), so another account's name never shows (owner 2026-11-28)
 /** Forget the remembered user card (on sign-out, so the next account on this device never sees it). */
 export function clearShellCard() { shellCache.card = null; try { localStorage.removeItem(CARD_KEY) } catch {} }
 
@@ -81,7 +81,7 @@ export default function AppShell({
       shellCache.card = c; setCard(c)
       try { localStorage.setItem(CARD_KEY, JSON.stringify(c)) } catch {}
     } else if (!shellCache.card) {
-      try { const c = JSON.parse(localStorage.getItem(CARD_KEY) || 'null'); if (c && typeof c.company === 'string') { shellCache.card = c; setCard(c) } } catch {}
+      try { const c = JSON.parse(localStorage.getItem(CARD_KEY) || 'null'); if (c && typeof c.company === 'string' && c.uid) { shellCache.card = c; setCard(c) } } catch {}
     }
   }, [company, companyMeta, companyVerified])
   // An independent seller has no branches or team: company-only items leave the menu.
@@ -161,6 +161,13 @@ export default function AppShell({
   }
   // The signed-in user's id, so the bell shows on every page even when the page does not pass userId (UX-100).
   const [sessionUid, setSessionUid] = useState<string | undefined>(userId)
+  // the remembered card belongs to one account: stamp it with the uid, and forget it when another account is signed in
+  useEffect(() => {
+    if (!sessionUid) return
+    const c = shellCache.card
+    if (c && c.uid && c.uid !== sessionUid) { clearShellCard(); setCard(company ? { company, meta: companyMeta, verified: companyVerified, uid: sessionUid } : null); return }
+    if (c && !c.uid) { const s2 = { ...c, uid: sessionUid }; shellCache.card = s2; try { localStorage.setItem(CARD_KEY, JSON.stringify(s2)) } catch {} }
+  }, [sessionUid])
   useEffect(() => {
     if (userId) { setSessionUid(userId); return }
     let gone = false

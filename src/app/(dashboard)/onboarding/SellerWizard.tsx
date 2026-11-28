@@ -20,6 +20,7 @@ import DistrictField from '@/components/shared/DistrictField'
 import LocationPicker from '@/components/shared/LocationPicker'
 import SellWhatPicker from '@/components/shared/SellWhatPicker'
 import SellerIcon from '@/components/shared/SellerIcon'
+import KindChangeRequest from '@/components/shared/KindChangeRequest'
 import { nearestSaCity } from '@/lib/saCityCoords'
 import { districtsFor } from '@/lib/districts'
 import { normalizeText } from '@/lib/normalize'
@@ -66,6 +67,8 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [kindLocked, setKindLocked] = useState(false)
+  // 305: after the first offer a switch independent ⇄ company is a request to the admin (KIND_NEEDS_APPROVAL)
+  const [kindReqTo, setKindReqTo] = useState<'independent' | 'company' | null>(null)
   const [locBusy, setLocBusy] = useState(false)
   const [locNote, setLocNote] = useState('')
   const [mapOpen, setMapOpen] = useState(false)
@@ -81,7 +84,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
 
   // ── screen 1: the situation → kind + activity ───────────────────────────────────────────────
   async function saveSituation() {
-    setErr(''); setKindLocked(false)
+    setErr(''); setKindLocked(false); setKindReqTo(null)
     if (!sit) { fail(L('Choose what describes you.', 'منتخب کریں کہ آپ پر کیا صادق آتا ہے۔', 'اختر ما يصف وضعك.')); return }
     if (sit === 'company' && !coAct) { fail(L('Choose your activity: trading company, agent or distributor, or factory.', 'اپنی سرگرمی منتخب کریں: تجارتی کمپنی، ایجنٹ یا ڈسٹری بیوٹر، یا فیکٹری۔', 'اختر نشاطك: شركة تجارية، أو وكيل وموزّع، أو مصنع.')); return }
     const { kind, activity } = kindForSituation(sit, coAct)
@@ -94,6 +97,10 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
         // seller moving as a generic company; the activity can be set again later
         if (error && /bad_activity/i.test(error.message || '')) {
           ({ data, error } = await supabase.rpc('set_seller_kind', { p_kind: kind, p_activity: null }))
+        }
+        if (error && (error as any).hint === 'KIND_NEEDS_APPROVAL') {
+          setKindReqTo(kind)
+          setBusy(false); return
         }
         if (error) {
           if ((error as any).hint === 'KIND_LOCKED' || /KIND_LOCKED|لا يمكن تغيير نوع الحساب/.test(error.message || '')) {
@@ -298,6 +305,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
                   placeholder={sit === 'workshop' ? L('e.g. Al-Noor Carpentry', 'مثلاً النور کارپینٹری', 'مثال: ورشة النور للنجارة') : sit === 'online' ? L('e.g. Al-Bayt Store', 'مثلاً البیت اسٹور', 'مثال: متجر البيت') : L('e.g. Al-Noor Sanitary Ware', 'مثلاً النور سینیٹری', 'مثال: محل النور للأدوات الصحية')} />
               </div>
             )}
+            {kindReqTo && <KindChangeRequest to={kindReqTo} locale={locale} onCancel={() => setKindReqTo(null)} />}
             {kindLocked && <a href="/support?topic=kind" className="inline-flex items-center min-h-[44px] text-sm font-bold underline text-navy">{L('Contact support', 'سپورٹ سے رابطہ کریں', 'تواصل مع الدعم')}</a>}
           </div>
         )}

@@ -78,7 +78,7 @@ export default function RFQDetailPage() {
   const srcPhrase = (k: any) => L(`Goods source: ${sourceLabel(k, locale)}`, `سامان کا ماخذ: ${sourceLabel(k, locale)}`, `مصدر البضاعة: ${sourceLabel(k, locale)}`)
   const dloc = locale === 'en' ? 'en-GB' : locale === 'ur' ? 'ur-PK-u-nu-latn' : 'ar-SA-u-ca-gregory-nu-latn'
   const SAR = sarLabel(locale) // UX-140: one currency name per language
-  // 303: a shop may send up to 3 offers before adding its CR; the buyer sees them but cannot choose them yet
+  // 303/305: cr_pending is true only while CR enforcement is on (launch-period offers sent without a CR); off = always false
   const crPending = (o: any) => o?.cr_pending === true
   const crPendingMsg = () => L(
     'The supplier has not added the commercial registration yet. You can view the offer, but you cannot choose it until it is added.',

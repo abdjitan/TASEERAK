@@ -680,7 +680,7 @@ export default function SettingsPage() {
     : homeBuyer ? L('Name', 'نام', 'الاسم') : L('Company or establishment name', 'کمپنی یا ادارے کا نام', 'اسم الشركة أو المؤسسة')
   const namePlaceholder = homeBuyer || teamMember || (isSupplier && independent) ? L('Your full name', 'آپ کا پورا نام', 'اسمك الكامل')
     : L('Company or establishment name', 'کمپنی یا ادارے کا نام', 'اسم الشركة أو المؤسسة')
-  const showVat = teamMember ? false : isSupplier ? !(independent && !vatNumber) : homeBuyer ? !!profile?.vat_number : true
+  const showVat = teamMember || profile?.role === 'admin' ? false : isSupplier ? !(independent && !vatNumber) : homeBuyer ? !!profile?.vat_number : true
   const crDigits = normalizeCrInput(crNumber)
   const crValid = isUnifiedCr(crDigits)
   const savedContact = profile?.contact_phone && profile.contact_phone !== (profile?.phone || '') ? String(profile.contact_phone) : ''
@@ -823,7 +823,7 @@ export default function SettingsPage() {
             {(tab === 'profile' || (tab === 'docs' && !showDocs)) && (
               <div className="bg-white rounded-2xl p-4 sm:p-7 border border-gray-100 shadow-sm animate-fade-in">
                 <h2 className="text-lg font-bold mb-1" style={{ color: '#0B2438' }}>{profileTitle}</h2>
-                <p className="text-sm text-gray-600 mb-6">{t.role}: <span className="font-semibold text-[#0B2438]">{isBuyer ? t.contractor : teamMember ? L('Company team member', 'کمپنی کی ٹیم کا رکن', 'عضو في فريق شركة') : independent ? L('Pricing agent', 'قیمت ایجنٹ', 'وسيط تسعير') : t.supplier}</span></p>
+                <p className="text-sm text-gray-600 mb-6">{t.role}: <span className="font-semibold text-[#0B2438]">{profile?.role === 'admin' ? L('System administrator', 'سسٹم ایڈمن', 'مدير النظام') : isBuyer ? t.contractor : teamMember ? L('Company team member', 'کمپنی کی ٹیم کا رکن', 'عضو في فريق شركة') : independent ? L('Pricing agent', 'قیمت ایجنٹ', 'وسيط تسعير') : t.supplier}</span></p>
                 {teamMember && (
                   <div className="mb-6 rounded-xl border border-gray-200 bg-[#EEF2F6] p-4 text-sm text-[#0B2438] leading-relaxed" role="note">
                     {L(`You are a member of the «${teamOf?.name || 'company'}» team. The company details and documents are managed by the account owner.`, `آپ «${teamOf?.name || 'کمپنی'}» کی ٹیم کے رکن ہیں۔ کمپنی کی تفصیلات اور دستاویزات اکاؤنٹ کا مالک سنبھالتا ہے۔`, `أنت عضو في فريق «${teamOf?.name || 'الشركة'}». بيانات الشركة ومستنداتها يديرها مالك الحساب.`)}

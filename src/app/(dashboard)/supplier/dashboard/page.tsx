@@ -89,8 +89,9 @@ export default function SupplierDashboard() {
   const [isMember, setIsMember] = useState(false) // عضو في فريق شركة: يعمل باسمها
   // round-5 UX-007: a company or shop without a valid commercial registration cannot price (my_pricing_gate, 244)
   const [crRequired, setCrRequired] = useState(false)
-  // migration 303: a shop without a CR may send up to 3 offers first (my_pricing_gate().pre_cr_left; null = not concerned)
-  const [preCrLeft, setPreCrLeft] = useState<number | null>(null)
+  // migration 305 (launch period): a shop/company without a CR prices normally but is warned that pricing will
+  // stop soon (my_pricing_gate().cr_missing while enforce is off)
+  const [crWarn, setCrWarn] = useState(false)
   // «إعدادات البيع» (migrations 300/301): pause, delivery range, soft minimum order
   const [sellSettings, setSellSettings] = useState<SellerSettings | null>(null)
   const [sellOpen, setSellOpen] = useState(false)
@@ -229,7 +230,7 @@ export default function SupplierDashboard() {
       const cacheKey = 'sup_' + session.user.id
       const snap = readPageCache(cacheKey)
       if (snap) {
-        setProfile(snap.p); setIsMember(!!snap.isMember); setCrRequired(!!snap.crRequired); setPreCrLeft(typeof snap.preCrLeft === 'number' ? snap.preCrLeft : null); setSmallRfqs(snap.smallRfqs || []); setLaunchUntil(snap.launchUntil ?? null); setPricesCount(snap.pricesCount ?? 0)
+        setProfile(snap.p); setIsMember(!!snap.isMember); setCrRequired(!!snap.crRequired); setCrWarn(snap.crWarn === true); setSmallRfqs(snap.smallRfqs || []); setLaunchUntil(snap.launchUntil ?? null); setPricesCount(snap.pricesCount ?? 0)
         setMyOffers(snap.offers || []); setHasSectors(snap.hasSectors !== false); setHasSpecialties(snap.hasSpecialties !== false)
         if (Array.isArray(snap.savedNames)) setSavedNames(new Set(snap.savedNames))
         if (Array.isArray(snap.specs)) setMySpecList(snap.specs)
@@ -253,9 +254,9 @@ export default function SupplierDashboard() {
         setTeam({ me: session.user.id, company: actId, names })
       }).catch(() => {})
       // round-5 UX-007: the pricing gate (reads the company for a team member through acting_uid)
-      const gatePromise: Promise<{ req: boolean; left: number | null }> = Promise.resolve(supabase.rpc('my_pricing_gate')).then(
-        (r: any) => ({ req: r?.data?.cr_required === true, left: r?.data?.pre_cr_left == null ? null : Number(r.data.pre_cr_left) }),
-        () => ({ req: false, left: null }))
+      const gatePromise: Promise<{ req: boolean; warn: boolean }> = Promise.resolve(supabase.rpc('my_pricing_gate')).then(
+        (r: any) => ({ req: r?.data?.cr_required === true, warn: r?.data?.cr_missing === true && r?.data?.enforce !== true }),
+        () => ({ req: false, warn: false }))
       // Speed: the database is far from our users (~1 s a request), so everything that only needs
       // the company id goes out at once instead of one after another (was 11 sequential requests).
       const [
@@ -286,7 +287,7 @@ export default function SupplierDashboard() {
       const gate = await gatePromise
       const crReq = gate.req
       setCrRequired(crReq)
-      setPreCrLeft(gate.left)
+      setCrWarn(gate.warn)
       if (p && sellerKindOf(p.provider_type) === 'independent') {
         Promise.resolve(supabase.rpc('my_agent_deal_cap')).then(({ data }: any) => { const row = Array.isArray(data) ? data[0] : data; if (row) setAgentCap({ cap: row.cap, deals: row.deals }) }, () => {})
       }
@@ -391,7 +392,7 @@ export default function SupplierDashboard() {
       setLoading(false)
       if ((await actPromise) !== actId) { writePageCache(cacheKey, null); return load() }
       writePageCache(cacheKey, {
-        actId, isMember: actId !== session.user.id, crRequired: crReq, preCrLeft: gate.left, smallRfqs: smallList, p, launchUntil: cfg?.launch_free_until || null, pricesCount: lpCount ?? 0,
+        actId, isMember: actId !== session.user.id, crRequired: crReq, crWarn: gate.warn, smallRfqs: smallList, p, launchUntil: cfg?.launch_free_until || null, pricesCount: lpCount ?? 0,
         offers: offers || [], hasSectors: mySectors.length > 0, hasSpecialties: mySpecialties.length > 0, openRfqs: mainList, savedNames: savedList,
         specs: mySpecialties, sectors: mySectors, branchCount: (myBranches || []).length,
       })
@@ -696,7 +697,7 @@ export default function SupplierDashboard() {
       label: isIndep ? L('Choose what you price', 'منتخب کریں آپ کیا قیمت دیتے ہیں', 'اختر ما تسعّره') : L('Choose what you sell', 'منتخب کریں آپ کیا بیچتے ہیں', 'اختر ما تبيعه') },
     // round-4: for a company or shop the commercial registration is REQUIRED to price (my_pricing_gate)
     ...(kindCompany ? [{ key: 'cr', required: crRequired, ok: !crRequired && (!!(profile.commercial_registration || '').trim() || profile.verification_status === 'verified'), href: '/settings?tab=docs',
-      label: crRequired ? L('Add the commercial registration (required to price)', 'تجارتی رجسٹریشن شامل کریں (قیمت دینے کے لیے ضروری)', 'أضف السجل التجاري (مطلوب للتسعير)') : L('Add the commercial registration for the «Verified» badge', '«تصدیق شدہ» نشان کے لیے تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري لتحصل على شارة «موثّق»') }] : []),
+      label: crRequired ? L('Add the commercial registration (required to price)', 'تجارتی رجسٹریشن شامل کریں (قیمت دینے کے لیے ضروری)', 'أضف السجل التجاري (مطلوب للتسعير)') : crWarn ? L('Add the commercial registration (soon required to price)', 'تجارتی رجسٹریشن شامل کریں (جلد قیمت دینے کے لیے ضروری)', 'أضف السجل التجاري (سيُطلب للتسعير قريباً)') : L('Add the commercial registration for the «Verified» badge', '«تصدیق شدہ» نشان کے لیے تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري لتحصل على شارة «موثّق»') }] : []),
     // owner 2026-11-25: the VAT number is asked, never imposed
     ...(kindCompany ? [{ key: 'vat', required: false, ok: !!profile.vat_number || vatNotReg, href: '/settings?tab=profile#set-vat',
       label: L('VAT number (optional)', 'VAT نمبر (اختیاری)', 'الرقم الضريبي (اختياري)') }] : []),
@@ -870,15 +871,15 @@ export default function SupplierDashboard() {
         <SellSettingsSheet open={sellOpen} onClose={() => setSellOpen(false)} initial={sellSettings}
           onSaved={(x: SellerSettings) => { setSellSettings(x); if (user?.id) writePageCache('sup_' + user.id, null) }} />
 
-        {/* migration 303: a shop without a CR may send up to 3 offers first; a calm note, not a block */}
-        {!crRequired && preCrLeft != null && preCrLeft > 0 && (
-          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 border border-[#0B2438]/15 bg-white text-[13px] text-[#0B2438] leading-relaxed">
+        {/* migration 305 (launch period): no CR yet — pricing works today, but say clearly it will stop */}
+        {!crRequired && crWarn && (
+          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 border border-amber-300 bg-amber-50 text-[13px] text-[#0B2438] leading-relaxed">
             <span className="flex items-start gap-2 min-w-0"><ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-[#8F6820]" aria-hidden />
-              <span>{isMember
-                ? L(`The company can send ${preCrLeft} more offer${preCrLeft === 1 ? '' : 's'} before the account owner adds the commercial registration.`, `اکاؤنٹ کے مالک کے تجارتی رجسٹریشن شامل کرنے سے پہلے کمپنی مزید ${preCrLeft} آفرز بھیج سکتی ہے۔`, `يمكن للشركة إرسال ${arCount(preCrLeft, 'عرض واحد', 'عرضين', 'عروض', 'عرضاً')} قبل أن يضيف صاحب الحساب السجل التجاري.`)
-                : L(`You can send ${preCrLeft} offer${preCrLeft === 1 ? '' : 's'} before adding your commercial registration. The buyer can choose your offer once it is added.`, `اپنی تجارتی رجسٹریشن شامل کرنے سے پہلے آپ ${preCrLeft} آفرز بھیج سکتے ہیں۔ رجسٹریشن شامل ہونے پر خریدار آپ کی آفر منتخب کر سکتا ہے۔`, `يمكنك إرسال ${arCount(preCrLeft, 'عرض واحد', 'عرضين', 'عروض', 'عرضاً')} قبل إضافة سجلك التجاري، ويستطيع المشتري اختيار عرضك بعد إضافته.`)}</span>
+              <span className="font-semibold">{isMember
+                ? L('The account owner must add the commercial registration; without it the company will soon stop being able to price.', 'اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی؛ اس کے بغیر کمپنی جلد قیمت نہیں دے سکے گی۔', 'على صاحب الحساب إضافة السجل التجاري، فبدونه سيتوقف حساب الشركة عن التسعير قريباً.')
+                : L('Add your commercial registration; without it your account will soon stop pricing.', 'اپنی تجارتی رجسٹریشن شامل کریں؛ اس کے بغیر آپ کا اکاؤنٹ جلد قیمت دینا بند کر دے گا۔', 'أضف سجلك التجاري، فبدونه سيتوقف حسابك عن التسعير قريباً.')}</span>
             </span>
-            {!isMember && <Link href="/settings?tab=docs" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border border-[#0B2438]/25 hover:bg-[#0B2438]/5 whitespace-nowrap">{L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link>}
+            {!isMember && <Link href="/settings?tab=docs" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold whitespace-nowrap" style={{ background: '#D4A543', color: '#0B2438' }}>{L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link>}
           </div>
         )}
 

@@ -47,6 +47,10 @@ export default function AdminPanel() {
   const [support, setSupport] = useState<any[]>([]) // all support_messages (admin reads all)
   const [objections, setObjections] = useState<any[]>([]) // cr_objections (fake-account reports)
   const [changeReqs, setChangeReqs] = useState<any[]>([]) // profile_change_requests (name/classification)
+  const [kindReqs, setKindReqs] = useState<any[]>([]) // seller_kind_requests (305): independent ⇄ company after the first offer
+  // launch switches: SMS down (282) and CR enforcement (305)
+  const [smsDown, setSmsDown] = useState<boolean | null>(null)
+  const [crEnforce, setCrEnforce] = useState<boolean | null>(null)
   const [crClaims, setCrClaims] = useState<any[]>([]) // cr_claims (171): someone asks for a CR held by another account
   const [crChecks, setCrChecks] = useState<any[]>([]) // cr_document_checks (172): AI reads of uploaded CRs, newest first
   const [expandedRfq, setExpandedRfq] = useState<any>(null)
@@ -124,6 +128,14 @@ export default function AdminPanel() {
       client.from('cr_document_checks').select('id, profile_id, claim_id, file_path, extracted, flags, error, created_at').order('created_at', { ascending: false }).limit(LIM),
     ])
     setSupport(supp || [])
+    const [{ data: kreqs }, { data: sd }, { data: ce }] = await Promise.all([
+      client.from('seller_kind_requests').select('*').order('created_at', { ascending: false }).limit(500),
+      client.rpc('sms_is_down'),
+      client.rpc('cr_enforced'),
+    ])
+    setKindReqs(kreqs || [])
+    setSmsDown(typeof sd === 'boolean' ? sd : null)
+    setCrEnforce(typeof ce === 'boolean' ? ce : null)
     setObjections(objs || [])
     setChangeReqs(pcr || [])
     setCrClaims(claims || [])
@@ -375,6 +387,36 @@ export default function AdminPanel() {
     setActionLoading('')
   }
 
+  // 305: approve / reject a seller's kind change (approve applies it and notifies the seller)
+  async function decideKindReq(id: string, approve: boolean) {
+    let note = ''
+    if (!approve) {
+      const v = prompt('سبب الرفض (يظهر للبائع، اختياري):')
+      if (v === null) return
+      note = v
+    } else if (!(await askConfirm('اعتماد تغيير نوع الحساب وتطبيقه الآن؟'))) return
+    setActionLoading('skr-' + id)
+    const { error } = await createClient().rpc('admin_decide_seller_kind', { p_id: id, p_approve: approve, p_note: note || null })
+    setMsg(error ? 'تعذّر تنفيذ الإجراء' : approve ? '✓ تم اعتماد تغيير نوع الحساب وتطبيقه' : '✕ تم رفض الطلب')
+    setTimeout(() => setMsg(''), 3000)
+    await loadData()
+    setActionLoading('')
+  }
+
+  // launch switches (admin-only RPCs; aal2 enforced by is_admin)
+  async function toggleSwitch(which: 'sms' | 'cr', on: boolean) {
+    const q = which === 'sms'
+      ? (on ? 'تفعيل وضع تعطّل الرسائل النصية؟ سيكفي البريد الموثّق للتصرّف دون جوال موثّق.' : 'إيقاف وضع تعطّل الرسائل النصية؟ سيعود توثيق الجوال مطلوباً.')
+      : (on ? 'تفعيل إلزام السجل التجاري؟ لن تستطيع المحلات والشركات التي لم تضف سجلها التسعير، ولن يصل للمشتري أي عرض قبل السجل.' : 'إيقاف إلزام السجل التجاري؟ ستسعّر المحلات والشركات دون سجل مع تنبيه بإضافته.')
+    if (!(await askConfirm(q, { danger: on }))) return
+    setActionLoading('sw-' + which)
+    const { error } = await createClient().rpc(which === 'sms' ? 'admin_set_sms_down' : 'admin_set_cr_enforce', which === 'sms' ? { p_down: on } : { p_on: on })
+    setMsg(error ? 'تعذّر تغيير الإعداد' : '✓ تم تغيير الإعداد')
+    setTimeout(() => setMsg(''), 3000)
+    await loadData()
+    setActionLoading('')
+  }
+
   async function handleSignOut() {
     const supabase = createClient()
     clearAllLocalDrafts()
@@ -421,6 +463,8 @@ export default function AdminPanel() {
   const disputes = offers.filter((o: any) => o.dispute_status === 'open')
   const openObjections = objections.filter((o: any) => o.status === 'open')
   const openChangeReqs = changeReqs.filter((r: any) => r.status === 'pending')
+  const openKindReqs = kindReqs.filter((r: any) => r.status === 'pending')
+  const kindName = (pt: string) => (['individual', 'broker', 'price_agent'].includes(pt) ? 'وسيط تسعير (مستقل)' : (COMPANY_ACTIVITIES.find((a: any) => a.k === pt)?.ar || 'منشأة'))
   const openClaims = crClaims.filter((c: any) => c.status === 'open')
   // newest AI read per uploaded file (crChecks is newest-first)
   const checkFor = (filePath: string | null | undefined, claimId?: string) =>
@@ -557,7 +601,7 @@ export default function AdminPanel() {
               { key: 'disputes', label: `النزاعات${disputes.length ? ' (' + disputes.length + ')' : ''}` },
               { key: 'claims', label: `طلبات السجل التجاري${openClaims.length ? ' (' + openClaims.length + ')' : ''}` },
               { key: 'objections', label: `بلاغات حسابات وهمية${openObjections.length ? ' (' + openObjections.length + ')' : ''}` },
-              { key: 'changereqs', label: `طلبات التعديل${openChangeReqs.length ? ' (' + openChangeReqs.length + ')' : ''}` },
+              { key: 'changereqs', label: `طلبات التعديل${openChangeReqs.length + openKindReqs.length ? ' (' + (openChangeReqs.length + openKindReqs.length) + ')' : ''}` },
               { key: 'materials', label: `طلبات المواد (${materialReqs.filter((r: any) => r.status === 'pending').length})` },
             ].map((t: any) => (
               <button key={t.key} onClick={() => { setTab(t.key); setRoleFilter('') }}
@@ -796,8 +840,51 @@ export default function AdminPanel() {
               ))}
             </div>
           )
-        ) : tab === 'changereqs' ? (
-          changeReqs.length === 0 ? (
+        ) : tab === 'changereqs' ? (<>
+          {/* 305: seller kind change requests (independent ⇄ company after the first offer) */}
+          {kindReqs.length > 0 && (
+            <div className="mb-6">
+              <h3 className="text-sm font-bold mb-2" style={{ color: '#0B2438' }}>طلبات تغيير نوع حساب البائع{openKindReqs.length ? ` (${openKindReqs.length} بانتظار القرار)` : ''}</h3>
+              <div className="space-y-3">
+                {kindReqs.slice(0, 50).map((r: any) => (
+                  <div key={r.id} className={`bg-white rounded-2xl p-5 border shadow-sm ${r.status === 'pending' ? 'border-amber-200' : 'border-gray-100 opacity-70'}`}>
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className={`badge text-xs ${r.status === 'pending' ? 'bg-amber-100 text-amber-700' : r.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
+                            {r.status === 'pending' ? 'بانتظار المراجعة' : r.status === 'approved' ? 'معتمد' : 'مرفوض'}
+                          </span>
+                          <span className="badge badge-blue text-xs">تغيير نوع الحساب</span>
+                          <Link href={`/admin/users/${r.supplier_id}`} className="font-bold hover:underline" style={{ color: '#0B2438' }}>{nameOf(r.supplier_id)}</Link>
+                          <span className="text-xs text-gray-500">({offers.filter((o: any) => o.supplier_id === r.supplier_id).length} عرض)</span>
+                        </div>
+                        <div className="mt-2 text-sm flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-1 rounded-lg bg-gray-50 border border-gray-200 text-gray-500 line-through">{r.from_kind === 'independent' ? 'وسيط تسعير (مستقل)' : 'منشأة'}</span>
+                          <span className="text-gray-400">←</span>
+                          <span className="px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">{kindName(r.to_provider_type)}</span>
+                        </div>
+                        <div className="mt-2 bg-gray-50 rounded-lg p-2.5 text-sm text-gray-600 whitespace-pre-wrap break-words">{r.reason}</div>
+                        <div className="text-xs text-gray-400 mt-1.5">{dt(r.created_at)}{r.admin_note ? ` · ملاحظة الإدارة: ${r.admin_note}` : ''}</div>
+                      </div>
+                      {r.status === 'pending' && (
+                        <div className="flex flex-col gap-2 flex-shrink-0">
+                          <button onClick={() => decideKindReq(r.id, true)} disabled={actionLoading === 'skr-' + r.id}
+                            className="text-xs px-4 min-h-[44px] rounded-xl font-semibold text-white disabled:opacity-50" style={{ background: '#0F6E56' }}>
+                            {actionLoading === 'skr-' + r.id ? '...' : 'اعتماد وتطبيق'}
+                          </button>
+                          <button onClick={() => decideKindReq(r.id, false)} disabled={actionLoading === 'skr-' + r.id}
+                            className="text-xs px-4 min-h-[44px] rounded-xl font-semibold border border-gray-200 text-gray-600 disabled:opacity-50">
+                            رفض مع ملاحظة
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {changeReqs.length === 0 ? (
             <div className="bg-white rounded-2xl p-16 border border-gray-100 text-center">
               <div className="text-5xl mb-4"><Glyph e="📝" /></div>
               <h3 className="text-lg font-bold" style={{ color: '#0B2438' }}>لا توجد طلبات تعديل</h3>
@@ -846,9 +933,32 @@ export default function AdminPanel() {
                 )
               })}
             </div>
-          )
-        ) : tab === 'analytics' ? (
+          )}
+        </>) : tab === 'analytics' ? (
           <div className="space-y-6">
+            {/* launch switches: SMS down (282) and commercial-registration enforcement (305) */}
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-4">
+              <div className="font-bold text-sm" style={{ color: '#0B2438' }}>مفاتيح التشغيل</div>
+              {([
+                { k: 'sms' as const, on: smsDown, title: 'تعطّل الرسائل النصية',
+                  desc: smsDown ? 'مفعّل: يكفي البريد الموثّق للتصرّف دون جوال موثّق.' : 'متوقف: توثيق الجوال برمز نصي مطلوب كالمعتاد.' },
+                { k: 'cr' as const, on: crEnforce, title: 'إلزام السجل التجاري للتسعير',
+                  desc: crEnforce ? 'مفعّل: المحل أو الشركة دون سجل تجاري صالح يرى الطلبات ولا يستطيع التسعير.' : 'متوقف (فترة الإطلاق): المحل أو الشركة دون سجل يسعّر عادياً، ويظهر له تنبيه بإضافة السجل قبل التفعيل.' },
+              ]).map((x) => (
+                <div key={x.k} className="flex items-start justify-between gap-3 flex-wrap border-t border-gray-50 pt-3 first:border-0 first:pt-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold" style={{ color: '#0B2438' }}>{x.title}</div>
+                    <div className="text-xs text-gray-500 mt-0.5">{x.on === null ? 'تعذّر قراءة الحالة.' : x.desc}</div>
+                  </div>
+                  <button type="button" role="switch" aria-checked={x.on === true} aria-label={x.title} disabled={x.on === null || actionLoading === 'sw-' + x.k}
+                    onClick={() => toggleSwitch(x.k, !x.on)}
+                    className={`shrink-0 min-h-[44px] px-4 rounded-xl text-xs font-bold border disabled:opacity-50 ${x.on ? 'text-white border-transparent' : 'bg-white text-gray-700 border-gray-200'}`}
+                    style={x.on ? { background: '#0B2438' } : {}}>
+                    {actionLoading === 'sw-' + x.k ? '...' : x.on ? 'مفعّل — إيقاف' : 'متوقف — تفعيل'}
+                  </button>
+                </div>
+              ))}
+            </div>
             <UsageStats />
             {/* وضع الإطلاق المجاني — التحكّم ببدء تحصيل رسوم الاشتراك؛ مخفي ما دامت الاشتراكات مطفأة (UX-166) */}
             {FEATURES.subscription && <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">

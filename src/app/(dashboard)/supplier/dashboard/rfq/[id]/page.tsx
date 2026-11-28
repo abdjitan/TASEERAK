@@ -61,7 +61,8 @@ export default function SupplierRFQPage() {
   const [actingId, setActingId] = useState('') // الشركة لعضو الفريق، وإلا المستخدم نفسه
   const [verified, setVerified] = useState(true) // تفاؤلي؛ يُضبط من الملف. القفل الحقيقي على مستوى القاعدة (RLS)
   const [gate, setGate] = useState<{ region: boolean; sectors: boolean; contact: boolean } | null>(null) // UX-114: what blocks quoting
-  const [crRequired, setCrRequired] = useState(false) // company/shop without a CR cannot price yet (244)
+  const [crRequired, setCrRequired] = useState(false) // company/shop without a CR cannot price yet (244; only while cr_enforce is on, 305)
+  const [crWarn, setCrWarn] = useState(false) // 305 launch period: no CR yet, pricing works but will stop soon
   const [rfq, setRfq] = useState<any>(null)
   const [buyerBudgets, setBuyerBudgets] = useState<Record<number, number>>({}) // R23: only budgets the buyer chose to show (before VAT)
   const [existingOffer, setExistingOffer] = useState<any>(null)
@@ -390,6 +391,7 @@ export default function SupplierRFQPage() {
       ])
       if (rfqErr) throw rfqErr
       setCrRequired((gateRes as any)?.data?.cr_required === true)
+      setCrWarn((gateRes as any)?.data?.cr_missing === true && (gateRes as any)?.data?.enforce !== true)
       setVerified(canQuote === true)
       if (canQuote !== true) {
         const aid: string = (actRaw as any) || session.user.id
@@ -1046,7 +1048,7 @@ export default function SupplierRFQPage() {
       // round-6 UX-020: the request closed or its deadline passed while the form was open (trigger 046):
       // say so in plain words and reload, so the closed card (with «احفظ في أسعاري») replaces the form
       const im = insertError.message || ''
-      // 301 / 303: receiving paused, outside my delivery range, or the pre-CR offers used up
+      // 301 / 305: receiving paused, outside my delivery range, or no CR while enforcement is on
       const ih = String((insertError as any).hint || '')
       if (ih === 'RECEIVING_PAUSED' || ih === 'OUT_OF_SERVICE_RANGE' || ih === 'CR_REQUIRED') {
         setError(ih === 'RECEIVING_PAUSED'
@@ -1054,8 +1056,8 @@ export default function SupplierRFQPage() {
           : ih === 'OUT_OF_SERVICE_RANGE'
           ? L('This request is outside the delivery range you set. Widen your range in «Selling settings» to price it; your draft is saved.', 'یہ درخواست آپ کی مقرر کردہ ڈیلیوری حد سے باہر ہے۔ قیمت دینے کے لیے «فروخت کی ترتیبات» سے حد بڑھائیں؛ آپ کا مسودہ محفوظ ہے۔', 'هذا الطلب خارج نطاق التوصيل الذي حدّدته. وسّع نطاقك من «إعدادات البيع» لتسعّره، ومسودتك محفوظة.')
           : isMember
-          ? L('The company sent its 3 offers allowed before a commercial registration. The account owner must add it (Settings → Documents) to continue pricing.', 'کمپنی تجارتی رجسٹریشن سے پہلے کی اجازت شدہ 3 آفرز بھیج چکی ہے۔ قیمت جاری رکھنے کے لیے اکاؤنٹ کے مالک کو اسے شامل کرنا ہوگا (ترتیبات ← دستاویزات)۔', 'أرسلت الشركة العروض الثلاثة المسموح بها قبل السجل التجاري. يلزم أن يضيفه صاحب الحساب (الإعدادات ← المستندات) لمواصلة التسعير.')
-          : L('You sent 3 offers before adding your commercial registration. Add the unified national number of your business (Settings → Documents) to continue pricing; your draft is saved.', 'آپ تجارتی رجسٹریشن شامل کرنے سے پہلے 3 آفرز بھیج چکے ہیں۔ قیمت جاری رکھنے کے لیے اپنے ادارے کا متحدہ قومی نمبر شامل کریں (ترتیبات ← دستاویزات)؛ آپ کا مسودہ محفوظ ہے۔', 'أرسلت 3 عروض قبل إضافة سجلك التجاري. أضف الرقم الوطني الموحد لمنشأتك (الإعدادات ← المستندات) لتواصل التسعير، ومسودتك محفوظة.'))
+          ? L('Pricing now needs a commercial registration. The account owner must add it (Settings → Documents) to continue pricing.', 'قیمت دینے کے لیے اب تجارتی رجسٹریشن ضروری ہے۔ قیمت جاری رکھنے کے لیے اکاؤنٹ کے مالک کو اسے شامل کرنا ہوگا (ترتیبات ← دستاویزات)۔', 'أصبح التسعير يتطلب السجل التجاري. يلزم أن يضيفه صاحب الحساب (الإعدادات ← المستندات) لمواصلة التسعير.')
+          : L('Pricing now needs a commercial registration. Add the unified national number of your business (Settings → Documents) to continue pricing; your draft is saved.', 'قیمت دینے کے لیے اب تجارتی رجسٹریشن ضروری ہے۔ قیمت جاری رکھنے کے لیے اپنے ادارے کا متحدہ قومی نمبر شامل کریں (ترتیبات ← دستاویزات)؛ آپ کا مسودہ محفوظ ہے۔', 'أصبح التسعير يتطلب السجل التجاري. أضف الرقم الوطني الموحد لمنشأتك (الإعدادات ← المستندات) لتواصل التسعير، ومسودتك محفوظة.'))
         setErrFix(ih === 'CR_REQUIRED' ? (isMember ? '' : 'cr') : 'sell')
         setSubmitting(false)
         setTimeout(() => document.getElementById('offer-error-top')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
@@ -3041,6 +3043,14 @@ export default function SupplierRFQPage() {
               const fmtG = (+gross.toFixed(2)).toLocaleString('en-US')
               return (
             <div className="mt-5 space-y-3">
+              {crWarn && (
+                <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 border border-amber-300 bg-amber-50 text-[12.5px] font-semibold text-[#0B2438]">
+                  <span className="min-w-0">{isMember
+                    ? L('The account owner must add the commercial registration; without it the company will soon stop being able to price.', 'اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی؛ اس کے بغیر کمپنی جلد قیمت نہیں دے سکے گی۔', 'على صاحب الحساب إضافة السجل التجاري، فبدونه سيتوقف حساب الشركة عن التسعير قريباً.')
+                    : L('Add your commercial registration; without it your account will soon stop pricing.', 'اپنی تجارتی رجسٹریشن شامل کریں؛ اس کے بغیر آپ کا اکاؤنٹ جلد قیمت دینا بند کر دے گا۔', 'أضف سجلك التجاري، فبدونه سيتوقف حسابك عن التسعير قريباً.')}</span>
+                  {!isMember && <Link href="/settings?tab=docs" className="inline-flex items-center min-h-[44px] px-3 rounded-lg text-[12.5px] font-bold underline underline-offset-2 text-[#8F6820] whitespace-nowrap">{L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link>}
+                </div>
+              )}
               {!block && gross > 0 && (
                 <div className="rounded-xl px-3 py-2.5 text-sm font-bold text-center border bg-[#0B2438]/5 border-[#0B2438]/15 text-[#0B2438]" aria-live="polite">
                   {/* UX-110: the same wording the buyer reads on the offer */}

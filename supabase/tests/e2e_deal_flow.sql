@@ -14,6 +14,7 @@ declare
   company uuid := '58a5ac07-ec0d-4da8-a932-0379ff679416';
   emp     uuid := 'e6e39fc0-293a-41b2-847e-938964a705ab';
   v_rfq uuid; v_offer uuid; v_offer2 uuid; v_lw uuid; v_ll uuid; v_conv uuid; v_tok text; v_ref bigint;
+  v_rfqs uuid[] := '{}'; v_offs uuid[] := '{}'; v_admin uuid; v_kr uuid;
   r jsonb; n int; n2 int; t text; i int; ok int := 0; bad int := 0; log text := '';
 begin
   -- helpers are inline: as(uid) = switch the JWT subject; chk = record a result
@@ -695,8 +696,9 @@ begin
   if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL no-estimate request held back by the minimum (301)'; end if;
   update profiles set min_order_value = 0 where id = company;
 
-  -- 303: a shop with no CR sends up to 3 offers (pre_cr), the 4th is refused, a pre-CR offer can't be
-  -- chosen until the CR is added
+  -- 305 (replaces 303): cr_enforce off (launch) = a shop with no CR prices normally, nothing blocks and
+  -- the buyer never sees a pending offer; on = refused outright, launch-period offers stay unchoosable until the CR
+  update notify_config set cr_enforce = false where id = true;
   perform set_config('app.bypass_locks', 'on', true);
   update profiles set provider_type = 'retail_shop', commercial_registration = null where id = sup;
   perform set_config('app.bypass_locks', 'off', true);
@@ -713,38 +715,118 @@ begin
       insert into offers (rfq_id, supplier_id, total_price, source_type, item_prices)
       values (v_rfq, sup, 300, 'own_stock', '[{"item_index":0,"product_name":"أسمنت","quantity":10,"unit":"كيس","unit_price":30,"total":300}]'::jsonb)
       returning id into v_offer;
-      n := n + 1;
-      if i = 1 then v_ll := v_offer; v_lw := v_rfq; end if;
+      n := n + 1; v_rfqs := v_rfqs || v_rfq; v_offs := v_offs || v_offer;
     exception when others then t := sqlerrm;
     end;
   end loop;
-  select count(*) into n2 from offers where supplier_id = sup and pre_cr;
-  if n = 3 and n2 = 3 and t like 'أرسلت 3 عروض قبل إضافة سجلك التجاري%' then ok := ok + 1;
-  else bad := bad + 1; log := log || ' FAIL pre-CR quota sent=' || n || ' flagged=' || n2 || ' err=' || coalesce(t, 'none') || ' (303)'; end if;
+  select count(*) into n2 from offers where supplier_id = sup and pre_cr and id = any(v_offs);
+  if n = 4 and n2 = 4 and t is null then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL launch: no-CR offers sent=' || n || ' flagged=' || n2 || ' err=' || coalesce(t, 'none') || ' (305)'; end if;
+  set local role authenticated;
+  r := public.my_pricing_gate();
+  select count(*) into n from offers o where o.id = any(v_offs) and public.cr_pending(o);
+  reset role;
+  if (r->>'cr_missing')::boolean and not (r->>'cr_required')::boolean and not (r->>'enforce')::boolean and r->'pre_cr_left' = 'null'::jsonb and n = 0
+  then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL launch gate=' || coalesce(r::text, 'null') || ' pending=' || n || ' (305)'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  begin
+    perform public.award_rfq_item(v_rfqs[1], 0, v_offs[1]);
+    select count(*) into n from rfq_item_awards where rfq_id = v_rfqs[1] and offer_id = v_offs[1];
+    if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL launch: no-CR offer not awarded (305)'; end if;
+  exception when others then bad := bad + 1; log := log || ' FAIL launch: no-CR award refused ' || sqlerrm || ' (305)';
+  end;
+  begin
+    perform public.accept_offer(v_offs[2]);
+    select count(*) into n from offers where id = v_offs[2] and status = 'accepted';
+    if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL launch: no-CR offer not accepted (305)'; end if;
+  exception when others then bad := bad + 1; log := log || ' FAIL launch: no-CR accept refused ' || sqlerrm || ' (305)';
+  end;
+  -- enforcement on: a new offer without a CR is refused; a launch-period offer can't be chosen until the CR
+  update notify_config set cr_enforce = true where id = true;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+    insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, expires_at, status)
+    values (buyer, 'civil', 'أسمنت', array['civil'],
+            '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+            10, 'كيس', 'الرياض', 'الرياض', now() + interval '2 days', 'open')
+    returning id into v_rfq;
+  perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+  t := null;
+  begin
+      insert into offers (rfq_id, supplier_id, total_price, source_type, item_prices)
+      values (v_rfq, sup, 300, 'own_stock', '[{"item_index":0,"product_name":"أسمنت","quantity":10,"unit":"كيس","unit_price":30,"total":300}]'::jsonb);
+  exception when others then get stacked diagnostics t = pg_exception_hint;
+  end;
+  if t = 'CR_REQUIRED' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL enforce: no-CR offer not refused hint=' || coalesce(t, 'none') || ' (305)'; end if;
   set local role authenticated;
   r := public.my_pricing_gate();
   reset role;
-  if (r->>'cr_required')::boolean and (r->>'pre_cr_left')::int = 0 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL pricing gate=' || coalesce(r::text, 'null') || ' (303)'; end if;
+  if (r->>'cr_required')::boolean and (r->>'enforce')::boolean then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL enforce gate=' || coalesce(r::text, 'null') || ' (305)'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
   begin
-    perform public.award_rfq_item(v_lw, 0, v_ll);
-    bad := bad + 1; log := log || ' FAIL pre-CR offer chosen without a CR (303)';
+    perform public.award_rfq_item(v_rfqs[3], 0, v_offs[3]);
+    bad := bad + 1; log := log || ' FAIL enforce: pre-CR offer chosen without a CR (305)';
   exception when others then
-    if sqlerrm like 'لا يمكن اختيار هذا العرض قبل أن يضيف المورد سجله التجاري%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL pre-CR award error=' || sqlerrm; end if;
+    if sqlerrm like 'لا يمكن اختيار هذا العرض قبل أن يضيف المورد سجله التجاري%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL enforce: pre-CR award error=' || sqlerrm; end if;
   end;
   begin
-    perform public.accept_offer(v_ll);
-    bad := bad + 1; log := log || ' FAIL pre-CR offer accepted without a CR (303)';
+    perform public.accept_offer(v_offs[4]);
+    bad := bad + 1; log := log || ' FAIL enforce: pre-CR offer accepted without a CR (305)';
   exception when others then
-    if sqlerrm like 'لا يمكن اختيار هذا العرض%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL pre-CR accept error=' || sqlerrm; end if;
+    if sqlerrm like 'لا يمكن اختيار هذا العرض%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL enforce: pre-CR accept error=' || sqlerrm; end if;
   end;
   perform set_config('app.bypass_locks', 'on', true);
   update profiles set commercial_registration = '7999999901' where id = sup;
   perform set_config('app.bypass_locks', 'off', true);
   perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
-  perform public.award_rfq_item(v_lw, 0, v_ll);
-  select count(*) into n from rfq_item_awards where rfq_id = v_lw and offer_id = v_ll;
-  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL pre-CR offer not choosable after the CR (303)'; end if;
+  perform public.award_rfq_item(v_rfqs[3], 0, v_offs[3]);
+  select count(*) into n from rfq_item_awards where rfq_id = v_rfqs[3] and offer_id = v_offs[3];
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL enforce: pre-CR offer not choosable after the CR (305)'; end if;
+  update notify_config set cr_enforce = false where id = true;
+
+  -- 305 B: a seller who has offers can't switch independent / company himself; he asks, an admin decides
+  perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  t := null;
+  begin
+    perform public.set_seller_kind('independent', null);
+  exception when others then get stacked diagnostics t = pg_exception_hint;
+  end;
+  if t = 'KIND_NEEDS_APPROVAL' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL kind switch after offers hint=' || coalesce(t, 'none') || ' (305)'; end if;
+  perform public.set_seller_kind('company', 'distributor');  -- an activity inside the company kind stays self-service
+  r := public.request_seller_kind_change('independent', 'أعمل الآن وسيطاً للتسعير');
+  v_kr := (r->>'id')::uuid;
+  t := null;
+  begin
+    perform public.request_seller_kind_change('independent', 'طلب ثانٍ للاختبار');
+  exception when others then get stacked diagnostics t = pg_exception_hint;
+  end;
+  select count(*) into n from seller_kind_requests where supplier_id = sup;  -- RLS: own rows
+  reset role;
+  if t = 'KIND_REQUEST_PENDING' and n >= 1 and (select provider_type from profiles where id = sup) = 'distributor' then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL kind request pending=' || coalesce(t, 'none') || ' rows=' || n || ' (305)'; end if;
+  select count(*) into n from notifications nn join profiles a on a.id = nn.user_id
+   where a.role::text = 'admin' and nn.title = 'طلب تغيير نوع حساب بائع' and nn.created_at >= now() - interval '1 minute';
+  if n >= 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL kind request: admins not notified (305)'; end if;
+  -- the buyer can't read it, and a non-admin can't decide it
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from seller_kind_requests where id = v_kr;
+  t := null;
+  begin
+    perform public.admin_decide_seller_kind(v_kr, true, null);
+  exception when others then t := sqlerrm;
+  end;
+  reset role;
+  if n = 0 and t = 'forbidden' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL kind request leak rows=' || n || ' decide=' || coalesce(t, 'allowed') || ' (305)'; end if;
+  select id into v_admin from profiles where role::text = 'admin' order by created_at limit 1;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  set local role authenticated;
+  r := public.admin_decide_seller_kind(v_kr, true, null);
+  reset role;
+  select count(*) into n from notifications where user_id = sup and data->>'request_id' = v_kr::text;
+  if (select provider_type from profiles where id = sup) = 'individual'
+     and (select status from seller_kind_requests where id = v_kr) = 'approved' and n = 1 then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL kind request approve=' || coalesce(r::text, 'null') || ' notified=' || n || ' (305)'; end if;
 
   raise exception 'E2E: % passed, % failed |%', ok, bad, log;
 end $$;

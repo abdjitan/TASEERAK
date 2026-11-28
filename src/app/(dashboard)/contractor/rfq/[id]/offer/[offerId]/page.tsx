@@ -44,7 +44,7 @@ export default function OfferDetailPage() {
   const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
   const dloc = locale === 'en' ? 'en-GB' : locale === 'ur' ? 'ur-PK-u-nu-latn' : 'ar-SA-u-ca-gregory-nu-latn'
   const SAR = sarLabel(locale) // UX-140
-  // 303: a shop may send up to 3 offers before adding its CR; the buyer sees them but cannot choose them yet
+  // 303/305: cr_pending is true only while CR enforcement is on (launch-period offers sent without a CR); off = always false
   const crPendingMsg = () => L(
     'The supplier has not added the commercial registration yet. You can view the offer, but you cannot choose it until it is added.',
     'سپلائر نے ابھی اپنی کمرشل رجسٹریشن شامل نہیں کی؛ آپ اس کی آفر دیکھ سکتے ہیں، لیکن اس کے شامل کرنے تک اسے منتخب نہیں کر سکتے۔',
