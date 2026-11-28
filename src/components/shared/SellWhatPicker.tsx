@@ -1,23 +1,27 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, X } from 'lucide-react'
+import { AirVent, Armchair, Bath, BrickWall, Check, ChevronDown, Droplets, Fence, Hammer, PaintRoller, PlugZap, Search, SlidersHorizontal, X, Zap } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { SUB_CATEGORIES, hydrateTaxonomy, getProductLabel, taxonomyVersion } from '@/types'
-import { BROWSE_SECTIONS, subsOfSection, sectionOfSub, productsOfSub, type BrowseSection } from '@/lib/browseCategories'
-import { SUPPLIER_PACKS, packSpecialties, type SupplierPack } from '@/lib/supplierPacks'
-import { sectionKeys, sectionName, sectorsFor } from '@/lib/sellers'
+import { BROWSE_SECTIONS, pickerSubsOfSection, sectionOfSub, productsOfSub, type BrowseSection } from '@/lib/browseCategories'
+import { SUPPLIER_PACKS, SHOP_TYPES, packSpecialties, shopTypeKeys, type SupplierPack, type ShopType, type ShopTypeIcon } from '@/lib/supplierPacks'
+import { sectionName, sectorsFor } from '@/lib/sellers'
+import { normalizeText } from '@/lib/normalize'
 import { arCount, arMaterials } from '@/lib/text'
 
-// «ماذا تبيع؟» — the one way a seller chooses what he sells (owner 2026-11-27, second version), used by
-// onboarding and /supplier/specialties. Nothing is chosen for him:
-//   1. the 10 browse sections as cards; tapping one opens it (a panel under the grid, a sheet on phones);
-//   2. inside, the section's lists (sub-categories) with a checkbox each, all unticked;
-//   3. tapping a list opens its materials, none ticked (owner 2026-11-27); he ticks what he sells or «اختر الكل»; the row checkbox ticks the whole list
-//      what he does not sell and presses «تم». Unticking every material unticks the list.
-// Values: `specialties` = the chosen sub-category keys (saved with save_supplier_specialties and
-// sectorsFor([], keys)); `excluded` = the Arabic names of the materials he unticked inside the chosen
-// lists (saved with save_supplier_excluded_products). Keys outside every section are kept as they are.
+// «ماذا تبيع؟» — the one way a seller chooses what he sells, used by onboarding and /supplier/specialties.
+// Third version (supplier study 2026-11-28, P1-C):
+//   0. «ما نوع محلك؟»: plain shop types (SHOP_TYPES), one tap each, combinable; a tap ticks the type's
+//      lists (and narrows broad lists, e.g. heaters without water tanks) and the live line shows what reaches him;
+//   1. a search box over material names and list names / keywords in every section; a result is ticked in place;
+//   2. «عدّل بالتفصيل» opens the 10 browse sections; a section has «أبيع كل ما في القسم», its lists, and
+//      the ready-made picks; the whole row of a list opens it (nothing is ticked on opening, owner
+//      2026-11-27); inside, «اختر الكل» and the materials. Unticking every material unticks the list.
+// One verb everywhere: «علِّم».
+// Values (unchanged): `specialties` = the chosen sub-category keys (save_supplier_specialties and
+// sectorsFor([], keys)); `excluded` = the Arabic names of the materials left unticked inside the chosen
+// lists (save_supplier_excluded_products). Keys outside every section are kept as they are.
 const GOLD = '#D4A543'
 const NAVY = '#071827'
 
@@ -38,6 +42,11 @@ type Props = {
   extra?: React.ReactNode
 }
 
+const SHOP_ICONS: Record<ShopTypeIcon, React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>> = {
+  hammer: Hammer, zap: Zap, droplets: Droplets, plug: PlugZap, paint: PaintRoller,
+  bath: Bath, ac: AirVent, brick: BrickWall, sofa: Armchair, fence: Fence,
+}
+
 // The section where most of a pack's keys sit: the pack is offered inside that section.
 function packHome(p: SupplierPack): BrowseSection | null {
   const n: Record<string, number> = {}
@@ -51,6 +60,15 @@ function packHome(p: SupplierPack): BrowseSection | null {
   return best ? (best[0] as BrowseSection) : null
 }
 
+// the materials of a list that a shop type leaves unticked (its `trim`)
+function trimmedOut(t: ShopType, k: string): string[] {
+  const rule = t.trim?.[k]
+  if (!rule) return []
+  return productsOfSub(k).filter(n => (rule.keep && !rule.keep.test(n)) || (rule.drop && rule.drop.test(n)))
+}
+
+type SearchHit = { kind: 'list'; key: string; sec: BrowseSection } | { kind: 'item'; key: string; name: string; sec: BrowseSection }
+
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export default function SellWhatPicker({ specialties, onChange, excluded = [], onExcludedChange, locale, independent = false, disabled = false, showMatches = false, extra }: Props) {
@@ -61,6 +79,9 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [isPhone, setIsPhone] = useState(false)
   const [feed, setFeed] = useState<any[] | null>(null)
+  const [query, setQuery] = useState('')
+  // a seller who already chose something sees the sections; a new one starts from the shop types
+  const [showDetail, setShowDetail] = useState(() => specialties.length > 0)
   const cardRefs = useRef<Partial<Record<BrowseSection, HTMLButtonElement | null>>>({})
   const sheetRef = useRef<HTMLDivElement | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -97,17 +118,27 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
   }, [showMatches])
 
   const tv = taxonomyVersion()
-  const keysBySection = useMemo(() => {
-    const m = {} as Record<BrowseSection, string[]>
-    for (const s of BROWSE_SECTIONS) m[s.key] = sectionKeys(s.key)
+  // the lists of each section as the picker shows them (nails and anchors also under «العدد»)
+  const subsBySection = useMemo(() => {
+    const m = {} as Record<BrowseSection, ReturnType<typeof pickerSubsOfSection>>
+    for (const s of BROWSE_SECTIONS) {
+      const seen = new Set<string>()
+      m[s.key] = pickerSubsOfSection(s.key).filter(x => (seen.has(x.key) ? false : (seen.add(x.key), true)))
+    }
     return m
   }, [ver, tv]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const keysBySection = useMemo(() => {
+    const m = {} as Record<BrowseSection, string[]>
+    for (const s of BROWSE_SECTIONS) m[s.key] = subsBySection[s.key].map(x => x.key)
+    return m
+  }, [subsBySection])
+
   const subLabel = useMemo(() => {
     const m: Record<string, string> = {}
-    for (const s of BROWSE_SECTIONS) for (const x of subsOfSection(s.key)) if (!m[x.key]) m[x.key] = pick(x)
+    for (const s of BROWSE_SECTIONS) for (const x of subsBySection[s.key]) if (!m[x.key]) m[x.key] = pick(x)
     return m
-  }, [ver, tv, locale]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [subsBySection, locale]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const packsBySection = useMemo(() => {
     const m: Partial<Record<BrowseSection, { p: SupplierPack; keys: string[] }[]>> = {}
@@ -116,12 +147,53 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
       if (!home) continue
       const inSec = new Set(keysBySection[home] || [])
       const keys = packSpecialties(p).filter(k => inSec.has(k))
-      // a pack that is the whole section adds nothing to ticking every list
+      // a pack that is the whole section adds nothing to «أبيع كل ما في القسم»
       if (keys.length < 2 || keys.length >= inSec.size) continue
       ;(m[home] = m[home] || []).push({ p, keys })
     }
     return m
   }, [keysBySection])
+
+  // search index: every list (names in 3 languages + keywords) and every material, in each section it shows in
+  const searchIndex = useMemo(() => {
+    const lists: { key: string; sec: BrowseSection; label: string; words: string[] }[] = []
+    const items: { key: string; name: string; sec: BrowseSection; text: string }[] = []
+    const seenList = new Set<string>()
+    const seenItem = new Set<string>()
+    for (const s of BROWSE_SECTIONS) {
+      for (const x of subsBySection[s.key]) {
+        if (seenList.has(x.key)) continue
+        seenList.add(x.key)
+        const kw: string[] = ((SUB_CATEGORIES as any)[x.sector]?.[x.key]?.keywords || []) as string[]
+        lists.push({ key: x.key, sec: s.key, label: normalizeText(`${x.ar} ${x.en} ${x.ur}`), words: kw.map(w => normalizeText(w)).filter(w => w.length >= 2) })
+        for (const name of productsOfSub(x.key)) {
+          const id = `${x.key}|${name}`
+          if (seenItem.has(id)) continue
+          seenItem.add(id)
+          const shown = getProductLabel(name, locale)
+          items.push({ key: x.key, name, sec: s.key, text: normalizeText(shown === name ? name : `${name} ${shown}`) })
+        }
+      }
+    }
+    return { lists, items }
+  }, [subsBySection, locale])
+
+  const hits: SearchHit[] = useMemo(() => {
+    const q = normalizeText(query).trim()
+    if (q.length < 2) return []
+    const tokens = q.split(/\s+/).filter(Boolean)
+    const has = (text: string) => tokens.every(t => text.includes(t))
+    const lists = searchIndex.lists
+      .filter(l => has(l.label) || l.words.some(w => tokens.every(t => w.includes(t))))
+      .slice(0, 4)
+      .map(l => ({ kind: 'list' as const, key: l.key, sec: l.sec }))
+    const items = searchIndex.items
+      .filter(i => has(i.text))
+      .sort((a, b) => Number(b.text.startsWith(tokens[0])) - Number(a.text.startsWith(tokens[0])))
+      .slice(0, 12)
+      .map(i => ({ kind: 'item' as const, key: i.key, name: i.name, sec: i.sec }))
+    return [...lists, ...items]
+  }, [query, searchIndex])
 
   const sel = new Set(specialties)
   const excl = new Set(excluded)
@@ -152,6 +224,26 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
     setExcluded(next)
   }
 
+  // shop types: on when every list of the type is ticked
+  const shopOn = (t: ShopType) => { const ks = shopTypeKeys(t); return ks.length > 0 && ks.every(k => sel.has(k)) }
+  function tapShop(t: ShopType) {
+    const keys = shopTypeKeys(t)
+    if (shopOn(t)) {
+      // off: untick its lists, except those another chosen type also holds
+      const keep = new Set(SHOP_TYPES.filter(o => o.id !== t.id && shopOn(o)).flatMap(shopTypeKeys))
+      setGroups(keys.filter(k => !keep.has(k)), false)
+      return
+    }
+    // on: add the lists he has not ticked yet (the ones he already set up keep his own choice)
+    const fresh = keys.filter(k => !sel.has(k))
+    if (!fresh.length) return
+    onChange([...specialties, ...fresh])
+    const freshNames = new Set(fresh.flatMap(k => productsOfSub(k)))
+    const next = new Set(excluded.filter(n => !freshNames.has(n)))
+    for (const k of fresh) for (const n of trimmedOut(t, k)) next.add(n)
+    setExcluded(next)
+  }
+
   function openSection(sec: BrowseSection) {
     if (openSec === sec) { closeSection(); return }
     setOpenSec(sec); setOpenGroup(null)
@@ -161,14 +253,10 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
     setOpenSec(null); setOpenGroup(null)
     if (sec) setTimeout(() => cardRefs.current[sec]?.focus(), 0)
   }
-  // a row opens / closes its materials. Owner 2026-11-27: opening a list selects nothing; the seller ticks
-  // what he sells, or uses «اختر الكل» (the row's checkbox also selects the whole list)
+  // the whole row opens / closes its materials. Owner 2026-11-27: opening a list ticks nothing; the
+  // seller ticks what he sells, or uses «اختر الكل» at the top of the list
   function tapRow(k: string) {
     setOpenGroup(g => (g === k ? null : k))
-  }
-  function tapBox(k: string) {
-    if (sel.has(k)) { setGroups([k], false); if (openGroup === k) setOpenGroup(null) }
-    else { setGroups([k], true); setOpenGroup(k) }
   }
 
   // the sheet: focus inside, Tab stays inside, Escape closes, the page does not scroll behind it
@@ -230,13 +318,20 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
   const listsLabel = (n: number) => L(`${n} list${n === 1 ? '' : 's'}`, `${n} فہرستیں`, arCount(n, 'قائمة واحدة', 'قائمتان', 'قوائم', 'قائمة'))
   const itemsLabel = (n: number) => L(`${n} item${n === 1 ? '' : 's'}`, `${n} اشیاء`, arMaterials(n))
   const question = independent ? L('What do you price?', 'آپ کس چیز کی قیمت دیتے ہیں؟', 'ما الذي تسعّره؟') : L('What do you sell?', 'آپ کیا بیچتے ہیں؟', 'ماذا تبيع؟')
+  const tickBox = (on: boolean, size: 'sm' | 'md' = 'md') => (
+    <span className={`${size === 'md' ? 'w-[22px] h-[22px] rounded-md' : 'w-5 h-5 rounded'} shrink-0 border-2 grid place-items-center`}
+      style={on ? { background: GOLD, borderColor: GOLD, color: NAVY } : { borderColor: '#9CA3AF', background: '#fff' }} aria-hidden="true">
+      {on && <Check className={size === 'md' ? 'w-4 h-4' : 'w-3.5 h-3.5'} strokeWidth={3} />}
+    </span>
+  )
 
   // ── one open section (shared by the panel and the sheet) ──
   function sectionBody(sec: BrowseSection) {
-    const seen = new Set<string>()
-    const rows = subsOfSection(sec).filter(x => (seen.has(x.key) ? false : (seen.add(x.key), true)))
+    const rows = subsBySection[sec] || []
     const packs = packsBySection[sec] || []
-    const have = (keysBySection[sec] || []).filter(k => sel.has(k)).length
+    const secKeys = keysBySection[sec] || []
+    const have = secKeys.filter(k => sel.has(k)).length
+    const full = secKeys.length > 0 && have === secKeys.length && !secKeys.some(k => productsOfSub(k).some(n => excl.has(n)))
     return (
       <>
         <div className="flex items-center justify-between gap-2 mb-2">
@@ -251,10 +346,21 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
+        {/* «أبيع كل ما في القسم» */}
+        <button type="button" role="switch" aria-checked={full} disabled={disabled} onClick={() => setGroups(secKeys, !full)}
+          className="w-full min-h-[48px] mb-2.5 flex items-center justify-between gap-3 rounded-xl border-2 px-3 text-start transition-colors"
+          style={full ? { borderColor: GOLD, background: 'rgba(212,165,67,0.10)' } : { borderColor: '#E5E7EB', background: '#fff' }}>
+          <span className="text-[14px] font-bold" style={{ color: NAVY }}>
+            {independent ? L('I price everything in this section', 'میں اس سیکشن کی ہر چیز کی قیمت دیتا ہوں', 'أسعّر كل ما في القسم') : L('I sell everything in this section', 'میں اس سیکشن کی ہر چیز بیچتا ہوں', 'أبيع كل ما في القسم')}
+          </span>
+          <span className="relative w-11 h-6 shrink-0 rounded-full transition-colors" style={{ background: full ? GOLD : '#D1D5DB' }} aria-hidden="true">
+            <span className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${full ? 'start-[22px]' : 'start-0.5'}`} />
+          </span>
+        </button>
         <p className="text-[13px] text-gray-600 mb-2.5">
           {independent
-            ? L('Open a list and tick the materials you price, or use «Select all».', 'فہرست کھولیں اور جن اشیاء کی قیمت دیتے ہیں انہیں منتخب کریں، یا «سب منتخب کریں» دبائیں۔', 'افتح القائمة وعلِّم المواد التي تسعّرها، أو اضغط «اختر الكل».')
-            : L('Open a list and tick the materials you sell, or use «Select all».', 'فہرست کھولیں اور جو اشیاء بیچتے ہیں انہیں منتخب کریں، یا «سب منتخب کریں» دبائیں۔', 'افتح القائمة وعلِّم المواد التي تبيعها، أو اضغط «اختر الكل».')}
+            ? L('Or open a list and tick the materials you price, or use «Select all».', 'یا فہرست کھولیں اور جن اشیاء کی قیمت دیتے ہیں انہیں منتخب کریں، یا «سب منتخب کریں» دبائیں۔', 'أو افتح القائمة وعلِّم المواد التي تسعّرها، أو اضغط «اختر الكل».')
+            : L('Or open a list and tick the materials you sell, or use «Select all».', 'یا فہرست کھولیں اور جو اشیاء بیچتے ہیں انہیں منتخب کریں، یا «سب منتخب کریں» دبائیں۔', 'أو افتح القائمة وعلِّم المواد التي تبيعها، أو اضغط «اختر الكل».')}
         </p>
         {packs.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 mb-3">
@@ -285,48 +391,42 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
             return (
               <li key={k} className={`rounded-xl border-2 transition-colors ${on ? '' : 'border-gray-200 bg-white'}`}
                 style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.07)' } : {}}>
-                <div className="flex items-stretch">
-                  <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => tapBox(k)} aria-label={label}
-                    className="w-12 min-h-[48px] shrink-0 grid place-items-center">
-                    <span className="w-[22px] h-[22px] rounded-md border-2 grid place-items-center"
-                      style={on ? { background: GOLD, borderColor: GOLD, color: NAVY } : { borderColor: '#9CA3AF', background: '#fff' }} aria-hidden="true">
-                      {on && <Check className="w-4 h-4" strokeWidth={3} />}
-                    </span>
-                  </button>
-                  <button type="button" disabled={disabled} onClick={() => tapRow(k)} aria-expanded={open} aria-controls={`swp-list-${k}`}
-                    className="flex-1 min-w-0 min-h-[48px] flex items-center justify-between gap-2 pe-3 text-start">
-                    <span className="min-w-0 text-[14px] leading-snug">
-                      <span className="font-bold" style={{ color: NAVY }}>{label}</span>
-                      {status && <span className={`text-[12.5px] font-semibold ${on ? 'text-[#8F6820]' : 'text-gray-500'}`}> · {status}</span>}
-                    </span>
-                    {all.length > 0 && <ChevronDown className={`w-4 h-4 shrink-0 text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />}
-                  </button>
-                </div>
+                {/* the whole row is one tap target: it opens the list */}
+                <button type="button" disabled={disabled} onClick={() => tapRow(k)} aria-expanded={open} aria-controls={`swp-list-${k}`}
+                  className="w-full min-h-[52px] flex items-center gap-3 ps-3 pe-3 text-start">
+                  {tickBox(on)}
+                  <span className="flex-1 min-w-0 text-[14px] leading-snug">
+                    <span className="font-bold" style={{ color: NAVY }}>{label}</span>
+                    {status && <span className={`text-[12.5px] font-semibold ${on ? 'text-[#8F6820]' : 'text-gray-500'}`}> · {status}</span>}
+                  </span>
+                  <ChevronDown className={`w-4 h-4 shrink-0 text-gray-500 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+                </button>
                 {open && (
                   <div id={`swp-list-${k}`} role="group" aria-label={label} className="px-3 pb-3">
-                    {all.length > 0 ? (<>
-                      <div className="flex items-center justify-between gap-2 border-t border-[#D4A543]/30 pt-1">
-                        <span className="text-[12.5px] text-gray-600">{independent ? L('Tick what you price.', 'جس کی قیمت دیتے ہیں اسے منتخب کریں۔', 'علِّم ما تسعّره.') : L('Tick what you sell.', 'جو بیچتے ہیں اسے منتخب کریں۔', 'علِّم ما تبيعه.')}</span>
-                        {on && kept === all.length
-                          ? <button type="button" disabled={disabled} onClick={() => setGroups([k], false)} className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">{L('Clear all', 'سب ہٹائیں', 'إلغاء الكل')}</button>
-                          : <button type="button" disabled={disabled} onClick={() => setGroups([k], true)} className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">{L('Select all', 'سب منتخب کریں', 'اختر الكل')}</button>}
-                      </div>
+                    <div className="flex items-center justify-between gap-2 border-t border-[#D4A543]/30 pt-1">
+                      <span className="text-[12.5px] text-gray-600">
+                        {all.length
+                          ? (independent ? L('Tick what you price.', 'جس کی قیمت دیتے ہیں اسے منتخب کریں۔', 'علِّم ما تسعّره.') : L('Tick what you sell.', 'جو بیچتے ہیں اسے منتخب کریں۔', 'علِّم ما تبيعه.'))
+                          : L('Tick the whole list.', 'پوری فہرست منتخب کریں۔', 'علِّم القائمة كلها.')}
+                      </span>
+                      {on && kept === all.length
+                        ? <button type="button" disabled={disabled} onClick={() => setGroups([k], false)} className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">{L('Clear all', 'سب ہٹائیں', 'إلغاء الكل')}</button>
+                        : <button type="button" disabled={disabled} onClick={() => setGroups([k], true)} className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">{L('Select all', 'سب منتخب کریں', 'اختر الكل')}</button>}
+                    </div>
+                    {all.length > 0 && (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
                         {all.map(n => {
                           const checked = on && !excl.has(n)
                           return (
                             <button key={n} type="button" role="checkbox" aria-checked={checked} disabled={disabled} onClick={() => toggleProduct(k, n)}
                               className={`flex items-center gap-2.5 min-h-[44px] px-2 rounded-lg text-start text-[13.5px] leading-snug hover:bg-white ${checked ? 'text-[#071827]' : 'text-gray-500'}`}>
-                              <span className="w-5 h-5 shrink-0 rounded border-2 grid place-items-center"
-                                style={checked ? { background: GOLD, borderColor: GOLD, color: NAVY } : { borderColor: '#9CA3AF', background: '#fff' }} aria-hidden="true">
-                                {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                              </span>
+                              {tickBox(checked, 'sm')}
                               <span className="min-w-0">{getProductLabel(n, locale)}</span>
                             </button>
                           )
                         })}
                       </div>
-                    </>) : null}
+                    )}
                     <div className="flex justify-end mt-2">
                       <button type="button" onClick={() => setOpenGroup(null)}
                         className="min-h-[44px] min-w-[96px] px-5 rounded-xl text-[14px] font-bold shadow-sm" style={{ background: GOLD, color: NAVY }}>
@@ -345,24 +445,26 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
 
   return (
     <div>
-      {/* Level 1: the sections */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5" role="group" aria-label={question}>
-        {BROWSE_SECTIONS.map(s => {
-          const have = (keysBySection[s.key] || []).filter(k => sel.has(k)).length
-          const on = have > 0
-          const open = openSec === s.key
+      {/* Step 0: the shop type */}
+      <div className="mb-1.5">
+        <h3 id="swp-shop-title" className="font-bold text-[15px]" style={{ color: NAVY }}>
+          {independent ? L('What do you usually price?', 'آپ عام طور پر کس چیز کی قیمت دیتے ہیں؟', 'ماذا تسعّر عادةً؟') : L('What kind of shop do you have?', 'آپ کی دکان کس قسم کی ہے؟', 'ما نوع محلك؟')}
+        </h3>
+        <p className="text-[12.5px] text-gray-600">{L('Tap what fits you; you can combine more than one.', 'جو آپ کے مطابق ہو اسے دبائیں؛ ایک سے زیادہ بھی چن سکتے ہیں۔', 'اضغط ما يناسبك، ويمكنك الجمع بين أكثر من نوع.')}</p>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2" role="group" aria-labelledby="swp-shop-title">
+        {SHOP_TYPES.map(t => {
+          const on = shopOn(t)
+          const Icon = SHOP_ICONS[t.line]
           return (
-            <button key={s.key} ref={el => { cardRefs.current[s.key] = el }} type="button" disabled={disabled} onClick={() => openSection(s.key)}
-              aria-expanded={open} aria-controls={open ? 'swp-section' : undefined}
-              aria-label={`${pick(s)}${on ? ` (${listsLabel(have)})` : ''}`}
-              className={`relative flex flex-col items-center text-center gap-1 p-3 pt-3.5 min-h-[128px] rounded-2xl border-2 transition-all disabled:cursor-default ${on || open ? 'shadow-sm' : 'bg-white border-gray-200 hover:border-[#D4A543]/60'}`}
-              style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.09)' } : open ? { borderColor: '#0B2438', background: '#fff' } : {}}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/images/section-icons/${s.key}.webp`} alt="" aria-hidden="true" loading="lazy" className="w-14 h-14 object-contain" />
-              <span className="font-bold text-[13.5px] leading-snug" style={{ color: NAVY }}>{pick(s)}</span>
-              {on
-                ? <span className="text-[12px] font-bold text-[#8F6820]">{listsLabel(have)}</span>
-                : <span className="text-[12px] text-gray-500 leading-snug line-clamp-2">{pick(s.hint)}</span>}
+            <button key={t.id} type="button" disabled={disabled} onClick={() => tapShop(t)} aria-pressed={on}
+              className={`relative flex flex-col items-start text-start gap-1 p-3 min-h-[92px] rounded-2xl border-2 transition-all disabled:cursor-default ${on ? 'shadow-sm' : 'bg-white border-gray-200 hover:border-[#D4A543]/60'}`}
+              style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.10)' } : {}}>
+              <span className="w-9 h-9 grid place-items-center rounded-xl" style={on ? { background: GOLD, color: NAVY } : { background: '#0B2438', color: '#F5C55B' }}>
+                <Icon className="w-5 h-5" aria-hidden="true" />
+              </span>
+              <span className="font-bold text-[13.5px] leading-snug" style={{ color: NAVY }}>{pick(t)}</span>
+              <span className="text-[11.5px] text-gray-500 leading-snug line-clamp-2">{pick(t.hint)}</span>
               {on && (
                 <span className="absolute top-2 end-2 w-6 h-6 grid place-items-center rounded-full" style={{ background: GOLD, color: NAVY }} aria-hidden="true">
                   <Check className="w-4 h-4" strokeWidth={2.5} />
@@ -373,25 +475,117 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
         })}
       </div>
 
-      {/* Levels 2 and 3: the open section — a panel under the grid, a sheet on phones */}
-      {openSec && !isPhone && (
-        <div ref={panelRef} id="swp-section" role="region" aria-labelledby={`swp-title-${openSec}`}
-          onKeyDown={(e: any) => { if (e.key === 'Escape') { e.stopPropagation(); escape() } }}
-          className="mt-3 rounded-2xl border-2 p-3.5 bg-white" style={{ borderColor: 'rgba(212,165,67,0.55)' }}>
-          {sectionBody(openSec)}
+      {/* search across every section */}
+      <div className="mt-3">
+        <label htmlFor="swp-search" className="sr-only">{independent ? L('Search what you price', 'جس کی قیمت دیتے ہیں تلاش کریں', 'ابحث عمّا تسعّره') : L('Search what you sell', 'جو بیچتے ہیں تلاش کریں', 'ابحث عمّا تبيعه')}</label>
+        <div className="relative">
+          <Search className="w-[18px] h-[18px] absolute top-1/2 -translate-y-1/2 start-3 text-gray-400 pointer-events-none" aria-hidden="true" />
+          <input id="swp-search" type="search" value={query} onChange={(e: any) => setQuery(e.target.value)} autoComplete="off"
+            placeholder={independent ? L('Type what you price: nails, heater, tiles…', 'جس کی قیمت دیتے ہیں لکھیں: کیل، ہیٹر، ٹائل…', 'اكتب ما تسعّره: مسامير، سخان، بلاط…') : L('Type what you sell: nails, heater, tiles…', 'جو بیچتے ہیں لکھیں: کیل، ہیٹر، ٹائل…', 'اكتب ما تبيعه: مسامير، سخان، بلاط…')}
+            className="w-full min-h-[48px] rounded-xl border-2 border-gray-200 bg-white ps-10 pe-10 text-[14px] focus:outline-none focus:border-[#D4A543]" />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label={L('Clear the search', 'تلاش صاف کریں', 'مسح البحث')}
+              className="absolute top-1/2 -translate-y-1/2 end-1 w-10 h-10 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100">
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
-      )}
-      {openSec && isPhone && (
-        <div className="fixed inset-0 z-50 flex items-end bg-black/45" onClick={(e: any) => { if (e.target === e.currentTarget) closeSection() }}>
-          <div ref={sheetRef} id="swp-section" role="dialog" aria-modal="true" aria-labelledby={`swp-title-${openSec}`}
-            className="w-full max-h-[88vh] flex flex-col rounded-t-2xl bg-white shadow-xl">
-            <div className="flex-1 overflow-y-auto overscroll-contain p-4 pb-2">{sectionBody(openSec)}</div>
-            <div className="p-3 border-t border-gray-100" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
-              <button type="button" onClick={closeSection} className="w-full min-h-[48px] rounded-xl text-[15px] font-bold" style={{ background: GOLD, color: NAVY }}>
-                {L('Done', 'ہو گیا', 'تم')}
-              </button>
-            </div>
+        {normalizeText(query).trim().length >= 2 && (
+          <div className="mt-1.5 rounded-xl border border-gray-200 bg-white p-1.5" role="group" aria-label={L('Search results', 'تلاش کے نتائج', 'نتائج البحث')}>
+            {hits.length === 0 ? (
+              <p className="px-2 py-2 text-[13px] text-gray-600">{L('Nothing found. Try another word, or open the sections below.', 'کچھ نہیں ملا۔ کوئی اور لفظ آزمائیں یا نیچے سیکشن کھولیں۔', 'لم نجد شيئاً. جرّب كلمة أخرى، أو افتح الأقسام أدناه.')}</p>
+            ) : (<>
+              <p className="px-2 pt-1 pb-1.5 text-[12px] text-gray-600">{independent ? L('Tick what you price.', 'جس کی قیمت دیتے ہیں اسے منتخب کریں۔', 'علِّم ما تسعّره.') : L('Tick what you sell.', 'جو بیچتے ہیں اسے منتخب کریں۔', 'علِّم ما تبيعه.')}</p>
+              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                {hits.map(h => {
+                  const checked = h.kind === 'list' ? sel.has(h.key) : sel.has(h.key) && !excl.has(h.name)
+                  const where = h.kind === 'list'
+                    ? `${L('whole list', 'پوری فہرست', 'القائمة كلها')} · ${sectionName(h.sec, locale)}`
+                    : `${subLabel[h.key] || h.key} · ${sectionName(h.sec, locale)}`
+                  return (
+                    <li key={h.kind === 'list' ? `l:${h.key}` : `i:${h.key}|${h.name}`}>
+                      <button type="button" role="checkbox" aria-checked={checked} disabled={disabled}
+                        onClick={() => (h.kind === 'list' ? setGroups([h.key], !sel.has(h.key)) : toggleProduct(h.key, h.name))}
+                        className="w-full flex items-center gap-2.5 min-h-[48px] px-2 rounded-lg text-start hover:bg-gray-50">
+                        {tickBox(checked, 'sm')}
+                        <span className="min-w-0 leading-snug">
+                          <span className={`block text-[13.5px] ${h.kind === 'list' ? 'font-bold' : 'font-semibold'}`} style={{ color: NAVY }}>
+                            {h.kind === 'list' ? (subLabel[h.key] || h.key) : getProductLabel(h.name, locale)}
+                          </span>
+                          <span className="block text-[11.5px] text-gray-500">{where}</span>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </>)}
           </div>
+        )}
+      </div>
+
+      {/* «عدّل بالتفصيل»: the sections, their lists and materials */}
+      <button type="button" onClick={() => { setShowDetail(v => !v); if (showDetail) closeSection() }} aria-expanded={showDetail} aria-controls="swp-detail"
+        className="mt-3 w-full min-h-[48px] flex items-center justify-between gap-2 rounded-xl border-2 border-[#0B2438]/15 bg-white px-3.5 text-start hover:border-[#D4A543]">
+        <span className="flex items-center gap-2 min-w-0">
+          <SlidersHorizontal className="w-4 h-4 shrink-0 text-[#8F6820]" aria-hidden="true" />
+          <span className="text-[14px] font-bold" style={{ color: NAVY }}>{L('Adjust in detail', 'تفصیل سے ترمیم کریں', 'عدّل بالتفصيل')}</span>
+          <span className="text-[12px] text-gray-500 truncate">{L('sections, lists and materials', 'سیکشن، فہرستیں اور اشیاء', 'الأقسام والقوائم والمواد')}</span>
+        </span>
+        <ChevronDown className={`w-4 h-4 shrink-0 text-gray-500 transition-transform ${showDetail ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+
+      {showDetail && (
+        <div id="swp-detail" className="mt-2.5">
+          {/* the sections */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5" role="group" aria-label={question}>
+            {BROWSE_SECTIONS.map(s => {
+              const have = (keysBySection[s.key] || []).filter(k => sel.has(k)).length
+              const on = have > 0
+              const open = openSec === s.key
+              return (
+                <button key={s.key} ref={el => { cardRefs.current[s.key] = el }} type="button" disabled={disabled} onClick={() => openSection(s.key)}
+                  aria-expanded={open} aria-controls={open ? 'swp-section' : undefined}
+                  aria-label={`${pick(s)}${on ? ` (${listsLabel(have)})` : ''}`}
+                  className={`relative flex flex-col items-center text-center gap-1 p-3 pt-3.5 min-h-[128px] rounded-2xl border-2 transition-all disabled:cursor-default ${on || open ? 'shadow-sm' : 'bg-white border-gray-200 hover:border-[#D4A543]/60'}`}
+                  style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.09)' } : open ? { borderColor: '#0B2438', background: '#fff' } : {}}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/images/section-icons/${s.key}.webp`} alt="" aria-hidden="true" loading="lazy" className="w-14 h-14 object-contain" />
+                  <span className="font-bold text-[13.5px] leading-snug" style={{ color: NAVY }}>{pick(s)}</span>
+                  {on
+                    ? <span className="text-[12px] font-bold text-[#8F6820]">{listsLabel(have)}</span>
+                    : <span className="text-[12px] text-gray-500 leading-snug line-clamp-2">{pick(s.hint)}</span>}
+                  {on && (
+                    <span className="absolute top-2 end-2 w-6 h-6 grid place-items-center rounded-full" style={{ background: GOLD, color: NAVY }} aria-hidden="true">
+                      <Check className="w-4 h-4" strokeWidth={2.5} />
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* the open section: a panel under the grid, a sheet on phones */}
+          {openSec && !isPhone && (
+            <div ref={panelRef} id="swp-section" role="region" aria-labelledby={`swp-title-${openSec}`}
+              onKeyDown={(e: any) => { if (e.key === 'Escape') { e.stopPropagation(); escape() } }}
+              className="mt-3 rounded-2xl border-2 p-3.5 bg-white" style={{ borderColor: 'rgba(212,165,67,0.55)' }}>
+              {sectionBody(openSec)}
+            </div>
+          )}
+          {openSec && isPhone && (
+            <div className="fixed inset-0 z-50 flex items-end bg-black/45" onClick={(e: any) => { if (e.target === e.currentTarget) closeSection() }}>
+              <div ref={sheetRef} id="swp-section" role="dialog" aria-modal="true" aria-labelledby={`swp-title-${openSec}`}
+                className="w-full max-h-[88vh] flex flex-col rounded-t-2xl bg-white shadow-xl">
+                <div className="flex-1 overflow-y-auto overscroll-contain p-4 pb-2">{sectionBody(openSec)}</div>
+                <div className="p-3 border-t border-gray-100" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+                  <button type="button" onClick={closeSection} className="w-full min-h-[48px] rounded-xl text-[15px] font-bold" style={{ background: GOLD, color: NAVY }}>
+                    {L('Done', 'ہو گیا', 'تم')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -406,8 +600,8 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
             </span>
           )}
         </>) : (independent
-          ? L('Open a section and tick at least one list you price; no requests reach you until you do.', 'کوئی سیکشن کھولیں اور کم از کم ایک فہرست منتخب کریں جس کی آپ قیمت دیتے ہیں؛ اس کے بغیر کوئی درخواست نہیں آئے گی۔', 'افتح قسماً وعلِّم قائمة واحدة على الأقل مما تسعّره، فلن تصلك طلبات قبل ذلك.')
-          : L('Open a section and tick at least one list you sell; no requests reach you until you do.', 'کوئی سیکشن کھولیں اور کم از کم ایک فہرست منتخب کریں جو آپ بیچتے ہیں؛ اس کے بغیر کوئی درخواست نہیں آئے گی۔', 'افتح قسماً وعلِّم قائمة واحدة على الأقل مما تبيعه، فلن تصلك طلبات قبل ذلك.'))}
+          ? L('Choose what you usually price, search, or tick at least one list in the sections; no requests reach you until you do.', 'جس کی عام طور پر قیمت دیتے ہیں اسے چنیں، تلاش کریں، یا سیکشن میں کم از کم ایک فہرست منتخب کریں؛ اس کے بغیر کوئی درخواست نہیں آئے گی۔', 'اختر ما تسعّره عادةً، أو ابحث، أو علِّم قائمة واحدة على الأقل في الأقسام، فلن تصلك طلبات قبل ذلك.')
+          : L('Choose your shop type, search, or tick at least one list in the sections; no requests reach you until you do.', 'اپنی دکان کی قسم چنیں، تلاش کریں، یا سیکشن میں کم از کم ایک فہرست منتخب کریں؛ اس کے بغیر کوئی درخواست نہیں آئے گی۔', 'اختر نوع محلك، أو ابحث، أو علِّم قائمة واحدة على الأقل في الأقسام، فلن تصلك طلبات قبل ذلك.'))}
       </div>
 
       {extra && <div className="mt-3">{extra}</div>}

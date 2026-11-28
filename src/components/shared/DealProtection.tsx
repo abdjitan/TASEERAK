@@ -113,7 +113,12 @@ export default function DealProtection({
   async function uploadInvoice(file: File | null | undefined) {
     if (!file) return
     setInvErr(''); setBusy('invoice')
-    const fd = new FormData(); fd.append('file', await compressImage(file, { maxSide: DOC_MAX_SIDE })) // invoice: keep text legible
+    const up = await compressImage(file, { maxSide: DOC_MAX_SIDE }) // invoice: keep text legible
+    // the picker takes any image (camera first); the server keeps PDF/JPEG/PNG/WebP, so say so before uploading (e.g. HEIC it could not convert)
+    if (!/\.(pdf|jpe?g|png|webp)$/i.test(up.name || '') && !['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes((up.type || '').toLowerCase())) {
+      setInvErr(L('This image format is not supported. Take the photo again, or choose a PDF, JPG or PNG file.', 'یہ تصویری فارمیٹ قابلِ قبول نہیں۔ دوبارہ تصویر لیں، یا PDF، JPG یا PNG فائل منتخب کریں۔', 'صيغة هذه الصورة غير مدعومة. صوّرها مرة أخرى، أو اختر ملف PDF أو JPG أو PNG.')); setBusy(''); return
+    }
+    const fd = new FormData(); fd.append('file', up)
     const res = await fetch('/api/upload-attachment', { method: 'POST', body: fd })
     const j = await res.json().catch(() => ({}))
     if (!res.ok || !j.ok) { setInvErr(j?.message || L('Could not upload the file. Make sure it is a PDF or an image, and try again.', 'فائل اپ لوڈ نہیں ہو سکی۔ یقینی بنائیں کہ فائل PDF یا تصویر ہے، اور دوبارہ کوشش کریں۔', 'تعذّر رفع الملف. تأكّد أن الملف PDF أو صورة، وحاول مرة أخرى.')); setBusy(''); return }
@@ -254,13 +259,30 @@ export default function DealProtection({
         {offer.supplier_invoice_url && (
           <a href={fileHref(offer.supplier_invoice_url)} target="_blank" rel="noopener noreferrer" className={OUTLINE}><Glyph e="📄" /> {L('View invoice', 'انوائس دیکھیں', 'عرض الفاتورة')}</a>
         )}
-        {isSupplier && canAct && (
-          <label className={`${offer.supplier_invoice_url ? OUTLINE : PRIMARY} cursor-pointer ${busy === 'invoice' ? 'opacity-50 pointer-events-none' : ''}`} style={offer.supplier_invoice_url ? undefined : GOLD}>
-            {busy === 'invoice' ? L('Uploading…', 'اپ لوڈ ہو رہی ہے…', 'جارٍ الرفع…') : offer.supplier_invoice_url ? L('Replace', 'تبدیل کریں', 'استبدال') : <><Glyph e="⬆" /> {L('Upload invoice', 'انوائس اپ لوڈ کریں', 'رفع الفاتورة')}</>}
-            <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="hidden"
+        {/* supplier study 2026-11-28 (P1-E): camera first («صوّر الفاتورة», opens the back camera on a phone),
+            then «اختر ملفاً» for a PDF or a saved image; once attached, one «استبدال» picker */}
+        {isSupplier && canAct && (busy === 'invoice' ? (
+          <span className={`${OUTLINE} opacity-50`} role="status">{L('Uploading…', 'اپ لوڈ ہو رہی ہے…', 'جارٍ الرفع…')}</span>
+        ) : offer.supplier_invoice_url ? (
+          <label className={`${OUTLINE} cursor-pointer`}>
+            {L('Replace', 'تبدیل کریں', 'استبدال')}
+            <input type="file" accept="image/*,application/pdf" className="hidden"
               onChange={(e: any) => { uploadInvoice(e.target.files?.[0]); e.target.value = '' }} />
           </label>
-        )}
+        ) : (
+          <>
+            <label className={`${PRIMARY} cursor-pointer`} style={GOLD}>
+              <Glyph e="📷" /> {L('Photograph the invoice', 'انوائس کی تصویر لیں', 'صوّر الفاتورة')}
+              <input type="file" accept="image/*" capture="environment" className="hidden"
+                onChange={(e: any) => { uploadInvoice(e.target.files?.[0]); e.target.value = '' }} />
+            </label>
+            <label className={`${OUTLINE} cursor-pointer`}>
+              <Glyph e="📎" /> {L('Choose a file', 'فائل منتخب کریں', 'اختر ملفاً')}
+              <input type="file" accept="image/*,application/pdf" className="hidden"
+                onChange={(e: any) => { uploadInvoice(e.target.files?.[0]); e.target.value = '' }} />
+            </label>
+          </>
+        ))}
       </div>
       {isSupplier && !closed && !offer.supplier_invoice_url && buyerName && (
         <div className="basis-full text-xs text-[#0B2438] leading-relaxed">
@@ -290,7 +312,7 @@ export default function DealProtection({
       </div>
       {!offer.supplier_delivered_at && isSupplier && canAct && offer.supplier_invoice_url && (
         <div className={actions}>
-          <button type="button" onClick={async () => { if ((await askConfirm(L('Have you delivered all the goods of this order to the buyer?\n\nThis confirmation is recorded with its date and cannot be undone.', 'کیا آپ نے اس آرڈر کا سارا مال خریدار کو پہنچا دیا ہے؟\n\nیہ تصدیق تاریخ کے ساتھ ریکارڈ ہو گی اور واپس نہیں لی جا سکتی۔', 'هل سلّمت جميع بضاعة هذا الطلب إلى المشتري؟\n\nسيُسجَّل هذا التأكيد بتاريخه ولا يمكن التراجع عنه.'), { okLabel: L('Yes, delivered', 'ہاں، ڈیلیور کر دیا', 'نعم، سلّمتها'), cancelLabel: L('Go back', 'واپس', 'تراجع') }))) callRpc('confirm_delivery', { p_offer_id: offer.id }, 'deliver') }}
+          <button type="button" onClick={async () => { if ((await askConfirm(L('Have you delivered all the goods of this order to the buyer?\n\nWe record this step with its date to protect both sides, and it cannot be changed later, so confirm it once it is done.', 'کیا آپ نے اس آرڈر کا سارا مال خریدار کو پہنچا دیا ہے؟\n\nہم یہ مرحلہ دونوں فریقوں کے تحفظ کے لیے تاریخ کے ساتھ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا، اس لیے مکمل ہونے پر ہی تصدیق کریں۔', 'هل سلّمت جميع بضاعة هذا الطلب إلى المشتري؟\n\nنوثّق هذه الخطوة بتاريخها حمايةً للطرفين، ولا يمكن تعديلها لاحقاً، فأكّدها بعد إتمامها.'), { okLabel: L('Yes, delivered', 'ہاں، ڈیلیور کر دیا', 'نعم، سلّمتها'), cancelLabel: L('Not yet', 'ابھی نہیں', 'ليس بعد') }))) callRpc('confirm_delivery', { p_offer_id: offer.id }, 'deliver') }}
             disabled={busy === 'deliver'} className={advanceDue ? OUTLINE : PRIMARY} style={advanceDue ? undefined : GOLD}>
             <Check className="w-4 h-4" aria-hidden="true" /> {L('Confirm delivery', 'ڈیلیوری کی تصدیق کریں', 'تأكيد التسليم')}
           </button>
@@ -324,7 +346,7 @@ export default function DealProtection({
       {!offer.received_at && isContractor && canAct && (
         <div className={actions}>
           <button type="button" onClick={async () => {
-            if (!(await askConfirm(home ? L('Did the goods reach you complete and as you ordered?\n\nWe will save the date of receipt, and this confirmation cannot be undone.', 'کیا آپ کو سامان پورا اور آرڈر کے مطابق مل گیا؟\n\nہم وصولی کی تاریخ محفوظ کریں گے، اور یہ تصدیق واپس نہیں لی جا سکتی۔', 'هل وصلتك البضاعة كاملة وكما طلبت؟\n\nسنحفظ تاريخ الاستلام، ولا يمكن التراجع عن هذا التأكيد.') : L('Have you actually received the goods, matching the order?\n\nA dated receipt record will be saved. Note: confirming receipt without actually receiving lowers your rating and makes you accountable.', 'کیا آپ کو واقعی مال مل گیا ہے اور وہ آرڈر کے مطابق ہے؟\n\nتاریخ کے ساتھ وصولی کا ریکارڈ محفوظ ہو جائے گا۔ نوٹ: مال ملے بغیر وصولی کنفرم کرنے سے آپ کی ریٹنگ کم ہو گی اور آپ جواب دہ ہوں گے۔', 'هل استلمت البضاعة فعلياً ومطابقة للمطلوب؟\n\nسيُسجَّل محضر استلام موثّق بالتاريخ. تنبيه: تأكيد الاستلام دون استلام فعلي يُخفّض تقييمك ويُعرّضك للمساءلة.'), { okLabel: L('Yes, I received it', 'ہاں، مل گیا', 'نعم، استلمتها'), cancelLabel: L('Go back', 'واپس', 'تراجع') }))) return
+            if (!(await askConfirm(home ? L('Did the goods reach you complete and as you ordered?\n\nWe save the date of receipt to protect you, and it cannot be changed later.', 'کیا آپ کو سامان پورا اور آرڈر کے مطابق مل گیا؟\n\nہم آپ کے تحفظ کے لیے وصولی کی تاریخ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا۔', 'هل وصلتك البضاعة كاملة وكما طلبت؟\n\nنحفظ تاريخ الاستلام حمايةً لك، ولا يمكن تعديله لاحقاً.') : L('Have you actually received the goods, matching the order?\n\nWe save a dated receipt record that protects both sides. Please confirm only after the goods have actually arrived, since this record is relied on in ratings and in any disagreement.', 'کیا آپ کو واقعی مال مل گیا ہے اور وہ آرڈر کے مطابق ہے؟\n\nہم تاریخ کے ساتھ وصولی کا ریکارڈ محفوظ کرتے ہیں جو دونوں فریقوں کا تحفظ کرتا ہے۔ براہِ کرم سامان واقعی پہنچنے کے بعد ہی تصدیق کریں، کیونکہ ریٹنگ اور کسی بھی اختلاف میں اسی ریکارڈ پر انحصار ہوتا ہے۔', 'هل استلمت البضاعة فعلياً ومطابقة للمطلوب؟\n\nنحفظ محضر استلام موثّقاً بالتاريخ يحمي الطرفين. يُرجى التأكيد بعد وصول البضاعة فعلاً، إذ يُعتمد هذا المحضر في التقييم وفي أي خلاف.'), { okLabel: L('Yes, I received it', 'ہاں، مل گیا', 'نعم، استلمتها'), cancelLabel: L('Not yet', 'ابھی نہیں', 'ليس بعد') }))) return
             if (await callRpc('confirm_receipt', { p_offer_id: offer.id }, 'receipt')) setJustReceived(true)
           }} disabled={busy === 'receipt'} className={offer.supplier_delivered_at && !payIsNext ? PRIMARY : OUTLINE} style={offer.supplier_delivered_at && !payIsNext ? GOLD : undefined}>
             <Check className="w-4 h-4" aria-hidden="true" /> {pickup ? L('I collected the goods from the shop', 'میں نے دکان سے سامان لے لیا', 'استلمتُ البضاعة من المحل') : L('I received the goods', 'مجھے سامان مل گیا', 'استلمتُ البضاعة')}
@@ -376,7 +398,7 @@ export default function DealProtection({
       </div>
       <div className={actions}>
         {!paid && isContractor && canAct && (
-          <button type="button" onClick={async () => { if ((await askConfirm(dealAmount ? L(`Have you paid the supplier ${fmtAmt(dealAmount)} SAR for this order?${extrasPending ? '\n\nDelivery charges may still be added once the supplier confirms them, so it is better to pay after that.' : ''}\n\nThis confirmation is recorded with its date and cannot be undone.`, `کیا آپ نے اس آرڈر کے لیے سپلائر کو ${fmtAmt(dealAmount)} ریال ادا کر دیے ہیں؟${extrasPending ? '\n\nسپلائر کی تصدیق کے بعد ڈیلیوری چارجز شامل ہو سکتے ہیں، اس لیے بہتر ہے کہ اس کے بعد ادائیگی کریں۔' : ''}\n\nیہ تصدیق تاریخ کے ساتھ ریکارڈ ہو گی اور واپس نہیں لی جا سکتی۔`, `هل دفعت للمورد مبلغ ${fmtAmt(dealAmount)} ر.س لهذا الطلب؟${extrasPending ? '\n\nقد تُضاف رسوم التوصيل بعد تأكيد المورد لها، فيُفضّل الدفع بعد تأكيدها.' : ''}\n\nسيُسجَّل هذا التأكيد بتاريخه ولا يمكن التراجع عنه.`) : L('Have you paid the supplier the amount of this order?\n\nThis confirmation is recorded with its date and cannot be undone.', 'کیا آپ نے اس آرڈر کی رقم سپلائر کو ادا کر دی ہے؟\n\nیہ تصدیق تاریخ کے ساتھ ریکارڈ ہو گی اور واپس نہیں لی جا سکتی۔', 'هل دفعت للمورد مبلغ هذا الطلب؟\n\nسيُسجَّل هذا التأكيد بتاريخه ولا يمكن التراجع عنه.'), { okLabel: L('Yes, I paid', 'ہاں، ادا کر دیا', 'نعم، دفعت'), cancelLabel: L('Go back', 'واپس', 'تراجع') }))) callRpc('mark_paid', { p_offer_id: offer.id }, 'paid') }}
+          <button type="button" onClick={async () => { if ((await askConfirm(dealAmount ? L(`Have you paid the supplier ${fmtAmt(dealAmount)} SAR for this order?${extrasPending ? '\n\nDelivery charges may still be added once the supplier confirms them, so it is better to pay after that.' : ''}\n\nWe record this step with its date to protect both sides, and it cannot be changed later, so confirm it once it is done.`, `کیا آپ نے اس آرڈر کے لیے سپلائر کو ${fmtAmt(dealAmount)} ریال ادا کر دیے ہیں؟${extrasPending ? '\n\nسپلائر کی تصدیق کے بعد ڈیلیوری چارجز شامل ہو سکتے ہیں، اس لیے بہتر ہے کہ اس کے بعد ادائیگی کریں۔' : ''}\n\nہم یہ مرحلہ دونوں فریقوں کے تحفظ کے لیے تاریخ کے ساتھ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا، اس لیے مکمل ہونے پر ہی تصدیق کریں۔`, `هل دفعت للمورد مبلغ ${fmtAmt(dealAmount)} ر.س لهذا الطلب؟${extrasPending ? '\n\nقد تُضاف رسوم التوصيل بعد تأكيد المورد لها، فيُفضّل الدفع بعد تأكيدها.' : ''}\n\nنوثّق هذه الخطوة بتاريخها حمايةً للطرفين، ولا يمكن تعديلها لاحقاً، فأكّدها بعد إتمامها.`) : L('Have you paid the supplier the amount of this order?\n\nWe record this step with its date to protect both sides, and it cannot be changed later, so confirm it once it is done.', 'کیا آپ نے اس آرڈر کی رقم سپلائر کو ادا کر دی ہے؟\n\nہم یہ مرحلہ دونوں فریقوں کے تحفظ کے لیے تاریخ کے ساتھ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا، اس لیے مکمل ہونے پر ہی تصدیق کریں۔', 'هل دفعت للمورد مبلغ هذا الطلب؟\n\nنوثّق هذه الخطوة بتاريخها حمايةً للطرفين، ولا يمكن تعديلها لاحقاً، فأكّدها بعد إتمامها.'), { okLabel: L('Yes, I paid', 'ہاں، ادا کر دیا', 'نعم، دفعت'), cancelLabel: L('Not yet', 'ابھی نہیں', 'ليس بعد') }))) callRpc('mark_paid', { p_offer_id: offer.id }, 'paid') }}
             disabled={busy === 'paid'} className={payIsNext ? PRIMARY : OUTLINE} style={payIsNext ? GOLD : undefined}>
             <Check className="w-4 h-4" aria-hidden="true" /> {advanceDue ? L('Record the advance payment', 'پیشگی ادائیگی درج کریں', 'سجّل الدفعة المقدّمة') : L('Record the payment', 'ادائیگی درج کریں', 'سجّل الدفع')}
           </button>
@@ -390,7 +412,7 @@ export default function DealProtection({
               L(`Have you received from the buyer the full amount of this order${amt ? ` (${amt}SAR)` : ''}? The payment will be recorded and the buyer told.`,
                 `کیا آپ کو خریدار سے اس آرڈر کی پوری رقم${amt ? ` (${amt}ریال)` : ''} مل گئی ہے؟ ادائیگی درج ہو جائے گی اور خریدار کو اطلاع دی جائے گی۔`,
                 `هل استلمت من المشتري كامل مبلغ هذا الطلب${amt ? ` (${amt}ر.س)` : ''}؟ سيُسجَّل الدفع ويُبلَّغ المشتري.`),
-              { okLabel: L('Yes, received', 'ہاں، مل گئی', 'نعم، استلمته'), cancelLabel: L('Go back', 'واپس', 'تراجع') }))) return
+              { okLabel: L('Yes, received', 'ہاں، مل گئی', 'نعم، استلمته'), cancelLabel: L('Not yet', 'ابھی نہیں', 'ليس بعد') }))) return
             if (await callRpc('supplier_confirm_cash_payment', { p_offer_id: offer.id }, 'cash'))
               setNotice(L('Payment recorded, and the buyer was told.', 'ادائیگی درج ہو گئی، اور خریدار کو اطلاع دے دی گئی۔', 'سُجّل الدفع، وأُبلغ المشتري.'))
           }} disabled={busy === 'cash'} className={OUTLINE}>
@@ -398,7 +420,7 @@ export default function DealProtection({
           </button>
         )}
         {paid && !offer.payment_confirmed_at && isSupplier && canAct && (
-          <button type="button" onClick={async () => { if ((await askConfirm(dealAmount ? L(`Have you received the full payment of ${fmtAmt(dealAmount)} SAR for this order from the buyer?\n\nThis confirmation is recorded with its date and cannot be undone.`, `کیا آپ کو خریدار سے اس آرڈر کی پوری رقم ${fmtAmt(dealAmount)} ریال مل گئی ہے؟\n\nیہ تصدیق تاریخ کے ساتھ ریکارڈ ہو گی اور واپس نہیں لی جا سکتی۔`, `هل استلمت من المشتري كامل مبلغ هذا الطلب (${fmtAmt(dealAmount)} ر.س)؟\n\nسيُسجَّل هذا التأكيد بتاريخه ولا يمكن التراجع عنه.`) : L('Have you received the full payment for this order from the buyer?\n\nThis confirmation is recorded with its date and cannot be undone.', 'کیا آپ کو خریدار سے اس آرڈر کی پوری رقم مل گئی ہے؟\n\nیہ تصدیق تاریخ کے ساتھ ریکارڈ ہو گی اور واپس نہیں لی جا سکتی۔', 'هل استلمت من المشتري كامل مبلغ هذا الطلب؟\n\nسيُسجَّل هذا التأكيد بتاريخه ولا يمكن التراجع عنه.'), { okLabel: L('Yes, received', 'ہاں، مل گئی', 'نعم، استلمته'), cancelLabel: L('Go back', 'واپس', 'تراجع') }))) callRpc('confirm_payment', { p_offer_id: offer.id }, 'paycfm') }}
+          <button type="button" onClick={async () => { if ((await askConfirm(dealAmount ? L(`Have you received the full payment of ${fmtAmt(dealAmount)} SAR for this order from the buyer?\n\nWe record this step with its date to protect both sides, and it cannot be changed later, so confirm it once it is done.`, `کیا آپ کو خریدار سے اس آرڈر کی پوری رقم ${fmtAmt(dealAmount)} ریال مل گئی ہے؟\n\nہم یہ مرحلہ دونوں فریقوں کے تحفظ کے لیے تاریخ کے ساتھ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا، اس لیے مکمل ہونے پر ہی تصدیق کریں۔`, `هل استلمت من المشتري كامل مبلغ هذا الطلب (${fmtAmt(dealAmount)} ر.س)؟\n\nنوثّق هذه الخطوة بتاريخها حمايةً للطرفين، ولا يمكن تعديلها لاحقاً، فأكّدها بعد إتمامها.`) : L('Have you received the full payment for this order from the buyer?\n\nWe record this step with its date to protect both sides, and it cannot be changed later, so confirm it once it is done.', 'کیا آپ کو خریدار سے اس آرڈر کی پوری رقم مل گئی ہے؟\n\nہم یہ مرحلہ دونوں فریقوں کے تحفظ کے لیے تاریخ کے ساتھ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا، اس لیے مکمل ہونے پر ہی تصدیق کریں۔', 'هل استلمت من المشتري كامل مبلغ هذا الطلب؟\n\nنوثّق هذه الخطوة بتاريخها حمايةً للطرفين، ولا يمكن تعديلها لاحقاً، فأكّدها بعد إتمامها.'), { okLabel: L('Yes, received', 'ہاں، مل گئی', 'نعم، استلمته'), cancelLabel: L('Not yet', 'ابھی نہیں', 'ليس بعد') }))) callRpc('confirm_payment', { p_offer_id: offer.id }, 'paycfm') }}
             disabled={busy === 'paycfm'} className={PRIMARY} style={GOLD}>
             <Check className="w-4 h-4" aria-hidden="true" /> {L('Confirm payment received', 'ادائیگی کی وصولی کی تصدیق کریں', 'تأكيد استلام الدفعة')}
           </button>

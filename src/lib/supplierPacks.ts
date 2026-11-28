@@ -204,3 +204,100 @@ export function isPackSelected(p: SupplierPack, specialties: string[]): boolean 
   const set = new Set(specialties)
   return packSpecialties(p).every(k => set.has(k))
 }
+
+// ── «ما نوع محلك؟» (step 0 of «ماذا تبيع؟», supplier study 2026-11-28, P1-C) ──
+// Plain shop types, one tap each, combinable. Kept apart from SUPPLIER_PACKS so the admin discovery
+// pack ids (lib/discovery.ts) do not change. Keys are SUB_CATEGORIES sub_keys (checked 2026-11-28).
+// `trim` narrows a broad list to what such a shop sells: materials of that list that fail `keep` (or
+// match `drop`) are saved as unticked (supplier_excluded_products), same format as a manual untick.
+export type ShopTypeIcon = 'hammer' | 'zap' | 'droplets' | 'plug' | 'paint' | 'bath' | 'ac' | 'brick' | 'sofa' | 'fence'
+export type ShopType = {
+  id: string
+  line: ShopTypeIcon
+  ar: string
+  en: string
+  ur: string
+  hint: { ar: string; en: string; ur: string }
+  specialties: Partial<Record<Sector, string[]>>
+  trim?: Record<string, { keep?: RegExp; drop?: RegExp }>
+}
+
+const packSpecs = (id: string): Partial<Record<Sector, string[]>> => SUPPLIER_PACKS.find(p => p.id === id)?.specialties || {}
+
+const PLUMBING_SHOP: Partial<Record<Sector, string[]>> = {
+  mechanical: ['water_supply', 'drainage_pipes', 'valves_fittings', 'traps_drains', 'flex_hoses', 'plumbing_consumables', 'floats_tanks', 'pumps', 'tanks_heaters', 'faucets_mixers', 'shower_accessories'],
+  supply_store: ['store_faucets', 'store_valves', 'store_hoses'],
+}
+
+export const SHOP_TYPES: ShopType[] = [
+  {
+    id: 'hardware', line: 'hammer', ar: 'محل عدد وخردوات', en: 'Tools & hardware shop', ur: 'اوزار اور ہارڈویئر کی دکان',
+    hint: { ar: 'عدد، مسامير، أقفال، سلامة', en: 'Tools, fasteners, locks, safety', ur: 'اوزار، کیل، تالے، حفاظت' },
+    specialties: packSpecs('hardware'),
+  },
+  {
+    id: 'electrical_shop', line: 'zap', ar: 'محل كهرباء', en: 'Electrical shop', ur: 'الیکٹریکل دکان',
+    hint: { ar: 'أسلاك، أفياش، قواطع، إنارة', en: 'Wires, sockets, breakers, lighting', ur: 'تار، ساکٹ، بریکر، لائٹنگ' },
+    specialties: packSpecs('electrical_shop'),
+  },
+  {
+    id: 'plumbing_shop', line: 'droplets', ar: 'محل سباكة', en: 'Plumbing shop', ur: 'پلمبنگ کی دکان',
+    hint: { ar: 'مواسير، محابس، خلاطات، مضخات', en: 'Pipes, valves, mixers, pumps', ur: 'پائپ، والو، مکسر، پمپ' },
+    specialties: PLUMBING_SHOP,
+  },
+  {
+    id: 'plumbing_electrical', line: 'plug', ar: 'سباكة وكهرباء', en: 'Plumbing & electrical', ur: 'پلمبنگ اور بجلی',
+    hint: { ar: 'لوازم السباكة والكهرباء اليومية', en: 'Everyday plumbing and electrical supplies', ur: 'روزمرہ پلمبنگ اور بجلی کا سامان' },
+    specialties: {
+      mechanical: PLUMBING_SHOP.mechanical,
+      electrical: ['lv_cables', 'conduits', 'breakers', 'switches', 'indoor_lighting'],
+      supply_store: [...(PLUMBING_SHOP.supply_store || []), 'store_wires', 'store_switches', 'store_lighting', 'store_elec_access', 'store_elec_consumables'],
+    },
+  },
+  {
+    id: 'paints', line: 'paint', ar: 'دهانات', en: 'Paints', ur: 'پینٹ',
+    hint: { ar: 'دهانات، معجون، فرش ورولات، سيليكون', en: 'Paints, filler, brushes and rollers, silicone', ur: 'پینٹ، پٹی، برش اور رولر، سلیکون' },
+    specialties: { architectural: ['paint', 'plaster'], supply_store: ['store_paint', 'store_adhesives'] },
+  },
+  {
+    id: 'tiles_sanitary', line: 'bath', ar: 'بلاط وأدوات صحية', en: 'Tiles & sanitary ware', ur: 'ٹائلیں اور سینیٹری',
+    hint: { ar: 'بلاط وسيراميك، غراء، مغاسل ومراحيض، خلاطات', en: 'Tiles, adhesive, basins and toilets, mixers', ur: 'ٹائلیں، گلو، واش بیسن، مکسر' },
+    specialties: {
+      architectural: ['tiles', 'marble', 'tile_adhesive', 'sanitary_ware', 'bath_accessories'],
+      mechanical: ['faucets_mixers', 'shower_accessories', 'traps_drains'],
+      supply_store: ['store_faucets'],
+    },
+  },
+  {
+    id: 'ac_heaters', line: 'ac', ar: 'مكيفات وسخانات', en: 'AC units & water heaters', ur: 'اے سی اور واٹر ہیٹر',
+    hint: { ar: 'مكيفات سبليت وشباك، سخانات، مراوح', en: 'Split and window AC, water heaters, fans', ur: 'اسپلٹ اور ونڈو اے سی، ہیٹر، پنکھے' },
+    specialties: { mechanical: ['ac_units', 'tanks_heaters', 'ventilation_fans', 'copper_fittings'] },
+    trim: {
+      tanks_heaters: { keep: /سخان|heater/i },                                     // heaters, not water tanks
+      ac_units: { drop: /تشيلر|chiller|مركزي|VRF|VRV|AHU|FCU|مناولة|برج تبريد|cooling tower/i }, // home units, not central plant
+    },
+  },
+  {
+    id: 'general_building', line: 'brick', ar: 'مواد بناء عامة', en: 'General building materials', ur: 'عمومی تعمیراتی سامان',
+    hint: { ar: 'أسمنت، بلك، حديد، رمل، عوازل', en: 'Cement, blocks, rebar, sand, insulation', ur: 'سیمنٹ، بلاک، سریا، ریت' },
+    specialties: packSpecs('general_building'),
+  },
+  {
+    id: 'carpentry', line: 'sofa', ar: 'ورشة نجارة وأثاث', en: 'Carpentry & furniture workshop', ur: 'بڑھئی اور فرنیچر ورکشاپ',
+    hint: { ar: 'أثاث حسب الطلب، خزائن، أبواب خشب، ستائر', en: 'Custom furniture, wardrobes, wood doors, curtains', ur: 'آرڈر پر فرنیچر، الماریاں، لکڑی کے دروازے' },
+    specialties: packSpecs('furniture'),
+  },
+  {
+    id: 'aluminium_metal', line: 'fence', ar: 'ألمنيوم وحدادة', en: 'Aluminium & metalwork', ur: 'ایلومینیم اور لوہار',
+    hint: { ar: 'شبابيك ألمنيوم، أبواب حديد، درابزين، مظلات وأسوار', en: 'Aluminium windows, steel doors, railings, shades and fences', ur: 'ایلومینیم کھڑکیاں، لوہے کے دروازے، جنگلے' },
+    specialties: {
+      architectural: ['aluminum', 'fire_doors', 'auto_doors', 'metal_features', 'louvers'],
+      civil: ['steel_sections', 'fencing', 'shades_screens'],
+      supply_store: ['store_locks', 'store_hinges', 'store_handles', 'store_closers'],
+    },
+  },
+]
+
+export function shopTypeKeys(t: ShopType): string[] {
+  return Array.from(new Set(Object.values(t.specialties).flat() as string[]))
+}

@@ -305,3 +305,26 @@ export function productsBySub(): Map<string, string[]> {
 export function productsOfSub(subKey: string): string[] {
   return productsBySub().get(subKey) || []
 }
+
+// «ماذا تبيع؟» only (supplier study 2026-11-28): lists a seller looks for in a second section as well.
+// Nails, screws and anchors belong to «البناء» (sectionOfSub, routing and the buyer catalog are unchanged),
+// but a tools-and-hardware shop looks for them under «العدد». Display only; the keys are not renamed.
+export const PICKER_ALSO_IN: Partial<Record<BrowseSection, string[]>> = {
+  tools: ['store_fasteners', 'store_anchors'],
+}
+/** subsOfSection plus the PICKER_ALSO_IN lists (no repeats), for the seller's picker. */
+export function pickerSubsOfSection(section: BrowseSection): SectionSub[] {
+  const base = subsOfSection(section)
+  const extra = PICKER_ALSO_IN[section]
+  if (!extra?.length) return base
+  const have = new Set(base.map(s => s.key))
+  const out = [...base]
+  for (const k of extra) {
+    if (have.has(k)) continue
+    for (const [sector, subs] of Object.entries(SUB_CATEGORIES)) {
+      const sub: any = (subs as any)[k]
+      if (sub) { out.push({ sector: sector as Sector, key: k, group: sub.group, ar: sub.ar, en: sub.en, ur: sub.ur }); have.add(k); break }
+    }
+  }
+  return out
+}

@@ -28,6 +28,18 @@ const dealNeedsMe = (d: any): boolean => supplierDealNeedsMe(d)
 // (working days in Riyadh, Fridays skipped; late only after that whole day, never after delivery or receipt)
 const deliveryDue = (d: any): Date | null => expectedDeliveryDate(d)
 // round-5 UX-178: the statement number the deal page prints («ST-…»), one form everywhere
+// supplier study 2026-11-28 (P1-E, 5.7): the concrete next step on a deal waiting on the owner, as the
+// card's button text (never a generic «مطلوب منك»). Same rule as supplierDealNeedsMe.
+function supplierNextAction(d: any, locale: string): string | null {
+  if (!supplierDealNeedsMe(d)) return null
+  const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
+  if (buyerDisputeOpen(d)) return L('Reply to the report', 'شکایت کا جواب دیں', 'ردّ على البلاغ')
+  if (d.payment_status === 'paid' && !d.payment_confirmed_at) return L('Confirm the payment', 'رقم ملنے کی تصدیق کریں', 'أكّد استلام المبلغ')
+  // the deal page opens «تأكيد التسليم» only once supplier_invoice_url is set (DealProtection), so test that field
+  if (!d.supplier_invoice_url && !d.supplier_delivered_at && !d.received_at) return L('Upload the invoice', 'انوائس اپ لوڈ کریں', 'ارفع الفاتورة')
+  if (!d.supplier_delivered_at) return L('Confirm delivery', 'ڈیلیوری کی تصدیق کریں', 'أكّد التسليم')
+  return L('Open the deal', 'ڈیل کھولیں', 'افتح الصفقة')
+}
 const statementNo = (d: any) => (d?.invoice_number || '').replace(/^INV-/, 'ST-') || (d?.id ? `ST-${String(d.id).slice(0, 8).toUpperCase()}` : '')
 
 export default function SupplierDealsPage() {
@@ -130,7 +142,7 @@ export default function SupplierDealsPage() {
   const dloc = locale === 'en' ? 'en-GB' : locale === 'ur' ? 'ur-PK-u-nu-latn' : 'ar-SA-u-ca-gregory-nu-latn'
 
   return (
-    <AppShell title={L('My offers and deals', 'میری آفرز اور ڈیلز', 'عروضي وصفقاتي')} nav={getNav('supplier', locale, '/supplier/deals')} dir={dir}>
+    <AppShell title={L('My offers and deals', 'میری آفرز اور ڈیلز', 'عروضي وصفقاتي')} nav={getNav('supplier', locale, '/supplier/deals', { providerType: isMember ? null : sellerInfo?.provider_type })} dir={dir}>
       <div className="max-w-4xl mx-auto">
         <h1 className="sr-only">{L('My offers and deals', 'میری آفرز اور ڈیلز', 'عروضي وصفقاتي')}</h1>
         {/* «عروضي وصفقاتي» (owner 2026-10-17, same as the app): offers waiting for the buyer live on the home list */}
@@ -184,6 +196,7 @@ export default function SupplierDealsPage() {
             {shown.map((d: any) => {
               const st = dealStage(d, 'supplier', locale)
               const mine = !isMember && dealNeedsMe(d)
+              const next = mine ? supplierNextAction(d, locale) : null
               const due = st.key === 'closed' ? null : deliveryDue(d)
               const late = deliveryLate(d)
               const amount = Number(d.deal_total ?? dealTotal(d)) || 0
@@ -201,7 +214,7 @@ export default function SupplierDealsPage() {
                       })() : L('Deal', 'ڈیل', 'صفقة')}</div>
                       {!isMember && buyerDisputeOpen(d)
                         ? <span className="shrink-0 text-[12px] font-bold px-2.5 py-0.5 rounded-full border-2 border-red-300 bg-white text-red-800">{buyerDisputeChip(locale)}</span>
-                        : mine && <span className="shrink-0 text-[12px] font-bold px-2.5 py-0.5 rounded-full text-[#071827]" style={{ background: '#D4A543' }}>{L('Action needed', 'آپ کی کارروائی درکار', 'مطلوب منك')}</span>}
+                        : null}
                     </div>
                     {/* round-5 UX-072: the fallback is «المشتري» (never «مشتري فرد» for a name we could not read) */}
                     <div className="text-[13px] text-gray-600 mt-0.5 flex flex-wrap gap-x-1 min-w-0"><Glyph e="👤" /> {d.rfq?.contractor?.company_name_ar || d.rfq?.contractor?.full_name || L('The buyer', 'خریدار', 'المشتري')} · {(+amount.toFixed(2)).toLocaleString('en-US')} {L('SAR', 'ریال', 'ر.س')} <span className="text-gray-500">{buyerBasisTag({ ...d, supplier: sellerInfo || undefined }, locale)}</span></div>
@@ -222,6 +235,12 @@ export default function SupplierDealsPage() {
                     ) : null}
                     {/* round-5 UX-178: the statement number as the deal page prints it */}
                     <div className="text-[12px] text-gray-500 mt-0.5">{L('Statement no.:', 'بیان نمبر:', 'رقم البيان:')} <span className="font-mono" dir="ltr">{statementNo(d)}</span></div>
+                    {/* P1-E: the next step as a gold button (the whole card is the link, so this is its visible label) */}
+                    {next && (
+                      <span className="mt-2.5 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-extrabold text-[#071827]" style={{ background: '#D4A543' }}>
+                        {next} <span aria-hidden="true">{FWD}</span>
+                      </span>
+                    )}
                   </div>
                   <span className="shrink-0 text-[#8F6820] text-lg" aria-hidden="true">{FWD}</span>
                 </Link>

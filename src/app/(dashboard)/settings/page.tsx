@@ -1079,7 +1079,9 @@ export default function SettingsPage() {
                         <>
                           <label htmlFor="set-minorder" className="block text-xs font-bold text-gray-600 mb-1 mt-4">{L('Minimum order value (SAR)', 'کم از کم آرڈر کی قدر (ریال)', 'الحد الأدنى لقيمة الطلب (ر.س)')}</label>
                           <input id="set-minorder" type="number" inputMode="decimal" value={minOrderValue} onChange={e => setMinOrderValue(e.target.value)}
-                            className="input-field" placeholder={L('0 = no minimum', '0 = کوئی حد نہیں', '0 = بدون حد أدنى')} min="0" />
+                            className="input-field" placeholder={L('0 = no minimum', '0 = کوئی حد نہیں', '0 = بدون حد أدنى')} min="0" aria-describedby="set-minorder-note" />
+                          {/* supplier study 2026-11-28 (6.1): saved, but routing does not use it yet; say so honestly until the owner decides */}
+                          <p id="set-minorder-note" className="text-xs text-gray-500 mt-1 leading-relaxed">{L('Coming soon: this value will apply to the requests you receive.', 'جلد: یہ قدر آپ کو ملنے والی درخواستوں پر لاگو ہو گی۔', 'قريباً: ستُطبَّق هذه القيمة على الطلبات التي تصلك.')}</p>
                         </>
                       )}
                     </div>

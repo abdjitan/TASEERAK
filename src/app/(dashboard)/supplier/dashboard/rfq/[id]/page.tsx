@@ -7,7 +7,7 @@ import { loadVisibleBudgets, budgetShown } from '@/lib/budget'
 import { useEffect, useRef, useState } from 'react'
 import { friendlyError } from '@/lib/friendlyError'
 import { arCount, arMaterials, daysText, timeAgo } from '@/lib/text'
-import { Check, ChevronDown, ChevronUp, Star, X } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, ChevronUp, Info, Star, X } from 'lucide-react'
 import AutoTr from '@/components/shared/AutoTr'
 import PageLoader from '@/components/shared/PageLoader'
 import Link from 'next/link'
@@ -34,7 +34,8 @@ import { installTotalOf } from '@/lib/installation'
 import SellerIcon from '@/components/shared/SellerIcon'
 import Glyph from '@/components/shared/Glyph'
 import PartialExtrasConfirm from '@/components/shared/PartialExtrasConfirm'
-import { PAYMENT_TERMS } from '@/lib/paymentTerms'
+import { PAYMENT_TERMS, paymentTermsLabel } from '@/lib/paymentTerms'
+import { defaultsFromOffer, allowedPayTerm, OFFER_DEFAULTS_COLUMNS } from '@/lib/offerDefaults'
 import { compressImage } from '@/lib/compressImage'
 import { askConfirm } from '@/lib/askConfirm'
 import { lossSummary } from '@/lib/notifText'
@@ -414,13 +415,16 @@ export default function SupplierRFQPage() {
         }).catch(() => {})
 
       // Round 2 — everything about this supplier and its offer on this request.
-      const [{ data: me }, { data: secRows }, { data: specRows }, { data: myPrices }, { data: offerData, error: offerErr }] = await Promise.all([
+      const [{ data: me }, { data: secRows }, { data: specRows }, { data: myPrices }, { data: offerData, error: offerErr }, lastRes] = await Promise.all([
         // '*' so newer columns (vat_verified_at, vat_declared_unregistered_at) never break the read before their migration
         supabase.from('profiles').select('*').eq('id', actId).single(),
         supabase.from('profile_sectors').select('sector').eq('profile_id', actId),
         supabase.from('profile_specialties').select('specialty').eq('profile_id', actId),
         supabase.from('live_prices').select('product_name, price, unit, region, updated_at').eq('supplier_id', actId),
         supabase.from('offers').select('*').eq('rfq_id', id).eq('supplier_id', actId).maybeSingle(),
+        // P1-D (supplier study 2026-11-28): the seller's (company's) last sent offer prefills the next one; quiet on error
+        Promise.resolve(supabase.from('offers').select(OFFER_DEFAULTS_COLUMNS).eq('supplier_id', actId).neq('rfq_id', id).order('created_at', { ascending: false }).limit(1))
+          .then((r: any) => r, () => ({ data: null })),
       ])
       if (offerErr) throw offerErr
       // A company quotes from its own stock by default; an independent seller must say where the
@@ -444,6 +448,7 @@ export default function SupplierRFQPage() {
       // UX-014: a pricing agent has no stock: his default is «من محل في السوق», never «من مخزوني»
       setSourceType(indep ? 'shop' : 'own_stock')
 
+      let draftUsed = false
       // ✅ المورد يرى/يسعّر فقط المواد ضمن تخصصه — لا تظهر له مواد قطاع لا يخدمه
       if (Array.isArray(rfqData?.items) && rfqData.items.length > 0) {
         const mySectors = (secRows || []).map((r: any) => r.sector)
@@ -503,12 +508,39 @@ export default function SupplierRFQPage() {
         }
         if (!restored) setItemForms(freshForms)
         setDraftRestored(restored)
+        draftUsed = restored
         setOpenItem(null)
       } else if (!offerData) {
         try {
           const d = JSON.parse(localStorage.getItem(`tsk_offer_draft_${actId}_${id}`) || 'null')
-          if (d && d.single && (!d.qtySig || d.qtySig === String(rfqData?.quantity ?? ''))) { applyDraft(d, indep); setDraftRestored(true) }
+          if (d && d.single && (!d.qtySig || d.qtySig === String(rfqData?.quantity ?? ''))) { applyDraft(d, indep); setDraftRestored(true); draftUsed = true }
         } catch {}
+      }
+
+      // P1-D: a new offer (no draft on this device) starts from the seller's last sent offer. A pricing agent
+      // defaults to «الدفع عند الاستلام» and never gets credit terms (study 4.14). First-time sellers see the fields as before.
+      if (!offerData && !draftUsed) {
+        if (indep) setPayTerms('on_delivery')
+        const dft = defaultsFromOffer(((lastRes as any)?.data || [])[0], indep)
+        if (dft) {
+          const multi = Array.isArray(rfqData?.items) && rfqData.items.length > 0
+          let any = false
+          if (dft.availability) { setAvailability(dft.availability); any = true }
+          // a delivery amount depends on the place: the mode is kept, the amount is asked again
+          if (rfqData?.delivery_required && dft.delivMode) setDelivMode(dft.delivMode)
+          if (dft.deliveryDays) {
+            const v = String(dft.deliveryDays)
+            setAllDays(v); if (!multi) setDeliveryDays(v)
+            setAllDaysOther(!['1', '2', '3', '7'].includes(v))
+            any = true
+          }
+          // never shorter than the pricing window plus two days (UX-006)
+          if (dft.validityDays) { setPriceValidity(String(Math.max(dft.validityDays, Number(defaultValidityFor((rfqData as any)?.expires_at)) || 3))); any = true }
+          if (!indep && dft.vatIncluded !== null) setVatIncluded(dft.vatIncluded)
+          if (dft.payTerms) setPayTerms(dft.payTerms)
+          if (indep && dft.sourceType) setSourceType(fixSourceFor(true, dft.sourceType) || 'shop')
+          setPrefilled(any)
+        }
       }
 
       // UX-043: no offer now, but one was sent from this device: the buyer edited the request (offers are cleared)
@@ -719,6 +751,11 @@ export default function SupplierRFQPage() {
     if (v && vatIncluded === null) setVatIncluded(true)
   }
   const [showMore, setShowMore] = useState(false) // «خيارات أخرى (اختياري)»
+  // P1-D: the offer terms came from the last sent offer (one summary line + «تغيير»)
+  const [prefilled, setPrefilled] = useState(false)
+  const [defaultsOpen, setDefaultsOpen] = useState(false)
+  const [vatWhy, setVatWhy] = useState(false) // «لماذا؟» under the one VAT line
+  const [vatChange, setVatChange] = useState(false) // the VAT basis chips (registered sellers)
   const [notesOpen, setNotesOpen] = useState(false) // UX-032: buyer notes on phones (two lines, then «المزيد»)
   const [showSourcePick, setShowSourcePick] = useState(false) // UX-112: a company sees «مصدر السعر: من مخزوني · تغيير»
   // الإجمالي كما سيراه المشتري (صافٍ + ضريبة + إجمالي) — يُستخدم في التفصيل وفي ملخّص ما قبل الإرسال
@@ -817,6 +854,9 @@ export default function SupplierRFQPage() {
       setError(L('The pricing deadline for this request has passed — offers can no longer be sent.', 'اس درخواست کی قیمت دینے کی مہلت ختم ہو گئی، اب آفر نہیں بھیجی جا سکتی۔', 'انتهت مهلة التسعير لهذا الطلب، فلم يعد بالإمكان إرسال عرض.'))
       return
     }
+    // P1-D: everything missing is listed on the send bar; a submit while something is missing goes to the first field
+    const miss = missingItems()
+    if (miss.length) { goToField(miss[0].target); return }
     if (isMultiItem && !allItemsPriced) {
       setError(L('Enter a price for at least one material before sending the offer.', 'آفر بھیجنے سے پہلے کم از کم ایک مال کی قیمت درج کریں۔', 'أدخل سعر مادة واحدة على الأقل قبل إرسال العرض.'))
       return
@@ -1261,51 +1301,70 @@ export default function SupplierRFQPage() {
   // round-4 UX-013: never while a commercial registration is required (the CR card is the only next step)
   const pricingOpen = !existingOffer && rfq?.status === 'open' && !expired && verified && !crRequired
   const pricedCount = (myItems || []).filter((_: any, i: number) => parseFloat(itemForms[i]?.line_total) > 0).length
-  // why the send button is disabled (shown under it and on the phone bar). UX-032: each reason names
-  // the field it points to, so tapping it scrolls there and highlights it.
-  function sendBlockReason(): { text: string; target: string } | null {
-    if (!rfq) return null
-    const r = (text: string, target: string) => ({ text, target })
-    if ((isMultiItem && !allItemsPriced) || !totalPrice) return r(isMultiItem
+  // P1-D: everything still missing, in form order (the send bar shows each as a «باقٍ» chip that goes to its field).
+  // `text` is the full sentence (first one doubles as the disabled-button reason), `short` the chip label.
+  function missingItems(): { text: string; short: string; target: string }[] {
+    if (!rfq) return []
+    const out: { text: string; short: string; target: string }[] = []
+    const r = (text: string, short: string, target: string) => { out.push({ text, short, target }) }
+    if ((isMultiItem && !allItemsPriced) || !totalPrice) r(isMultiItem
       ? L('Enter a price for at least one material to send.', 'بھیجنے کے لیے کم از کم ایک مال کی قیمت درج کریں۔', 'أدخل سعر مادة واحدة على الأقل لتتمكّن من الإرسال.')
-      : L('Enter the price to send.', 'بھیجنے کے لیے قیمت درج کریں۔', 'أدخل السعر لتتمكّن من الإرسال.'), 'offer-form')
-    if (extras.some((ex: any) => parseFloat(ex.amount) > 0 && !String(ex.label || '').trim()))
-      return r(L('Name each extra amount (e.g. loading fees).', 'ہر اضافی رقم کا نام لکھیں (جیسے: لوڈنگ فیس)۔', 'اكتب اسم كل مبلغ إضافي (مثل: رسوم تحميل).'), 'other-charges')
+      : L('Enter the price to send.', 'بھیجنے کے لیے قیمت درج کریں۔', 'أدخل السعر لتتمكّن من الإرسال.'), L('Price', 'قیمت', 'السعر'), 'offer-form')
+    if (isIndependent && !sourceType)
+      r(L('Choose where this price comes from to send.', 'بھیجنے کے لیے قیمت کا ذریعہ منتخب کریں۔', 'حدّد مصدر السعر لتتمكّن من الإرسال.'), L('Price source', 'قیمت کا ذریعہ', 'مصدر السعر'), 'price-source')
+    if (isIndependent && src.name.trim().length < 2)
+      r(L('Write the name of the shop you will buy from to send.', 'بھیجنے کے لیے اس دکان کا نام لکھیں جہاں سے آپ خریدیں گے۔', 'اكتب اسم المحل الذي ستشتري منه لتتمكّن من الإرسال.'), L('Shop name', 'دکان کا نام', 'اسم المحل'), 'shop-name')
+    if (isIndependent && shopVatReg === null)
+      r(L('Say whether the source shop is VAT-registered to send.', 'بھیجنے کے لیے بتائیں کہ ماخذ دکان VAT میں رجسٹرڈ ہے یا نہیں۔', 'حدّد هل المحل المصدر مسجّل في ضريبة القيمة المضافة لتتمكّن من الإرسال.'), L('Shop VAT', 'دکان کا VAT', 'ضريبة المحل'), 'shop-vat')
+    if (vatIncluded === null)
+      r(L('Choose whether your price includes VAT to send.', 'بھیجنے کے لیے منتخب کریں کہ قیمت میں ویٹ شامل ہے یا نہیں۔', 'حدّد هل يشمل سعرك الضريبة لتتمكّن من الإرسال.'), L('VAT basis', 'VAT کی بنیاد', 'أساس الضريبة'), 'vat-basis')
     if (isMultiItem && myItems.some((it: any, i: number) => !installAnswered(itemForms[i], it))) {
       const k = myItems.findIndex((it: any, i: number) => !installAnswered(itemForms[i], it))
-      return r(L('Enter the installation price (or «I don\'t install») to send.', 'بھیجنے کے لیے تنصیب کی قیمت درج کریں (یا «میں تنصیب نہیں کرتا»)۔', 'أدخل سعر التركيب (أو «لا أقدّم التركيب») لتتمكّن من الإرسال.'), `install-${k}`)
+      r(L('Enter the installation price (or «I don\'t install») to send.', 'بھیجنے کے لیے تنصیب کی قیمت درج کریں (یا «میں تنصیب نہیں کرتا»)۔', 'أدخل سعر التركيب (أو «لا أقدّم التركيب») لتتمكّن من الإرسال.'), L('Installation', 'تنصیب', 'التركيب'), `install-${k}`)
     }
     if (rfq.delivery_required && (!delivMode || (delivMode === 'amount' && !(parseFloat(delivAmount) > 0))))
-      return r(L('Choose the delivery cost to send.', 'بھیجنے کے لیے ڈیلیوری کی لاگت منتخب کریں۔', 'حدّد تكلفة التوصيل لتتمكّن من الإرسال.'), 'deliv-cost')
-    if (deliveryMissing())
-      return r(L('Set the delivery time to send.', 'بھیجنے کے لیے ڈیلیوری کا وقت درج کریں۔', 'حدّد مدة التوصيل لتتمكّن من الإرسال.'), 'delivery-time')
-    if (vatIncluded === null)
-      return r(L('Choose whether your price includes VAT to send.', 'بھیجنے کے لیے منتخب کریں کہ قیمت میں ویٹ شامل ہے یا نہیں۔', 'حدّد هل يشمل سعرك الضريبة لتتمكّن من الإرسال.'), 'vat-basis')
+      r(L('Choose the delivery cost to send.', 'بھیجنے کے لیے ڈیلیوری کی لاگت منتخب کریں۔', 'حدّد تكلفة التوصيل لتتمكّن من الإرسال.'), L('Delivery cost', 'ڈیلیوری کی لاگت', 'تكلفة التوصيل'), 'deliv-cost')
+    // with no priced line yet the time is missing only when no common time is chosen (the price chip says the rest)
+    if (deliveryMissing() && (!(isMultiItem ? allDays : (deliveryDays || allDays)) || !isMultiItem || allItemsPriced))
+      r(L('Set the delivery time to send.', 'بھیجنے کے لیے ڈیلیوری کا وقت درج کریں۔', 'حدّد مدة التوصيل لتتمكّن من الإرسال.'), L('Delivery time', 'ڈیلیوری کا وقت', 'مدة التوصيل'), 'delivery-time')
     if (!availability)
-      return r(L('Choose the availability of the materials to send.', 'بھیجنے کے لیے مال کی دستیابی منتخب کریں۔', 'حدّد توفّر المواد لتتمكّن من الإرسال.'), 'availability')
-    if (!sourceType)
-      return r(L('Choose where this price comes from to send.', 'بھیجنے کے لیے قیمت کا ذریعہ منتخب کریں۔', 'حدّد مصدر السعر لتتمكّن من الإرسال.'), 'price-source')
-    if (isIndependent && src.name.trim().length < 2)
-      return r(L('Write the name of the shop you will buy from to send.', 'بھیجنے کے لیے اس دکان کا نام لکھیں جہاں سے آپ خریدیں گے۔', 'اكتب اسم المحل الذي ستشتري منه لتتمكّن من الإرسال.'), 'shop-name')
-    if (isIndependent && shopVatReg === null)
-      return r(L('Say whether the source shop is VAT-registered to send.', 'بھیجنے کے لیے بتائیں کہ ماخذ دکان VAT میں رجسٹرڈ ہے یا نہیں۔', 'حدّد هل المحل المصدر مسجّل في ضريبة القيمة المضافة لتتمكّن من الإرسال.'), 'shop-vat')
+      r(L('Choose the availability of the materials to send.', 'بھیجنے کے لیے مال کی دستیابی منتخب کریں۔', 'حدّد توفّر المواد لتتمكّن من الإرسال.'), L('Availability', 'دستیابی', 'التوفّر'), 'availability')
+    if (!isIndependent && !sourceType)
+      r(L('Choose where this price comes from to send.', 'بھیجنے کے لیے قیمت کا ذریعہ منتخب کریں۔', 'حدّد مصدر السعر لتتمكّن من الإرسال.'), L('Price source', 'قیمت کا ذریعہ', 'مصدر السعر'), 'price-source')
+    if (extras.some((ex: any) => parseFloat(ex.amount) > 0 && !String(ex.label || '').trim()))
+      r(L('Name each extra amount (e.g. loading fees).', 'ہر اضافی رقم کا نام لکھیں (جیسے: لوڈنگ فیس)۔', 'اكتب اسم كل مبلغ إضافي (مثل: رسوم تحميل).'), L('Charge name', 'رقم کا نام', 'اسم المبلغ'), 'other-charges')
     // round-6 UX-112: one priced material above a pricing agent's per-deal cap can never be chosen: the button stays off
     if (isIndependent && agentCap && offerTotals().gross > agentCap.cap && (!isMultiItem || pricedCount <= 1))
-      return r(L(`Lower the price to your per-deal limit (${agentCap.cap.toLocaleString('en-US')} SAR) or less to send.`, `بھیجنے کے لیے قیمت اپنی فی سودا حد (${agentCap.cap.toLocaleString('en-US')} ریال) یا اس سے کم کریں۔`, `خفّض السعر إلى حدّك للصفقة (${agentCap.cap.toLocaleString('en-US')} ر.س) أو أقل لتتمكّن من الإرسال.`), 'offer-form')
-    return null
+      r(L(`Lower the price to your per-deal limit (${agentCap.cap.toLocaleString('en-US')} SAR) or less to send.`, `بھیجنے کے لیے قیمت اپنی فی سودا حد (${agentCap.cap.toLocaleString('en-US')} ریال) یا اس سے کم کریں۔`, `خفّض السعر إلى حدّك للصفقة (${agentCap.cap.toLocaleString('en-US')} ر.س) أو أقل لتتمكّن من الإرسال.`), L('Above your limit', 'حد سے زیادہ', 'فوق حدّك'), 'offer-form')
+    return out
   }
-  // scroll to the field a block reason points to and flash it (owner couldn't find where to set things)
+  // scroll to the field a missing item points to, open what hides it, focus its first control and flash it
   function goToField(target: string) {
-    if (target === 'price-source' || target === 'other-charges') setShowMore(true)
-    if (target === 'price-source' && !isIndependent) setShowSourcePick(true)
+    if (target === 'other-charges') setShowMore(true)
+    if (target === 'deliv-cost' || target === 'delivery-time' || target === 'availability' || target === 'price-validity') setDefaultsOpen(true)
+    if (target === 'vat-basis') setVatChange(true)
+    if (target === 'price-source' && !isIndependent) { setDefaultsOpen(true); setShowSourcePick(true) }
     setTimeout(() => {
       const el = document.getElementById(target)
       if (!el) return
       el.scrollIntoView({ behavior: 'smooth', block: 'center' })
       const box = (el.tagName === 'INPUT' || el.tagName === 'LABEL' ? el.parentElement : el) as HTMLElement | null
       if (box) { box.style.outline = '2px solid #D4A543'; box.style.borderRadius = '12px'; setTimeout(() => { box.style.outline = '' }, 1800) }
-      if (el.tagName === 'INPUT') (el as HTMLInputElement).focus({ preventScroll: true })
-    }, 60)
+      const focusable = (/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagName) ? el : el.querySelector('input:not([type=hidden]), select, textarea, button')) as HTMLElement | null
+      focusable?.focus({ preventScroll: true })
+    }, 80)
+  }
+  // P1-D (study 4.4): every missing answer at once, each chip goes to its field (the full sentence is its label for readers)
+  function missingChips(list: { text: string; short: string; target: string }[], extra = '') {
+    return (
+      <div className={`flex flex-wrap items-center gap-1.5 ${extra}`}>
+        <span className="shrink-0 text-[12px] font-bold text-warn-text">{L('Left:', 'باقی:', 'باقٍ:')}</span>
+        {list.map(m => (
+          <button key={m.target + m.short} type="button" onClick={() => goToField(m.target)} title={m.text} aria-label={m.text}
+            className="shrink-0 min-h-[36px] px-2.5 rounded-full border border-warn-border bg-warn-bg text-[12px] font-bold text-warn-text">{m.short}</button>
+        ))}
+      </div>
+    )
   }
   // UX-152/UX-055: one «selected» style for every choice chip (gold frame, light gold, navy text, a check), 44px tall
   const chip = (on: boolean) => `inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border-2 text-sm font-bold transition-all ${on ? 'border-[#D4A543] bg-[#D4A543]/10 text-[#071827]' : 'border-gray-200 bg-white text-gray-600 hover:border-[#D4A543]/50'}`
@@ -1362,14 +1421,57 @@ export default function SupplierRFQPage() {
       <button type="button" onClick={() => setShowDismiss(true)} className="inline-flex items-center min-h-[44px] px-4 rounded-xl font-semibold text-sm border border-gray-200 text-gray-600 bg-white">{L('Hide this request', 'یہ درخواست چھپائیں', 'إخفاء هذا الطلب')}</button>
     </div>
   )
-  // UX-029: the VAT basis is chosen at the top of the form, before any price is typed
-  const vatHint = isIndependent && shopVatReg === null
+  // P1-D: the offer terms prefilled from the last offer fold into one summary line while every one of them is valid
+  // (a required answer is never hidden: anything missing or out of the buyer's limits unfolds the fields)
+  const chosenDays = parseInt(isMultiItem ? allDays : (deliveryDays || allDays)) || 0
+  const validityUntilMs = Date.now() + (parseInt(priceValidity) || 3) * 86400000
+  const deadlineMs = rfq?.expires_at ? new Date(rfq.expires_at).getTime() : NaN
+  const validityShort = Number.isFinite(deadlineMs) && validityUntilMs < deadlineMs
+  const defaultsValid = !!availability && chosenDays > 0 && vatIncluded !== null && !validityShort
+    && (!rfq?.delivery_required || (!!delivMode && (delivMode !== 'amount' || parseFloat(delivAmount) > 0)))
+    && !(maxDaysAsked > 0 && chosenDays > maxDaysAsked)
+    && (isIndependent || !sourceType || sourceType === 'own_stock')
+  const defaultsCollapsed = prefilled && !defaultsOpen && defaultsValid
+  const validityText = (v: string) => v === '1' ? L('24 hours', '24 گھنٹے', '24 ساعة') : v === '7' ? L('a week', 'ایک ہفتہ', 'أسبوعاً') : v === '30' ? L('a month', 'ایک مہینہ', 'شهراً') : L(`${v} days`, `${v} دن`, `${v} أيام`)
+  const availObj = AVAILABILITY.find(o => o.k === availability)
+  const termsSummary = [
+    chosenDays > 0 ? L(`Delivery within ${daysText(chosenDays, 'en')}`, `${daysText(chosenDays, 'ur')} میں ڈیلیوری`, `توصيل خلال ${daysText(chosenDays, 'ar', 'obl')}`) : '',
+    rfq?.delivery_required ? (delivMode === 'amount' ? L(`delivery ${delivAmount} SAR`, `ڈیلیوری ${delivAmount} ریال`, `التوصيل بـ${delivAmount} ر.س`) : L('delivery included', 'ڈیلیوری شامل', 'التوصيل مشمول')) : '',
+    availObj ? (locale === 'en' ? availObj.en : locale === 'ur' ? availObj.ur : availObj.ar) : '',
+    noVat ? L('final price, no VAT', 'حتمی قیمت، VAT کے بغیر', 'سعر نهائي بلا ضريبة') : vatIncluded ? L('price incl. VAT', 'قیمت VAT سمیت', 'السعر شامل الضريبة') : L('price before VAT', 'قیمت VAT سے پہلے', 'السعر قبل الضريبة'),
+    L(`valid ${validityText(priceValidity)}`, `${validityText(priceValidity)} کے لیے درست`, `صالح ${validityText(priceValidity)}`),
+    payTerms ? paymentTermsLabel(payTerms, locale) : '',
+  ].filter(Boolean)
+  // UX-029: the VAT basis is chosen at the top of the form, before any price is typed.
+  // P1-D (study 4.5): ONE line says what the buyer pays; the details sit behind «لماذا؟», the chips behind «تغيير».
+  const shopUnanswered = isIndependent && shopVatReg === null
+  const vatLine = shopUnanswered
     ? L('Answer the source-shop question first, then enter your prices.', 'پہلے ماخذ دکان کا سوال جواب دیں، پھر اپنی قیمتیں درج کریں۔', 'أجب عن سؤال تسجيل المحل المصدر أولاً، ثم أدخل أسعارك.')
     : noVat
-    ? L('Enter the final price the buyer pays; nothing is added to it.', 'وہ حتمی قیمت درج کریں جو خریدار ادا کرے گا؛ اس پر کچھ اضافہ نہیں ہوگا۔', 'أدخل السعر النهائي الذي يدفعه المشتري؛ لا يُضاف إليه أي مبلغ.')
-    : vatIncluded
-      ? L('Your prices include 15% VAT. This is what the buyer pays.', 'آپ کی قیمتیں 15% VAT سمیت ہیں۔ یہی رقم خریدار ادا کرے گا۔', 'أسعارك شاملة ضريبة القيمة المضافة (15%)، وهذا ما يدفعه المشتري.')
-      : L('Your prices are before VAT; 15% is added on top for the buyer.', 'آپ کی قیمتیں VAT سے پہلے ہیں؛ خریدار کے لیے 15% اوپر شامل ہوگا۔', 'أسعارك قبل الضريبة، وتُضاف إليها 15% للمشتري.')
+    ? L('Your price is what the buyer pays: a final price, nothing is added.', 'آپ کی قیمت ہی خریدار ادا کرے گا: حتمی قیمت، کوئی اضافہ نہیں۔', 'سعرك هو ما يدفعه المشتري: سعر نهائي لا يُضاف إليه شيء.')
+    : vatIncluded === false
+      ? L('Your prices are before VAT; 15% is added on top for the buyer.', 'آپ کی قیمتیں VAT سے پہلے ہیں؛ خریدار کے لیے 15% اوپر شامل ہوگا۔', 'أسعارك قبل الضريبة، وتُضاف إليها 15% للمشتري.')
+      : vatIncluded
+      ? L('Your price is what the buyer pays (VAT 15% included).', 'آپ کی قیمت ہی خریدار ادا کرے گا (15% VAT سمیت)۔', 'سعرك هو ما يدفعه المشتري (شامل الضريبة 15%).')
+      : L('Choose whether your prices include VAT.', 'منتخب کریں کہ آپ کی قیمتوں میں VAT شامل ہے یا نہیں۔', 'حدّد هل تشمل أسعارك الضريبة.')
+  const ownerCanAddVat = !(actingId && user?.id && actingId !== user.id)
+  // the explanations behind «لماذا؟» (each case said once, neutral)
+  const vatDetails: string[] = []
+  if (rfq?.vat_invoice_required) {
+    if (isIndependent) vatDetails.push(shopVatReg === null
+      ? L('The buyer needs a VAT invoice. Answer the source-shop question so we can show how your offer will appear.', 'خریدار کو VAT انوائس چاہیے۔ ماخذ دکان کے سوال کا جواب دیں تاکہ ہم بتا سکیں کہ آپ کی آفر کیسے دکھائی دے گی۔', 'المشتري يحتاج فاتورة ضريبية. أجب عن سؤال المحل المصدر لنوضّح كيف سيظهر عرضك.')
+      : noVat
+      ? L('The buyer needs a VAT invoice. An unregistered source shop cannot issue it; the buyer will see your offer among those without a VAT invoice.', 'خریدار کو VAT انوائس چاہیے۔ غیر رجسٹرڈ دکان یہ جاری نہیں کر سکتی؛ خریدار آپ کی آفر VAT انوائس کے بغیر والی آفرز میں دیکھے گا۔', 'المشتري يحتاج فاتورة ضريبية. لا يستطيع المحل غير المسجّل إصدارها، وسيرى المشتري عرضك ضمن العروض التي لا تُصدر فاتورة ضريبية.')
+      : L('The buyer needs a VAT invoice. The source shop issues it in the buyer’s name.', 'خریدار کو VAT انوائس چاہیے۔ ماخذ دکان اسے خریدار کے نام جاری کرتی ہے۔', 'المشتري يحتاج فاتورة ضريبية، ويُصدرها المحل المصدر باسم المشتري.'))
+    else if (noVat) vatDetails.push(L('This buyer requires a VAT invoice. Your price is shown as a final price with no VAT, among the offers that do not issue a VAT invoice.', 'یہ خریدار VAT انوائس کی شرط رکھتا ہے۔ آپ کی قیمت VAT کے بغیر حتمی قیمت کے طور پر ان آفرز میں دکھائی جاتی ہے جو VAT انوائس جاری نہیں کرتیں۔', 'يشترط هذا المشتري فاتورة ضريبية، فيُعرض سعرك سعراً نهائياً بلا ضريبة ضمن العروض التي لا تُصدر فاتورة ضريبية.'))
+    else vatDetails.push(L('The buyer needs a VAT invoice: issue it with your VAT number.', 'خریدار کو VAT انوائس چاہیے: اپنے VAT نمبر سے جاری کریں۔', 'المشتري يحتاج فاتورة ضريبية، فأصدرها له برقمك الضريبي.'))
+  }
+  if (noVat && !isIndependent) vatDetails.push(vatDeclaredNotReg
+    ? L('Your business is not VAT-registered, so your price is final with no VAT.', 'آپ کا ادارہ VAT میں رجسٹرڈ نہیں، اس لیے آپ کی قیمت VAT کے بغیر حتمی ہے۔', 'منشأتك غير مسجّلة في الضريبة، فسعرك نهائي بلا ضريبة.')
+    : L('You have not added a VAT number, so your price is treated as a final price with no VAT. If your business is VAT-registered, add the number first.', 'آپ نے VAT نمبر شامل نہیں کیا، اس لیے آپ کی قیمت VAT کے بغیر حتمی قیمت سمجھی جائے گی۔ اگر آپ کا ادارہ VAT میں رجسٹرڈ ہے تو پہلے نمبر شامل کریں۔', 'لم تُضف رقماً ضريبياً، فيُعامل سعرك سعراً نهائياً بلا ضريبة. إن كانت منشأتك مسجّلة فأضف الرقم أولاً.'))
+  if (!noVat && !isIndependent && vatPending) vatDetails.push(L('Your VAT number is being reviewed by the Taseerak team; the badge «Issues a VAT invoice» appears on your offers once it is verified.', 'آپ کا VAT نمبر تسعیرک ٹیم کے جائزے میں ہے؛ تصدیق کے بعد آپ کی آفرز پر «VAT انوائس جاری کرتا ہے» کا نشان ظاہر ہوگا۔', 'رقمك الضريبي قيد المراجعة لدى فريق تسعيرك، وتظهر شارة «يُصدر فاتورة ضريبية» على عروضك بعد التحقق منه.'))
+  if (!noVat) vatDetails.push(L('The buyer always compares totals including VAT, so a price before VAT is not cheaper for him. Choose «before VAT» only if your price list is net; 15% is then added.', 'خریدار ہمیشہ VAT سمیت کل رقم کا موازنہ کرتا ہے، اس لیے VAT سے پہلے کی قیمت اس کے لیے سستی نہیں۔ «VAT سے پہلے» صرف تب چنیں جب آپ کی قیمت کی فہرست خالص ہو؛ پھر 15% شامل ہوگا۔', 'يقارن المشتري دائماً الإجماليات شاملة الضريبة، فالسعر قبل الضريبة ليس أرخص عنده. اختر «قبل الضريبة» فقط إن كانت قائمة أسعارك صافية، وتُضاف عندها 15%.'))
+  if (isIndependent && shopVatReg === true) vatDetails.push(L('The «Issues a VAT invoice» badge is not shown on pricing agents’ offers.', '«VAT انوائس جاری کرتا ہے» کا نشان قیمت کے ایجنٹوں کی آفرز پر ظاہر نہیں ہوتا۔', 'لا تظهر شارة «يُصدر فاتورة ضريبية» على عروض وسطاء التسعير.'))
   const vatBlock = (
     <div id="vat-basis" className="mb-4 space-y-2">
       {/* round-7 UX-066: a pricing agent sees his per-deal limit before typing any price */}
@@ -1378,10 +1480,21 @@ export default function SupplierRFQPage() {
           <Glyph e="🛡" /> {agentCapText(agentCap, locale)}{' '}{L('The buyer cannot choose materials from you whose total is above your limit.', 'خریدار آپ سے ایسی اشیاء منتخب نہیں کر سکتا جن کا مجموعہ آپ کی حد سے زیادہ ہو۔', 'لا يستطيع المشتري أن يختار منك موادّ يزيد مجموعها على حدّك.')}{' '}{L('A successful deal: the buyer confirmed receipt and no problem was reported.', 'کامیاب سودا: خریدار نے وصولی کی تصدیق کی اور کوئی شکایت نہیں ہوئی۔', 'الصفقة الناجحة: أكّد المشتري استلامها ولم يُفتح عليها بلاغ.')}
         </p>
       )}
-      {/* the buyer asked for a VAT invoice (quick request option): the seller must see it before pricing */}
-      {/* owner 2026-11-25: a pricing agent says whether the source shop is VAT-registered (stored as the offer's vat_status) */}
+      {/* P1-D (study 4.8): a pricing agent answers the source question ONCE, here, never inside a folded section:
+          where the price comes from, the shop, and whether that shop is VAT-registered (owner 2026-11-25, vat_status) */}
       {isIndependent && (
         <div id="shop-vat" className="rounded-xl border border-[#0B2438]/15 bg-white px-3 py-2.5">
+          <div id="price-source" className="text-sm font-bold mb-2" style={{ color: '#0B2438' }}>
+            {L('Where does this price come from?', 'یہ قیمت کہاں سے ہے؟', 'من أين هذا السعر؟')} <span className="text-red-500">*</span>
+          </div>
+          <div role="radiogroup" aria-label={L('Price source', 'قیمت کا ذریعہ', 'مصدر السعر')} className="flex flex-wrap gap-2">
+            {sourceTypesFor(true).map(o => (
+              <button type="button" key={o.k} role="radio" aria-checked={sourceType === o.k} onClick={() => setSourceType(o.k)} className={chip(sourceType === o.k)}>
+                {sourceType === o.k ? <Check className="w-4 h-4" aria-hidden /> : <SellerIcon name={o.icon} />} {locale === 'en' ? o.en : locale === 'ur' ? o.ur : o.ar}
+              </button>
+            ))}
+          </div>
+          <p className="text-[12px] text-gray-500 mt-1 mb-3">{L('The buyer sees this. A price you collected from someone else is shown as such, never as a direct quote.', 'خریدار یہ دیکھتا ہے۔ جو قیمت آپ کسی اور سے لے کر دیتے ہیں وہ اسی طرح دکھائی جاتی ہے، براہ راست آفر کے طور پر نہیں۔', 'يظهر هذا للمشتري. السعر الذي تنقله من جهة أخرى يُعرض كذلك، ولا يُعرض كعرض مباشر.')}</p>
           {/* round-8 UX-091: the shop is named first, then the VAT question asks about it by name */}
           {/* round-8 UX-092: the per-deal limit is already said above, so the shop fields do not repeat it */}
           <SourceShopFields value={src} onChange={setSrc} locale={locale} showCap={false} defaultCity={rfq?.city || null} defaultRegion={rfq?.region || null} />
@@ -1396,58 +1509,41 @@ export default function SupplierRFQPage() {
             ))}
           </div>
           <p className="text-[12px] text-gray-600 mt-1">{L('Yes: the shop issues a tax invoice and your prices include VAT. No: your price is final, with no VAT.', 'ہاں: دکان ٹیکس انوائس جاری کرتی ہے اور آپ کی قیمتیں VAT سمیت ہیں۔ نہیں: آپ کی قیمت حتمی ہے، VAT کے بغیر۔', 'نعم: يُصدر المحل فاتورة ضريبية وتكون أسعارك شاملة الضريبة. لا: سعرك نهائي بلا ضريبة.')}</p>
-          {/* round-7 UX-037: the badge is never shown on a pricing agent's offers */}
-          {shopVatReg === true && <p role="status" className="text-[12px] font-semibold text-[#0B2438] mt-1">{L('Your prices now include VAT (15%); you can change this at the top of the form.', 'آپ کی قیمتیں اب VAT (15%) سمیت ہیں؛ آپ اسے فارم کے اوپر سے بدل سکتے ہیں۔', 'أسعارك الآن شاملة الضريبة (15%)، ويمكنك تغيير ذلك من أعلى النموذج.')}</p>}
-          {shopVatReg === true && <p className="text-[12px] text-gray-600 mt-1">{L('The «Issues a VAT invoice» badge is not shown on pricing agents’ offers.', '«VAT انوائس جاری کرتا ہے» کا نشان قیمت کے ایجنٹوں کی آفرز پر ظاہر نہیں ہوتا۔', 'لا تظهر شارة «يُصدر فاتورة ضريبية» على عروض وسطاء التسعير.')}</p>}
         </div>
       )}
-      {rfq?.vat_invoice_required && (noVat && !isIndependent && vatDeclaredNotReg ? (
-        <p role="status" className="text-[13px] rounded-xl bg-[#0B2438]/5 border border-[#0B2438]/15 px-3 py-2 text-[#0B2438] leading-relaxed">
-          <Glyph e="🧾" /> {L('This buyer requires a VAT invoice, and your business is not VAT-registered, so your price is shown as a final price with no VAT among the offers that do not issue a VAT invoice.', 'یہ خریدار VAT انوائس کی شرط رکھتا ہے، اور آپ کا ادارہ VAT میں رجسٹرڈ نہیں، اس لیے آپ کی قیمت VAT کے بغیر حتمی قیمت کے طور پر ان آفرز میں دکھائی جاتی ہے جو VAT انوائس جاری نہیں کرتیں۔', 'يشترط هذا المشتري فاتورة ضريبية، ومنشأتك غير مسجّلة في ضريبة القيمة المضافة، فيُعرض سعرك سعراً نهائياً بلا ضريبة ضمن العروض التي لا تُصدر فاتورة ضريبية.')}
-        </p>
-      ) : noVat && !isIndependent ? (
-        // owner 2026-11-25: a seller without a VAT number may still send; the buyer sees the offer among those without a tax invoice
-        <div role="status" className="rounded-xl border border-warn-border bg-warn-bg px-3 py-2 text-[13px] text-warn-text leading-relaxed">
-          {/* round-7 UX-009: ONE box (no second VAT warning below), one navy button to the VAT field in Settings › profile */}
-          <p className="font-semibold"><Glyph e="🧾" /> {L('This buyer requires a VAT invoice. Without a VAT number your price is shown as a final price with no VAT, and your offer appears among the offers that do not issue a VAT invoice. If your business is registered, add your VAT number first.', 'یہ خریدار VAT انوائس کی شرط رکھتا ہے۔ VAT نمبر کے بغیر آپ کی قیمت VAT کے بغیر حتمی قیمت کے طور پر دکھائی جاتی ہے، اور آپ کی آفر ان آفرز میں دکھتی ہے جو VAT انوائس جاری نہیں کرتیں۔ اگر آپ کا ادارہ رجسٹرڈ ہے تو پہلے اپنا VAT نمبر شامل کریں۔', 'يشترط هذا المشتري فاتورة ضريبية. بلا رقم ضريبي يُعرض سعرك سعراً نهائياً بلا ضريبة، ويظهر عرضك ضمن العروض التي لا تُصدر فاتورة ضريبية. إن كانت منشأتك مسجّلة فأضف رقمك الضريبي أولاً.')}</p>
-          {actingId && user?.id && actingId !== user.id
-            ? <p className="mt-1">{L('The account owner adds the VAT number.', 'VAT نمبر اکاؤنٹ کا مالک شامل کرتا ہے۔', 'يضيف صاحب الحساب الرقم الضريبي.')}</p>
-            : <Link href="/settings?tab=profile#set-vat" className="mt-1.5 inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-bold text-white" style={{ background: '#0B2438' }}>{L('Add the VAT number', 'VAT نمبر شامل کریں', 'أضف الرقم الضريبي')}</Link>}
+      {/* the one VAT line: a line icon, what the buyer pays, «تغيير» (registered sellers) and «لماذا؟» */}
+      <div className="rounded-xl bg-[#f4f6f9] px-3 py-2 text-[13px] text-gray-700">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          {shopUnanswered || vatIncluded === null
+            ? <Info className="w-4 h-4 shrink-0 text-[#8F6820]" aria-hidden />
+            : <CheckCircle2 className="w-4 h-4 shrink-0 text-[#0F6E56]" aria-hidden />}
+          <span className="font-semibold text-[#0B2438]">{vatLine}</span>
+          {!noVat && !shopUnanswered && vatIncluded !== null && (
+            <button type="button" onClick={() => setVatChange(v => !v)} aria-expanded={vatChange} className="min-h-[36px] px-1 font-bold underline underline-offset-2" style={{ color: '#8F6820' }}>{L('Change', 'تبدیل کریں', 'تغيير')}</button>
+          )}
+          {vatDetails.length > 0 && (
+            <button type="button" onClick={() => setVatWhy(v => !v)} aria-expanded={vatWhy} className="min-h-[36px] px-1 font-bold underline underline-offset-2" style={{ color: '#8F6820' }}>{L('Why?', 'کیوں؟', 'لماذا؟')}</button>
+          )}
         </div>
-      ) : (
-        <p className="text-sm font-bold rounded-xl bg-[#0B2438]/5 border border-[#0B2438]/20 px-3 py-2 text-[#0B2438]">
-          <Glyph e="🧾" /> {L('The buyer needs a VAT invoice.', 'خریدار کو VAT انوائس چاہیے۔', 'المشتري يحتاج فاتورة ضريبية.')} <span className="font-semibold">{isIndependent
-            // round-7 UX-039: before the answer, ask for it; after it, say how the offer will appear
-            ? (shopVatReg === null
-              ? L('Answer the question above so we can show how your offer will appear.', 'اوپر والے سوال کا جواب دیں تاکہ ہم بتا سکیں کہ آپ کی آفر کیسے دکھائی دے گی۔', 'أجب عن السؤال أعلاه لنوضّح كيف سيظهر عرضك.')
-              : noVat
-              ? L('An unregistered source shop cannot issue it; the buyer will see your offer among those without a VAT invoice.', 'غیر رجسٹرڈ دکان یہ جاری نہیں کر سکتی؛ خریدار آپ کی آفر VAT انوائس کے بغیر والی آفرز میں دیکھے گا۔', 'لا يستطيع المحل غير المسجّل إصدارها، وسيرى المشتري عرضك ضمن العروض التي لا تُصدر فاتورة ضريبية.')
-              : L('The source shop issues it in the buyer’s name.', 'ماخذ دکان اسے خریدار کے نام جاری کرتی ہے۔', 'يُصدرها المحل المصدر باسم المشتري.'))
-            : L('Issue it with your VAT number.', 'اپنے VAT نمبر سے جاری کریں۔', 'أصدرها له برقمك الضريبي.')}</span>
-        </p>
-      ))}
-      {/* round-5 UX-046: a company without a VAT number is priced as «سعر نهائي»: say so before it prices */}
-      {/* round-7 UX-155: the owner already said the business is not registered: a neutral note, no warning */}
-      {noVat && !isIndependent && !rfq?.vat_invoice_required && vatDeclaredNotReg && (
-        <p role="status" className="text-[13px] rounded-xl bg-[#0B2438]/5 border border-[#0B2438]/15 px-3 py-2 text-[#0B2438]"><Glyph e="🧾" /> {L('Your business is not VAT-registered, so your price is final with no VAT.', 'آپ کا ادارہ VAT میں رجسٹرڈ نہیں، اس لیے آپ کی قیمت VAT کے بغیر حتمی ہے۔', 'منشأتك غير مسجّلة في الضريبة، فسعرك نهائي بلا ضريبة.')}</p>
-      )}
-      {/* round-7 UX-037: a saved, not yet verified VAT number: neutral, no warning */}
-      {!noVat && !isIndependent && vatPending && (
-        <p className="text-[13px] rounded-xl bg-[#0B2438]/5 border border-[#0B2438]/15 px-3 py-2 text-[#0B2438]"><Glyph e="🧾" /> {L('Your VAT number is being reviewed by the Taseerak team; the badge «Issues a VAT invoice» appears on your offers once it is verified.', 'آپ کا VAT نمبر تسعیرک ٹیم کے جائزے میں ہے؛ تصدیق کے بعد آپ کی آفرز پر «VAT انوائس جاری کرتا ہے» کا نشان ظاہر ہوگا۔', 'رقمك الضريبي قيد المراجعة لدى فريق تسعيرك، وتظهر شارة «يُصدر فاتورة ضريبية» على عروضك بعد التحقق منه.')}</p>
-      )}
-      {/* round-7 UX-009: when the request needs a VAT invoice the box above already says it all */}
-      {noVat && !isIndependent && !rfq?.vat_invoice_required && !vatDeclaredNotReg && (
-        <div role="status" className="rounded-xl border border-warn-border bg-warn-bg px-3 py-2 text-[13px] text-warn-text leading-relaxed">
-          <p className="font-semibold"><Glyph e="⚠" /> {L('You have not added your VAT number, so your price will be treated as a final price with no VAT. If your business is VAT-registered, add the number first.', 'آپ نے اپنا VAT نمبر شامل نہیں کیا، اس لیے آپ کی قیمت VAT کے بغیر حتمی قیمت سمجھی جائے گی۔ اگر آپ کا ادارہ VAT میں رجسٹرڈ ہے تو پہلے نمبر شامل کریں۔', 'لم تُضف رقمك الضريبي، فسيُعامل سعرك كسعر نهائي بلا ضريبة. إن كانت منشأتك مسجّلة فأضف الرقم أولاً.')}</p>
-          {actingId && user?.id && actingId !== user.id
-            ? <p className="mt-1">{L('The account owner adds the VAT number.', 'VAT نمبر اکاؤنٹ کا مالک شامل کرتا ہے۔', 'يضيف صاحب الحساب الرقم الضريبي.')}</p>
-            : <Link href="/settings?tab=profile#set-vat" className="mt-1.5 inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-bold text-white" style={{ background: '#0B2438' }}>{L('Add the VAT number', 'VAT نمبر شامل کریں', 'أضف الرقم الضريبي')}</Link>}
-        </div>
-      )}
-      {/* UX-148: a neutral note (not a warning colour); the chips come right after it */}
-      <p className="text-[13px] rounded-xl bg-[#f4f6f9] px-3 py-2 text-gray-700"><Glyph e="🧾" /> {vatHint}</p>
+        {/* study 4.5: an unregistered seller reads this as a chance, not a refusal */}
+        {noVat && !shopUnanswered && (
+          <p className="mt-0.5 text-[12px] text-[#0F6E56] font-semibold">{L('You can compete and win with a final price with no VAT.', 'آپ VAT کے بغیر حتمی قیمت کے ساتھ مقابلہ کر کے جیت سکتے ہیں۔', 'يمكنك المنافسة والفوز بسعر نهائي بلا ضريبة.')}</p>
+        )}
+        {rfq?.vat_invoice_required && !vatWhy && (
+          <p className="mt-0.5 text-[12px] text-gray-600">{L('The buyer asked for a VAT invoice.', 'خریدار نے VAT انوائس مانگی ہے۔', 'طلب المشتري فاتورة ضريبية.')}</p>
+        )}
+        {vatWhy && (
+          <ul className="mt-1.5 space-y-1 text-[12px] text-gray-700 leading-relaxed list-disc ps-5">
+            {vatDetails.map((t, k) => <li key={k}>{t}</li>)}
+          </ul>
+        )}
+        {/* round-7 UX-009: one way to the VAT field in Settings › profile (the account owner adds it) */}
+        {noVat && !isIndependent && !vatDeclaredNotReg && (ownerCanAddVat
+          ? <Link href="/settings?tab=profile#set-vat" className="mt-1 inline-flex items-center min-h-[36px] text-[12px] font-bold underline underline-offset-2" style={{ color: '#0B2438' }}>{L('VAT-registered? Add the VAT number', 'VAT میں رجسٹرڈ ہیں؟ VAT نمبر شامل کریں', 'منشأتك مسجّلة؟ أضف الرقم الضريبي')}</Link>
+          : vatWhy && <p className="mt-1 text-[12px] text-gray-600">{L('The account owner adds the VAT number.', 'VAT نمبر اکاؤنٹ کا مالک شامل کرتا ہے۔', 'يضيف صاحب الحساب الرقم الضريبي.')}</p>)}
+      </div>
       {/* owner 2026-11-19: a VAT-registered seller may type net prices (price lists are often before VAT) */}
-      {!noVat && (
+      {!noVat && (vatChange || vatIncluded === null) && (
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={L('VAT basis of your prices', 'قیمتوں میں VAT', 'أساس الضريبة في أسعارك')}>
           {([true, false] as const).map(v => (
             <button key={String(v)} type="button" role="radio" aria-checked={vatIncluded === v} onClick={() => changeVatBasis(v)} className={chip(vatIncluded === v) + ' justify-center'}>
@@ -2686,6 +2782,18 @@ export default function SupplierRFQPage() {
                 <h3 className="font-extrabold" style={{ color: '#0B2438' }}><Glyph e="🧾" /> {L('Your offer', 'آپ کی آفر', 'عرضك')}</h3>
                 {isMultiItem && <span className="text-xs font-bold" style={{ color: pricedCount ? '#0F6E56' : '#5B6B7C' }}>{L(`${pricedCount} of ${myItems.length} priced`, `${myItems.length} میں سے ${pricedCount} اشیاء`, `سعّرت ${pricedCount} من ${arMaterials(myItems.length, 'obl')}`)}</span>}
               </div>
+              {/* P1-D: a returning seller sees his terms as one line; «تغيير» unfolds the fields below */}
+              {defaultsCollapsed ? (
+                <div id="offer-terms" className="border-t border-gray-100 pt-4">
+                  <div className="text-[12px] font-semibold text-gray-500 mb-1">{L('Your terms (from your last offer)', 'آپ کی شرائط (پچھلی آفر سے)', 'شروطك (من عرضك السابق)')}</div>
+                  <p className="text-sm font-semibold leading-relaxed text-[#0B2438]">
+                    <CheckCircle2 className="inline w-4 h-4 me-1 align-[-3px] text-[#0F6E56]" aria-hidden />
+                    {termsSummary.join(' · ')}
+                    <span aria-hidden> — </span>
+                    <button type="button" onClick={() => setDefaultsOpen(true)} aria-expanded={false} className="min-h-[36px] px-1 font-bold underline underline-offset-2" style={{ color: '#8F6820' }}>{L('Change', 'تبدیل کریں', 'تغيير')}</button>
+                  </p>
+                </div>
+              ) : (<>
               {rfq.delivery_required && (
               <div id="deliv-cost" className="border-t border-gray-100 pt-4">
                   <div>
@@ -2752,7 +2860,9 @@ export default function SupplierRFQPage() {
                   ))}
                 </div>
               </div>
-              {/* price source: a pricing agent must answer; a company sees its default with «تغيير» (UX-112) */}
+              {/* P1-D (study 4.8): a company quotes from its own stock (default own_stock, no question); a restored or changed
+                  source is still shown with «تغيير». A pricing agent answers the source question once, in the card at the top. */}
+              {!isIndependent && (showSourcePick || (!!sourceType && sourceType !== 'own_stock')) && (
               <div className="border-t border-gray-100 pt-4">
                 {!isIndependent && !showSourcePick ? (
                   <div id="price-source" className="flex items-center justify-between gap-2 text-sm">
@@ -2775,6 +2885,27 @@ export default function SupplierRFQPage() {
                 </div>
                 )}
               </div>
+              )}
+              {/* round-8 UX-006 + P1-D: the price commitment, with a warning when it ends before the pricing window */}
+              <div id="price-validity" className="border-t border-gray-100 pt-4">
+                <div className="text-sm font-bold mb-2" style={{ color: '#0B2438' }}><Glyph e="⏱" /> {L('Price valid for', 'قیمت کتنی دیر کے لیے درست ہے', 'مدة صلاحية السعر')}</div>
+                <div role="radiogroup" aria-label={L('Price valid for', 'قیمت کی مدت', 'مدة صلاحية السعر')} className="flex flex-wrap gap-2">
+                  {[{ v: '1', l: L('24h', '24 گھنٹے', '24 ساعة') }, { v: '3', l: L('3 days', '3 دن', '3 أيام') }, { v: '7', l: L('1 week', '1 ہفتہ', 'أسبوع') }, { v: '30', l: L('1 month', '1 مہینہ', 'شهر') }].map((o) => (
+                    <button type="button" key={o.v} role="radio" aria-checked={priceValidity === o.v} onClick={() => setPriceValidity(o.v)} className={chip(priceValidity === o.v)}>{priceValidity === o.v && <Check className="w-4 h-4" aria-hidden />}{o.l}</button>
+                  ))}
+                </div>
+                <p className="text-[13px] text-[#0B2438] mt-2">{L(`You commit to your price until ${formatDateTime(new Date(validityUntilMs).toISOString())}`, `آپ ${formatDateTime(new Date(validityUntilMs).toISOString())} تک اپنی قیمت کے پابند ہیں`, `تلتزم بسعرك حتى ${formatDateTime(new Date(validityUntilMs).toISOString())}`)}</p>
+                {validityShort && (
+                  <p role="status" className="mt-2 rounded-xl border border-warn-border bg-warn-bg px-3 py-2 text-[13px] text-warn-text leading-relaxed">
+                    {L('Your commitment ends before the pricing window closes, and the buyer may see your offer as expired.', 'آپ کی پابندی قیمت دینے کی مہلت ختم ہونے سے پہلے ختم ہو جائے گی، اور خریدار آپ کی آفر کو ختم شدہ دیکھ سکتا ہے۔', 'ينتهي التزامك قبل انتهاء مهلة التسعير، وقد يرى المشتري عرضك منتهياً.')}
+                  </p>
+                )}
+                <p className="text-[12px] text-gray-500 mt-1">{L('You commit to this price until the period ends. For materials whose price changes (e.g. steel), choose a short period.', 'آپ مدت ختم ہونے تک اس قیمت کے پابند ہیں۔ جن چیزوں کی قیمت بدلتی رہتی ہے (جیسے سریا) ان کے لیے مختصر مدت چنیں۔', 'تلتزم بهذا السعر حتى انتهاء المدة. للمواد المتغيّرة السعر (كالحديد) اختر مدة قصيرة.')}</p>
+              </div>
+              {prefilled && defaultsValid && (
+                <button type="button" onClick={() => setDefaultsOpen(false)} className="min-h-[44px] px-4 rounded-xl text-sm font-bold border border-[#0B2438]/20 text-[#0B2438] bg-white">{L('Done', 'ہو گیا', 'تم')}</button>
+              )}
+              </>)}
               {/* the total as the buyer will see it (the VAT basis is chosen at the top of the form) */}
               {(() => {
                 const { entered, net, vat, gross } = offerTotals()
@@ -2816,34 +2947,12 @@ export default function SupplierRFQPage() {
                   <p className="mt-0.5 leading-relaxed">{L('The limit rises with successful deals (the buyer confirmed receipt and no problem was reported).', 'حد کامیاب سودوں کے ساتھ بڑھتی ہے (خریدار نے وصولی کی تصدیق کی اور کوئی شکایت نہیں ہوئی)۔', 'يرتفع الحد مع الصفقات الناجحة (أكّد المشتري استلامها ولم يُفتح عليها بلاغ).')}</p>
                 </div>
               )}
-              {/* round-8 UX-006: the price commitment is said outside the fold, with a warning when it ends before the pricing window */}
-              {(() => {
-                const until = Date.now() + (parseInt(priceValidity) || 3) * 86400000
-                const untilIso = new Date(until).toISOString()
-                const deadline = rfq?.expires_at ? new Date(rfq.expires_at).getTime() : NaN
-                const short = Number.isFinite(deadline) && until < deadline
-                return (
-                  <div className="space-y-2">
-                    <p className="text-[13px] text-[#0B2438] flex flex-wrap items-center gap-x-1">
-                      <span>{L(`You commit to your price until ${formatDateTime(untilIso)}`, `آپ ${formatDateTime(untilIso)} تک اپنی قیمت کے پابند ہیں`, `تلتزم بسعرك حتى ${formatDateTime(untilIso)}`)}</span>
-                      <span aria-hidden>·</span>
-                      <button type="button" onClick={() => { setShowMore(true); setTimeout(() => document.getElementById('price-validity')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50) }}
-                        className="min-h-[44px] px-1 font-bold underline underline-offset-2" style={{ color: '#8F6820' }}>{L('Change', 'تبدیل کریں', 'تغيير')}</button>
-                    </p>
-                    {short && (
-                      <p role="status" className="rounded-xl border border-warn-border bg-warn-bg px-3 py-2 text-[13px] text-warn-text leading-relaxed">
-                        {L('Your commitment ends before the pricing window closes, and the buyer may see your offer as expired.', 'آپ کی پابندی قیمت دینے کی مہلت ختم ہونے سے پہلے ختم ہو جائے گی، اور خریدار آپ کی آفر کو ختم شدہ دیکھ سکتا ہے۔', 'ينتهي التزامك قبل انتهاء مهلة التسعير، وقد يرى المشتري عرضك منتهياً.')}
-                      </p>
-                    )}
-                  </div>
-                )
-              })()}
               {/* everything optional folds away (persona review: about 30 controls on one phone screen) */}
               <div className="border-t border-gray-100 pt-3">
                 <button type="button" onClick={() => setShowMore(!showMore)} aria-expanded={showMore}
                   className="w-full min-h-[44px] flex items-center justify-between gap-2 text-sm font-bold py-2" style={{ color: '#0B2438' }}>
                   <span>{L('More options (optional)', 'مزید اختیارات (اختیاری)', 'خيارات أخرى (اختياري)')}</span>
-                  <span className="flex items-center gap-1 text-xs font-semibold text-gray-500">{!showMore && L('payment, other charges, price validity, notes', 'ادائیگی، دیگر رقوم، قیمت کی مدت، نوٹس', 'الدفع، مبالغ أخرى، مدة السعر، ملاحظات')}{showMore ? <ChevronUp className="w-4 h-4" aria-hidden /> : <ChevronDown className="w-4 h-4" aria-hidden />}</span>
+                  <span className="flex items-center gap-1 text-xs font-semibold text-gray-500">{!showMore && L('payment, other charges, notes', 'ادائیگی، دیگر رقوم، نوٹس', 'الدفع، مبالغ أخرى، ملاحظات')}{showMore ? <ChevronUp className="w-4 h-4" aria-hidden /> : <ChevronDown className="w-4 h-4" aria-hidden />}</span>
                 </button>
                 {showMore && (
                 <div className="space-y-4 pt-2">
@@ -2852,7 +2961,8 @@ export default function SupplierRFQPage() {
                   <div className="text-sm font-bold mb-2" style={{ color: '#0B2438' }}><Glyph e="💳" /> {L('Payment terms (optional)', 'ادائیگی کی شرائط (اختیاری)', 'شروط الدفع (اختياري)')}</div>
                   <div role="radiogroup" aria-label={L('Payment terms', 'ادائیگی کی شرائط', 'شروط الدفع')} className="flex flex-wrap gap-2">
                     {/* round-5 UX-174: no credit terms for a home buyer (needs buyer_is_home from get_rfq_for_viewer) */}
-                    {PAYMENT_TERMS.filter(pt => !(rfq?.buyer_is_home === true && (pt.key === 'net30' || pt.key === 'net60'))).map(pt => (
+                    {/* P1-D (study 4.14): a pricing agent offers no credit terms (default «الدفع عند الاستلام») */}
+                    {PAYMENT_TERMS.filter(pt => !(rfq?.buyer_is_home === true && (pt.key === 'net30' || pt.key === 'net60')) && allowedPayTerm(pt.key, isIndependent)).map(pt => (
                       <button key={pt.key} type="button" role="radio" aria-checked={payTerms === pt.key} onClick={() => setPayTerms(payTerms === pt.key ? null : pt.key)} className={chip(payTerms === pt.key)}>
                         {payTerms === pt.key && <Check className="w-4 h-4" aria-hidden />}{locale === 'en' ? pt.en : locale === 'ur' ? pt.ur : pt.ar}
                       </button>
@@ -2880,15 +2990,6 @@ export default function SupplierRFQPage() {
                   + {L('Add item', 'شامل کریں', 'إضافة بند')}
                 </button>
                 </div>
-              <div id="price-validity">
-                <div className="text-sm font-bold mb-2" style={{ color: '#0B2438' }}><Glyph e="⏱" /> {L('Price valid for', 'قیمت کتنی دیر کے لیے درست ہے', 'مدة صلاحية السعر')}</div>
-                <div role="radiogroup" aria-label={L('Price valid for', 'قیمت کی مدت', 'مدة صلاحية السعر')} className="flex flex-wrap gap-2">
-                  {[{ v: '1', l: L('24h', '24 گھنٹے', '24 ساعة') }, { v: '3', l: L('3 days', '3 دن', '3 أيام') }, { v: '7', l: L('1 week', '1 ہفتہ', 'أسبوع') }, { v: '30', l: L('1 month', '1 مہینہ', 'شهر') }].map((o) => (
-                    <button type="button" key={o.v} role="radio" aria-checked={priceValidity === o.v} onClick={() => setPriceValidity(o.v)} className={chip(priceValidity === o.v)}>{priceValidity === o.v && <Check className="w-4 h-4" aria-hidden />}{o.l}</button>
-                  ))}
-                </div>
-                <p className="text-[12px] text-gray-500 mt-1">{L('You commit to this price until the period ends. For materials whose price changes (e.g. steel), choose a short period.', 'آپ مدت ختم ہونے تک اس قیمت کے پابند ہیں۔ جن چیزوں کی قیمت بدلتی رہتی ہے (جیسے سریا) ان کے لیے مختصر مدت چنیں۔', 'تلتزم بهذا السعر حتى انتهاء المدة. للمواد المتغيّرة السعر (كالحديد) اختر مدة قصيرة.')}</p>
-              </div>
               <div>
                 <label htmlFor="offer-notes" className="block text-xs font-bold text-gray-600 mb-1.5">{T.offerNotes}</label>
                 {/* round-6 UX-140: ready notes in one tap (fixed texts, added to what is written) */}
@@ -2911,7 +3012,8 @@ export default function SupplierRFQPage() {
               </div>
             {(() => {
               // سبب تعطيل زر الإرسال يظهر صراحةً، وملخّص ما سيراه المشتري قبل الإرسال
-              const block = sendBlockReason()
+              const missing = missingItems()
+              const block = missing[0] || null
               const { gross } = offerTotals()
               const fmtG = (+gross.toFixed(2)).toLocaleString('en-US')
               return (
@@ -2927,10 +3029,10 @@ export default function SupplierRFQPage() {
               <button type="submit" form="offer-form" disabled={submitting || !!block} aria-describedby={block ? 'offer-block-reason' : undefined}
                 className="w-full min-h-[48px] py-3.5 rounded-xl font-extrabold text-[#071827] text-base disabled:opacity-40 transition-all hover:shadow-lg"
                 style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>
-                {submitting ? T.sending : T.send}
+                {submitting ? T.sending : !block && gross > 0 ? `${L('Send the offer', 'آفر بھیجیں', 'أرسل العرض')} — ${fmtG} ${SAR}` : T.send}
               </button>
               {block && !submitting && (
-                <button type="button" id="offer-block-reason" onClick={() => goToField(block.target)} className="flex items-start justify-center gap-1.5 w-full min-h-[44px] text-[13px] text-center font-bold text-warn-text underline underline-offset-2" aria-live="polite"><Glyph e="⚠" /> <span>{block.text}</span></button>
+                <div id="offer-block-reason" aria-live="polite">{missingChips(missing, 'justify-center')}</div>
               )}
               {error && <p role="alert" className="text-[13px] text-center font-semibold text-red-600">{error}</p>}
               <p className="text-[12px] text-center text-gray-500">{L('You can edit your offer within 15 minutes of sending; your prices and details stay as they are.', 'بھیجنے کے 15 منٹ تک آپ اپنی آفر بدل سکتے ہیں؛ آپ کی قیمتیں اور تفصیلات ویسی ہی رہیں گی۔', 'يمكنك تعديل عرضك خلال 15 دقيقة من إرساله، وتبقى أسعارك وتفاصيلك كما هي.')}</p>
@@ -2948,7 +3050,8 @@ export default function SupplierRFQPage() {
 
       {/* phone: the send bar stays above the bottom menu (persona review: the button was under every card) */}
       {pricingOpen && !success && (isMultiItem ? myItems.length > 0 : true) && (() => {
-        const block = sendBlockReason(); const { gross } = offerTotals()
+        const missing = missingItems(); const block = missing[0] || null; const { gross } = offerTotals()
+        const fmtG = (+gross.toFixed(2)).toLocaleString('en-US')
         return (<>
           <div className="lg:hidden h-24" aria-hidden />
           <div className="lg:hidden fixed inset-x-0 z-30 px-3 pb-2" style={{ bottom: 'calc(3.9rem + env(safe-area-inset-bottom))' }}>
@@ -2956,12 +3059,12 @@ export default function SupplierRFQPage() {
               <div className="flex-1 min-w-0 text-[13px] leading-tight">
                 {isMultiItem && <div className="font-bold" style={{ color: pricedCount ? '#0F6E56' : '#5B6B7C' }}>{L(`${pricedCount} of ${myItems.length} priced`, `${myItems.length} میں سے ${pricedCount} اشیاء`, `سعّرت ${pricedCount} من ${arMaterials(myItems.length, 'obl')}`)}</div>}
                 {error && !submitting ? <div role="alert" className="text-red-600 font-semibold line-clamp-2">{error}</div>
-                  : block ? <button type="button" onClick={() => goToField(block.target)} className="block max-w-full text-start text-warn-text font-bold line-clamp-2 underline underline-offset-2">{block.text}</button>
-                  : <div className="font-extrabold text-[14px]" style={{ color: '#0B2438' }}>{(+gross.toFixed(2)).toLocaleString('en-US')} {SAR} <span className="text-[12px] font-semibold text-gray-500">{noVat ? L('(final price, no VAT)', '(حتمی قیمت، VAT کے بغیر)', '(سعر نهائي بلا ضريبة)') : L('incl. VAT', 'VAT سمیت', 'شاملة الضريبة')}</span></div>}
+                  : block ? missingChips(missing, 'flex-nowrap overflow-x-auto')
+                  : <div className="text-[12px] font-semibold text-gray-500">{noVat ? L('Final price, no VAT', 'حتمی قیمت، VAT کے بغیر', 'سعر نهائي بلا ضريبة') : L('Incl. VAT', 'VAT سمیت', 'شامل الضريبة')}</div>}
               </div>
               <button type="submit" form="offer-form" disabled={submitting || !!block}
-                className="shrink-0 min-h-[44px] px-5 rounded-xl font-extrabold text-[#071827] text-sm disabled:opacity-40" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>
-                {submitting ? T.sending : T.send}
+                className="shrink-0 min-h-[44px] px-4 rounded-xl font-extrabold text-[#071827] text-sm disabled:opacity-40" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>
+                {submitting ? T.sending : !block && gross > 0 ? `${L('Send the offer', 'آفر بھیجیں', 'أرسل العرض')} — ${fmtG} ${SAR}` : T.send}
               </button>
             </div>
           </div>

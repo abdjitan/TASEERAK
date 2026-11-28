@@ -341,13 +341,13 @@ export default function SpecialtiesPage() {
           </div>
         )}
 
-        {/* owner 2026-11-27: one way to choose (same as onboarding): the 10 sections, then the lists inside, then the materials of each list */}
+        {/* one way to choose (same as onboarding): shop type, search, then the sections → lists → materials (supplier study 2026-11-28) */}
         <fieldset disabled={isMember} className="bg-white rounded-2xl p-5 sm:p-6 border border-gray-100 shadow-sm mb-5 min-w-0">
           <legend className="sr-only">{indep ? L('What do you price?', 'آپ کس چیز کی قیمت دیتے ہیں؟', 'ما الذي تسعّره؟') : L('What do you sell?', 'آپ کیا بیچتے ہیں؟', 'ماذا تبيع؟')}</legend>
           <h2 className="text-base font-bold mb-0.5" style={{ color: '#0B2438' }}>{indep ? L('What do you price?', 'آپ کس چیز کی قیمت دیتے ہیں؟', 'ما الذي تسعّره؟') : L('What do you sell?', 'آپ کیا بیچتے ہیں؟', 'ماذا تبيع؟')}</h2>
           <p className="text-[13px] text-gray-500 mb-3">{indep
-            ? L('Open a section, tick the lists you price, and untick the materials you do not price. Only their requests reach you.', 'سیکشن کھولیں، جن فہرستوں کی قیمت دیتے ہیں انہیں منتخب کریں، اور جس مال کی قیمت نہیں دیتے اسے ہٹا دیں۔ صرف انہی کی درخواستیں آپ تک پہنچیں گی۔', 'افتح القسم، وعلِّم القوائم التي تسعّرها، وأزل المواد التي لا تسعّرها، ولن تصلك إلا طلباتها.')
-            : L('Open a section, tick the lists you sell, and untick the materials you do not sell. Only their requests reach you.', 'سیکشن کھولیں، جو فہرستیں بیچتے ہیں انہیں منتخب کریں، اور جو مال نہیں بیچتے اسے ہٹا دیں۔ صرف انہی کی درخواستیں آپ تک پہنچیں گی۔', 'افتح القسم، وعلِّم القوائم التي تبيعها، وأزل المواد التي لا تبيعها، ولن تصلك إلا طلباتها.')}</p>
+            ? L('Choose what you usually price, search for a material, or open a section and tick the materials you price. Only their requests reach you.', 'جس کی عام طور پر قیمت دیتے ہیں اسے چنیں، کوئی چیز تلاش کریں، یا سیکشن کھول کر جن اشیاء کی قیمت دیتے ہیں انہیں منتخب کریں۔ صرف انہی کی درخواستیں آپ تک پہنچیں گی۔', 'اختر ما تسعّره عادةً، أو ابحث عن مادة، أو افتح القسم وعلِّم المواد التي تسعّرها، ولن تصلك إلا طلباتها.')
+            : L('Choose your shop type, search for a material, or open a section and tick the materials you sell. Only their requests reach you.', 'اپنی دکان کی قسم چنیں، کوئی چیز تلاش کریں، یا سیکشن کھول کر جو اشیاء بیچتے ہیں انہیں منتخب کریں۔ صرف انہی کی درخواستیں آپ تک پہنچیں گی۔', 'اختر نوع محلك، أو ابحث عن مادة، أو افتح القسم وعلِّم المواد التي تبيعها، ولن تصلك إلا طلباتها.')}</p>
           <SellWhatPicker specialties={mySpecialties} onChange={setMySpecialties} excluded={myExcluded} onExcludedChange={setMyExcluded} locale={locale} independent={indep} disabled={isMember} showMatches={!isMember} />
         </fieldset>
 

@@ -184,7 +184,7 @@ export function lossSummary(d: any, locale: string): { rankLine: string | null; 
 
 // ── titles that need no parameter (also used for old notices) ──
 const TITLES: Record<string, Tri> = {
-  new_rfq: { ar: 'طلب تسعير جديد يناسب تخصصك', en: 'New price request in your specialty', ur: 'آپ کے شعبے کی نئی قیمت کی درخواست' },
+  new_rfq: { ar: 'طلب تسعير جديد يطابق ما تبيعه', en: 'New price request matching what you sell', ur: 'آپ کی فروخت سے مماثل قیمت کی نئی درخواست' },
   rfq_offer: { ar: 'عرض سعر جديد', en: 'New price offer', ur: 'نئی قیمت کی آفر' },
   reduction_request: { ar: 'طلب تخفيض سعر', en: 'Price reduction requested', ur: 'قیمت کم کرنے کی درخواست' },
   reduction_response: { ar: 'تم تخفيض السعر', en: 'Price reduced', ur: 'قیمت کم کر دی گئی' },
@@ -262,11 +262,19 @@ function body(key: string, d: any, l: NotifLocale): string | null {
 
   switch (key) {
     case 'new_rfq': {
-      if (!label) return null
+      // P1-A (supplier study 2026-11-28): «طلب رقم 120 · بلاط ومادتان أخريان · الرياض · 3 مواد · آخر موعد للتسعير …»
+      // Only documented params; each part is skipped when its param is missing.
+      const name = str(d?.item_name ?? d?.product_name)
+      const head = label || name
+      if (!head) return null
       const city = str(d?.city)
-      const parts = [label]
+      const count = num(d?.item_count)
+      const parts = [head]
       if (city) parts.push(city)
-      if (until) parts.push(l === 'en' ? `Pricing deadline ${until}` : l === 'ur' ? `قیمت دینے کی آخری تاریخ ${until}` : `آخر موعد للتسعير ${until}`)
+      // the label already says «+ N more» when it carries both the number and the first material
+      const labelHasCount = !!label && !!str(d?.rfq_ref ?? d?.ref_no) && !!name
+      if (count !== null && count > 1 && !labelHasCount) parts.push(materials(count, l))
+      if (until) parts.push(pick({ ar: `آخر موعد للتسعير ${until}`, en: `Pricing closes ${until}`, ur: `قیمت دینے کی آخری تاریخ ${until}` }))
       return parts.join(' · ')
     }
     case 'rfq_offer': {
@@ -457,7 +465,10 @@ function body(key: string, d: any, l: NotifLocale): string | null {
 /** Title template; null when there is none (or a key it needs is missing). */
 function title(key: string, d: any, l: NotifLocale): string | null {
   if (key === 'new_rfq' && (d?.only_new === true || d?.only_new === 'true'))
-    return { ar: 'أُضيفت مواد تناسبك إلى طلب تسعير', en: 'Materials in your specialty were added to a request', ur: 'درخواست میں آپ کے شعبے کی اشیاء شامل کی گئیں' }[l]
+    return { ar: 'أُضيفت مواد تناسبك إلى طلب تسعير', en: 'Materials that match what you sell were added to a request', ur: 'درخواست میں آپ کی فروخت سے مماثل اشیاء شامل کی گئیں' }[l]
+  // P1-A: the city in the title when the server sends it («طلب تسعير جديد في الرياض»)
+  if (key === 'new_rfq' && str(d?.city))
+    return { ar: `طلب تسعير جديد في ${str(d?.city)}`, en: `New price request in ${str(d?.city)}`, ur: `${str(d?.city)} میں قیمت کی نئی درخواست` }[l]
   if (key === 'payment_confirmed' && str(d?.by) === 'supplier')
     return { ar: 'سجّل المورد استلام المبلغ', en: 'The supplier recorded receiving the payment', ur: 'سپلائر نے رقم کی وصولی درج کی' }[l]
   if (key === 'team_question' || key === 'new_message') {

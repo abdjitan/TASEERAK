@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import Logo from '@/components/shared/Logo'
 import LanguageSwitcher from '@/components/shared/LanguageSwitcher'
 import { useTranslation } from '@/i18n'
-import { getSubCategoryLabel, getProductLabel, getUnitLabel, getRegionLabel, SUB_CATEGORIES, detectSubCategory } from '@/types'
+import { getProductLabel, getUnitLabel, getRegionLabel, SUB_CATEGORIES, detectSubCategory } from '@/types'
 import { rfqDisplayName } from '@/lib/rfqName'
 import AppShell from '@/components/shared/AppShell'
 import { getNav } from '@/lib/nav'
@@ -29,7 +29,7 @@ import { clearAllLocalDrafts } from '@/lib/localDraft'
 import Glyph from '@/components/shared/Glyph'
 import { daysText, arMaterials, arCount, timeAgo } from '@/lib/text'
 import { askConfirm } from '@/lib/askConfirm'
-import { Check, ChevronDown, ChevronUp, Star, X, Inbox, Hourglass, Truck, Wallet, MapPin, Clock, Package, Pencil, Tag, UserPlus, Zap, Lightbulb, ShieldCheck, ArrowLeft, ArrowRight, CircleCheck, Circle } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, Star, X, Inbox, Hourglass, Truck, Wallet, MapPin, Clock, Package, Pencil, Tag, UserPlus, Zap, Lightbulb, ShieldCheck, ArrowLeft, ArrowRight } from 'lucide-react'
 import { realtimeTopic } from '@/lib/realtimeTopic'
 
 const txt = {
@@ -38,7 +38,7 @@ const txt = {
     logout: 'خروج', openRfqs: 'بانتظار تسعيرك', pendingOffers: 'عروض بانتظار قرار المشتري',
     acceptedOffers: 'عروض اختيرت', revenue: 'بحاجة لردّك',
     tabRfqs: 'طلبات التسعير', tabOffers: 'عروضي',
-    noRfqs: 'لا توجد طلبات مفتوحة الآن', noRfqsSub: 'تأكّد من اكتمال تخصصاتك وموقعك، وسننبّهك فور وصول أول طلب مطابق.',
+    noRfqs: 'لا توجد طلبات مفتوحة الآن', noRfqsSub: 'تأكّد من اكتمال ما تبيعه وموقعك، وسننبّهك فور وصول أول طلب مطابق.',
     noOffers: 'لم ترسل أي عرض بعد', noOffersSub: 'تصفّح طلبات التسعير وأرسل عرضك الأول.',
     submitOffer: 'سعّر الآن', offerSubmitted: 'أُرسل عرضك', accepted: 'اختيرت', rejected: 'لم تُختر', pending: 'بانتظار قرار المشتري',
     day: 'يوم', offer: 'عرض', loading: 'جارٍ التحميل...',
@@ -49,7 +49,7 @@ const txt = {
     logout: 'Logout', openRfqs: 'Waiting for your price', pendingOffers: 'Waiting for the buyer',
     acceptedOffers: 'Chosen offers', revenue: 'Need your reply',
     tabRfqs: 'Price requests', tabOffers: 'My Offers',
-    noRfqs: 'No open requests', noRfqsSub: 'Make sure your specialties and location are complete; we will alert you as soon as the first matching request arrives.',
+    noRfqs: 'No open requests', noRfqsSub: 'Make sure what you sell and your location are complete; we will alert you as soon as the first matching request arrives.',
     noOffers: 'No offers submitted yet', noOffersSub: 'Browse price requests and send your first offer',
     submitOffer: 'Price now', offerSubmitted: 'Offer sent', accepted: 'Chosen', rejected: 'Not chosen', pending: 'Waiting for the buyer',
     day: 'days', offer: 'offer', loading: 'Loading...',
@@ -60,13 +60,22 @@ const txt = {
     logout: 'لاگ آؤٹ', openRfqs: 'آپ کی قیمت کی منتظر', pendingOffers: 'خریدار کے فیصلے کی منتظر',
     acceptedOffers: 'منتخب آفرز', revenue: 'آپ کے جواب کی منتظر',
     tabRfqs: 'قیمت کی درخواستیں', tabOffers: 'میری آفرز',
-    noRfqs: 'کوئی کھلی درخواست نہیں', noRfqsSub: 'یقینی بنائیں کہ آپ کے تخصصات اور مقام مکمل ہیں؛ پہلی مماثل درخواست آتے ہی ہم آپ کو بتائیں گے۔',
+    noRfqs: 'کوئی کھلی درخواست نہیں', noRfqsSub: 'یقینی بنائیں کہ آپ کی فروخت کی اشیاء اور مقام مکمل ہیں؛ پہلی مماثل درخواست آتے ہی ہم آپ کو بتائیں گے۔',
     noOffers: 'ابھی تک کوئی آفر نہیں', noOffersSub: 'درخواستیں دیکھیں اور پہلی آفر بھیجیں',
     submitOffer: 'ابھی قیمت دیں', offerSubmitted: 'آفر بھیج دی گئی', accepted: 'منتخب', rejected: 'منتخب نہیں ہوئی', pending: 'خریدار کے فیصلے کی منتظر',
     day: 'دن', offer: 'آفر', loading: 'لوڈ ہو رہا ہے...',
     sar: 'ریال',
   },
 }
+
+// P1-F «ما عندي»: the same quick reasons as the request page's hide dialog (the Arabic text is what is stored)
+const DISMISS_REASONS: { ar: string; en: string; ur: string }[] = [
+  { ar: 'المواد غير متوفرة لدي', en: 'I do not have these materials', ur: 'یہ مال میرے پاس دستیاب نہیں' },
+  { ar: 'الموقع بعيد عن نطاق توصيلي', en: 'Outside my delivery area', ur: 'میرے ڈیلیوری علاقے سے باہر' },
+  { ar: 'الكمية صغيرة', en: 'The quantity is small', ur: 'مقدار کم ہے' },
+  { ar: 'خارج تخصصي', en: 'Not what I sell', ur: 'میری فروخت میں شامل نہیں' },
+  { ar: 'المهلة قصيرة', en: 'The deadline is short', ur: 'مہلت کم ہے' },
+]
 
 export default function SupplierDashboard() {
   const { locale, dir } = useTranslation()
@@ -139,7 +148,24 @@ export default function SupplierDashboard() {
   const [rfqFilter, setRfqFilter] = useState('toprice') // all | toprice | expiring
   const [hasSpecialties, setHasSpecialties] = useState(true)
   const [hasSectors, setHasSectors] = useState(true)
-  const [showMoreBanners, setShowMoreBanners] = useState(false) // باقي التنبيهات خلف «عرض المزيد»
+  const [showMoreSteps, setShowMoreSteps] = useState(false) // P1-F: the other steps behind «خطوات أخرى»
+  // P1-F: «ما عندي» on a card: which card shows its one-tap reasons, and which one is being hidden
+  const [dismissFor, setDismissFor] = useState<string | null>(null)
+  const [dismissingId, setDismissingId] = useState<string | null>(null)
+  const [actingId, setActingId] = useState<string | null>(null)
+  // can_submit_quote (migration 125): the review never blocks pricing; a missing contact check or profile does
+  const [canQuote, setCanQuote] = useState<boolean | null>(null)
+  useEffect(() => {
+    Promise.resolve(createClient().rpc('can_submit_quote')).then(({ data, error }: any) => { if (!error) setCanQuote(data === true) }, () => {})
+  }, [])
+  // P1-F: «نشاطي» folded by default (per device)
+  const [activityOpen, setActivityOpen] = useState(false)
+  useEffect(() => { try { setActivityOpen(localStorage.getItem('tsk_sup_activity_open') === '1') } catch {} }, [])
+  function toggleActivity() {
+    const v = !activityOpen
+    setActivityOpen(v)
+    try { localStorage.setItem('tsk_sup_activity_open', v ? '1' : '0') } catch {}
+  }
   // round-6 UX-111: «منشأتي غير مسجّلة» hides the VAT question on this device
   // round-7 UX-155: the answer lives on the server (profiles.vat_declared_unregistered_at through
   // declare_vat_unregistered()); this device's old answer stays as a fallback until that migration is live
@@ -205,6 +231,7 @@ export default function SupplierDashboard() {
       const actPromise = Promise.resolve(supabase.rpc('acting_uid')).then((x: any) => (x?.data as string) || session.user.id).catch(() => session.user.id)
       const actId: string = snap?.actId || await actPromise
       setIsMember(actId !== session.user.id)
+      setActingId(actId)
       // a company with team members: names for «أرسله …» (fails quietly for an independent seller)
       Promise.resolve(supabase.rpc('list_company_team')).then(({ data }: any) => {
         const members = (data?.ok && Array.isArray(data.members)) ? data.members : []
@@ -448,6 +475,39 @@ export default function SupplierDashboard() {
     toast.success(L('The request is back in your list.', 'درخواست آپ کی فہرست میں واپس آ گئی۔', 'عاد الطلب إلى قائمتك.'))
   }
 
+  // P1-F: «ما عندي» hides a request in one tap with its reason: the same rfq_dismissals row the request
+  // page writes (handleDismiss there), under the acting company for a team member. The Arabic reason is
+  // stored whatever the reader's language, so the reasons can later become rules (study §4).
+  async function quickDismiss(r: any, reason: string | null) {
+    if (dismissingId) return
+    setDismissingId(r.id)
+    try {
+      const supabase = createClient()
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) return
+      const actId: string = actingId || await Promise.resolve(supabase.rpc('acting_uid')).then((x: any) => (x?.data as string) || session.user.id, () => session.user.id)
+      const { error } = await supabase.from('rfq_dismissals').insert({ rfq_id: r.id, supplier_id: actId, reason })
+      // already hidden (unique row) counts as done
+      if (error && (error as any).code !== '23505') {
+        toast.error(L('Could not hide this request — please try again.', 'یہ درخواست چھپائی نہیں جا سکی، دوبارہ کوشش کریں۔', 'تعذّر إخفاء هذا الطلب، حاول مرة أخرى.'))
+        return
+      }
+      try { localStorage.removeItem(`tsk_offer_draft_${actId}_${r.id}`) } catch {}
+      writePageCache('sup_' + session.user.id, null)
+      setDismissFor(null)
+      setOpenRfqs(list => list.filter((x: any) => x.id !== r.id))
+      setHiddenRfqs(list => [r, ...list.filter((x: any) => x.id !== r.id)])
+      toast(L('Request hidden.', 'درخواست چھپا دی گئی۔', 'أُخفي الطلب.'), {
+        duration: 6000,
+        action: { label: L('Undo', 'واپس', 'تراجع'), onClick: () => { unhideRfq(r) } },
+      })
+    } catch {
+      toast.error(L('Could not hide this request because of the connection — try again.', 'کنکشن کی وجہ سے درخواست چھپائی نہیں جا سکی، دوبارہ کوشش کریں۔', 'تعذّر إخفاء الطلب بسبب الاتصال، حاول مرة أخرى.'))
+    } finally {
+      setDismissingId(null)
+    }
+  }
+
   async function handleSignOut() {
     if (!(await askConfirm(L('Sign out? Unsent drafts saved on this device will be deleted.', 'لاگ آؤٹ کریں؟ اس ڈیوائس پر محفوظ نہ بھیجے گئے مسودے حذف ہو جائیں گے۔', 'تسجيل الخروج؟ ستُحذف المسودات غير المرسلة المحفوظة على هذا الجهاز.'), { okLabel: L('Sign out', 'لاگ آؤٹ', 'تسجيل الخروج'), cancelLabel: L('Go back', 'واپس', 'تراجع') }))) return
     const supabase = createClient()
@@ -538,15 +598,6 @@ export default function SupplierDashboard() {
     for (const it of its) { const n = sectionName(it?.sector || rfq?.sector, it?.sub_category, it?.product_name); if (n) return n }
     return sectionName(rfq?.sector, rfq?.sub_category, rfq?.product_name)
   }
-  // UX-169: how many of my materials in this request already have a saved price
-  // round-4 UX-065: a line has a saved price for its product or its category, in its unit, for this region or any region
-  const hasSaved = (name: string, unit: string, region: string) => savedNames.has(`${name}__${unit}__`) || (!!region && savedNames.has(`${name}__${unit}__${region}`))
-  const savedOf = (rfq: any): { have: number; of: number } => {
-    const lines: any[] = Array.isArray(rfq._myLines) ? rfq._myLines : []
-    // round-8 UX-025: exact matches only (the same material); a category price is offered line by line on the pricing page
-    const have = lines.filter((l: any) => hasSaved(l.product_name, l.unit || '', rfq.region || '')).length
-    return { have, of: lines.length }
-  }
   // round-4 UX-188: an estimated value from the market index, when known
   // round-6 UX-014: summed from what buyers pay (no VAT added on top); UX-111: how many of my materials it covers
   const estimateInfo = (rfq: any): { sum: number; known: number; of: number } => {
@@ -632,10 +683,13 @@ export default function SupplierDashboard() {
     ...(kindCompany && profile.provider_type !== 'retail_shop' ? [{ key: 'branches', required: false, ok: branchCount > 0, href: '/supplier/branches',
       label: L('Add your branches (optional)', 'اپنی شاخیں شامل کریں (اختیاری)', 'أضف فروعك (اختياري)') }] : []),
   ]
-  const setupDone = setupSteps.filter(s => s.ok).length
   const requiredMissing = setupSteps.filter(s => s.required && !s.ok)
-  const showSetup = setupSteps.length > 0 && setupDone < setupSteps.length && (requiredMissing.length > 0 || !setupHidden)
-  const setupPct = setupSteps.length ? Math.round((setupDone / setupSteps.length) * 100) : 100
+  // round-7 UX-150: «تنتهي قريباً» = not priced by me yet, the nearest deadline first (next-step card + filter)
+  const expiringList = openRfqs
+    .filter((r: any) => { if (offeredRfqIds.has(r.id)) return false; const u = deadlineUrgency(r.expires_at); return u === 'soon' || u === 'critical' })
+    .sort((a: any, b: any) => new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime())
+  // an e-mail or a mobile is confirmed (one of the ways can_submit_quote lets a seller price)
+  const contactOk = !!(user?.email_confirmed_at || user?.phone_confirmed_at)
   const ArrowFwd = dir === 'rtl' ? ArrowLeft : ArrowRight
   const scrollToList = () => document.getElementById('sup-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const goRequests = () => { setTab('rfqs'); setRfqFilter('toprice'); scrollToList() }
@@ -655,13 +709,13 @@ export default function SupplierDashboard() {
       onSignOut={handleSignOut}
       dir={dir}
     >
-      <div className="max-w-6xl mx-auto">
+      <div className="max-w-4xl mx-auto">
         {welcome && (
           <div role="status" className="mb-5 flex items-start justify-between gap-3 rounded-2xl p-4 border border-emerald-200 bg-emerald-50 text-emerald-900 animate-fade-in">
             {/* round-8 UX-136: say what the setup achieved: how many open requests match now */}
             <span className="font-bold"><Glyph e="✅" /> {toPrice.length > 0
               ? L(`Your profile is complete. Your choices now match ${toPrice.length} open request${toPrice.length === 1 ? '' : 's'}; start pricing below.`, `آپ کی پروفائل مکمل ہو گئی۔ آپ کے انتخاب اب ${toPrice.length} کھلی درخواستوں سے مماثل ہیں، نیچے قیمت دینا شروع کریں۔`, `اكتمل ملفك. تطابق اختياراتك الآن ${arCount(toPrice.length, 'طلباً مفتوحاً واحداً', 'طلبين مفتوحين', 'طلبات مفتوحة', 'طلباً مفتوحاً')}، ابدأ بتسعيرها أدناه.`)
-              : L('Your profile is complete. We will alert you as soon as a request matching your specialties arrives.', 'آپ کی پروفائل مکمل ہو گئی۔ آپ کے تخصصات سے مماثل درخواست آتے ہی ہم آپ کو بتائیں گے۔', 'اكتمل ملفك. سننبّهك فور وصول طلب مطابق لتخصصاتك.')}</span>
+              : L('Your profile is complete. We will alert you as soon as a request matching what you sell arrives.', 'آپ کی پروفائل مکمل ہو گئی۔ آپ کی فروخت سے مماثل درخواست آتے ہی ہم آپ کو بتائیں گے۔', 'اكتمل ملفك. سننبّهك فور وصول طلب يطابق ما تبيعه.')}</span>
             <button type="button" onClick={() => setWelcome(false)} className="w-11 h-11 -m-2 grid place-items-center shrink-0 text-emerald-700" aria-label={L('Close', 'بند کریں', 'إغلاق')}><X className="w-4 h-4" aria-hidden /></button>
           </div>
         )}
@@ -741,302 +795,158 @@ export default function SupplierDashboard() {
           )
         })()}
 
-        {/* ── Today at a glance: four tiles, each opens its own list ── */}
-        {(() => {
-          const tiles: { key: string; icon: any; value: string; label: string; sub: string; hot: boolean; onClick?: () => void; href?: string }[] = [
-            { key: 'new', icon: Inbox, value: String(toPrice.length), hot: toPrice.length > 0, onClick: goRequests,
-              label: L('Waiting for your price', 'آپ کی قیمت کی منتظر', 'تنتظر تسعيرك'),
-              sub: freshCount ? L(`${freshCount} new`, `${freshCount} نئی`, `منها ${freshCount} ${freshCount === 1 ? 'جديد' : 'جديدة'}`) : (isIndep ? L('Match what you price', 'آپ کی اشیاء سے مماثل', 'تطابق ما تسعّره') : L('Match what you sell', 'آپ کی فروخت سے مماثل', 'تطابق ما تبيعه')) },
-            { key: 'pending', icon: Hourglass, value: String(pending), hot: false, onClick: () => goOffers('pending'),
-              label: t.pendingOffers, sub: L('Your sent offers', 'آپ کی بھیجی گئی آفرز', 'عروضك المرسلة') },
-            // deals after the award stay with the account owner: a team member sees the offers that need a reply instead
-            isMember
-              ? { key: 'reply', icon: Zap, value: String(replyCount), hot: replyCount > 0, onClick: () => goOffers('reply'),
-                label: t.revenue, sub: L('Questions and discounts', 'سوالات اور رعایتیں', 'أسئلة وطلبات خصم') }
-              : { key: 'deals', icon: Truck, value: String(dealsNeedingMe), hot: dealsNeedingMe > 0, href: '/supplier/deals',
-                label: L('Deals needing your action', 'آپ کی کارروائی کے منتظر سودے', 'صفقات تنتظر إجراءك'), sub: L('Delivery, payment, problems', 'ڈیلیوری، ادائیگی، مسائل', 'تسليم، دفع، بلاغات') },
-            { key: 'sales', icon: Wallet, value: thisMonth.sales ? thisMonth.sales.toLocaleString('en-US') : '0', hot: false, onClick: () => goOffers('won'),
-              label: `${L('Sales this month', 'اس ماہ کی فروخت', 'مبيعات هذا الشهر')} ${vatTag}`, sub: t.sar },
-          ]
-          return (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5 stagger">
-              {tiles.map(tl => {
-                const Ico = tl.icon
-                const cls = `group text-start flex flex-col justify-between gap-2 min-h-[112px] rounded-2xl p-4 border bg-white shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all ${tl.hot ? 'border-[#D4A543] ring-1 ring-[#D4A543]/25' : 'border-gray-100'}`
-                const inner = (
-                  <>
-                    <div className="flex items-start justify-between gap-2">
-                      <span className={`grid place-items-center w-10 h-10 rounded-xl ${tl.hot ? 'text-[#071827]' : 'text-[#0B2438] bg-[#0B2438]/[0.06]'}`} style={tl.hot ? { background: 'linear-gradient(135deg,#F5C55B,#D4A543)' } : undefined}><Ico className="w-5 h-5" aria-hidden /></span>
-                      <span className="text-2xl font-extrabold tabular-nums text-[#0B2438] truncate">{tl.value}</span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-[#0B2438] leading-snug">{tl.label}</div>
-                      <div className="text-[12px] text-gray-500 truncate">{tl.sub}</div>
-                    </div>
-                  </>
-                )
-                return tl.href
-                  ? <Link key={tl.key} href={tl.href} className={cls}>{inner}</Link>
-                  : <button key={tl.key} type="button" onClick={tl.onClick} className={cls}>{inner}</button>
-              })}
-            </div>
-          )
-        })()}
-
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6 lg:items-start">
-        <div className="min-w-0">
-        {(() => {
-          const waiting = myOffers.filter(needsMe)
-          if (!waiting.length) return null
-          const n = waiting.length
-          return (
-            <div role="status" className="mb-5 rounded-2xl p-4 sm:p-5 border-2 border-[#D4A543] bg-white shadow-sm animate-fade-in">
-              <div className="font-extrabold text-[#0B2438] mb-3"><Glyph e="🔔" /> {L(`The buyer is waiting for your reply on ${n === 1 ? 'one offer' : n + ' offers'}`, `خریدار ${n} آفر پر آپ کے جواب کا منتظر ہے`, `المشتري ينتظر ردّك على ${arCount(n, 'عرض واحد', 'عرضين', 'عروض', 'عرضاً')}`)}</div>
-              <div className="space-y-2">
-                {waiting.slice(0, 5).map((o: any) => {
-                  const disc = offerHasOpenDiscount(o)
-                  const priceGone = !disc && !offerHasOpenQuestion(o) && offerPriceExpired(o)
-                  return (
-                    <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#D4A543]/10 px-3 py-2">
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-[#0B2438] truncate">{o.rfq ? cardTitle(o.rfq) : '—'}</div>
-                        <div className="text-[13px] text-gray-700">{disc
-                          ? L(`The buyer asked for a discount — reply by ${formatDateTime(o.reduction_deadline)}`, `خریدار نے رعایت مانگی — ${formatDateTime(o.reduction_deadline)} تک جواب دیں`, `طلب المشتري خصماً، والمهلة حتى ${formatDateTime(o.reduction_deadline)}`)
-                          : priceGone ? L('Your price commitment has ended: renew the price so your offer can still be chosen', 'قیمت کی پابندی ختم ہو گئی: قیمت کی تجدید کریں تاکہ آپ کی آفر منتخب ہو سکے', 'انتهت صلاحية سعرك، فجدّد السعر ليبقى عرضك قابلاً للاختيار')
-                          : L('A question from the buyer', 'خریدار کا سوال', 'سؤال من المشتري')}</div>
-                      </div>
-                      <Link href={`/supplier/dashboard/rfq/${o.rfq_id}`} className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-extrabold text-[#071827] shrink-0" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>{priceGone ? L('Renew the price', 'قیمت کی تجدید کریں', 'جدّد السعر') : L('Reply now', 'ابھی جواب دیں', 'ردّ الآن')}</Link>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })()}
         {isMember && (
           <div className="rounded-xl px-4 py-2.5 mb-4 text-sm border flex flex-wrap items-center justify-between gap-2" style={{ background: '#0B24380A', borderColor: '#0B243826', color: '#0B2438' }}>
-            <span><Glyph e="👥" /> {locale === 'en' ? 'You are working on behalf of' : locale === 'ur' ? 'آپ اس کمپنی کی جانب سے کام کر رہے ہیں:' : 'تعمل باسم'} <b>{companyName}</b></span>
-            <Link href="/supplier/team" className="inline-flex items-center min-h-[44px] text-xs font-bold underline">{locale === 'en' ? 'Team' : locale === 'ur' ? 'ٹیم' : 'فريق العمل'}</Link>
+            <span><Glyph e="👥" /> {L('You are working on behalf of', 'آپ اس کمپنی کی جانب سے کام کر رہے ہیں:', 'تعمل باسم')} <b>{companyName}</b></span>
+            <Link href="/supplier/team" className="inline-flex items-center min-h-[44px] text-xs font-bold underline">{L('Team', 'ٹیم', 'فريق العمل')}</Link>
           </div>
         )}
-        {/* التنبيهات: نعرض «الخطوة التالية» الأعلى أولوية فقط، والباقي خلف «عرض المزيد» — كي لا تُدفع قائمة الطلبات أسفل الشاشة على الجوال */}
+        {/* P1-A / study 3.2: under review never blocks pricing (can_submit_quote, migration 125): say so, or say exactly what blocks it */}
+        {profile?.verification_status === 'pending' && !isMember && (
+          <div role="status" className="mb-4 flex items-start gap-2.5 rounded-2xl px-4 py-3 border border-[#0B2438]/15 bg-[#0B2438]/[0.03] text-[13px] text-[#0B2438] leading-relaxed animate-fade-in">
+            <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-[#8F6820]" aria-hidden />
+            <span>{crRequired
+              ? L('Your account is under review. The review does not stop you from pricing, but the commercial registration is required before you send an offer.', 'آپ کا اکاؤنٹ زیر جائزہ ہے۔ جائزہ آپ کو قیمت دینے سے نہیں روکتا، لیکن آفر بھیجنے سے پہلے تجارتی رجسٹریشن ضروری ہے۔', 'حسابك قيد المراجعة. المراجعة لا تمنعك من التسعير، لكن السجل التجاري مطلوب قبل إرسال أي عرض.')
+              : canQuote === false && !contactOk
+                ? L('Your account is under review. The review does not stop you from pricing, but you must confirm your email or verify your mobile before you send an offer.', 'آپ کا اکاؤنٹ زیر جائزہ ہے۔ جائزہ آپ کو قیمت دینے سے نہیں روکتا، لیکن آفر بھیجنے سے پہلے اپنی ای میل یا موبائل کی تصدیق کریں۔', 'حسابك قيد المراجعة. المراجعة لا تمنعك من التسعير، لكن يلزم أن تؤكد بريدك الإلكتروني أو توثّق جوالك قبل إرسال أي عرض.')
+                : canQuote === false
+                  ? L('Your account is under review. The review does not stop you from pricing, but you must set your city and what you sell before you send an offer.', 'آپ کا اکاؤنٹ زیر جائزہ ہے۔ جائزہ آپ کو قیمت دینے سے نہیں روکتا، لیکن آفر بھیجنے سے پہلے اپنا شہر اور اپنی فروخت کی اشیاء مقرر کریں۔', 'حسابك قيد المراجعة. المراجعة لا تمنعك من التسعير، لكن يلزم أن تحدد مدينتك وما تبيعه قبل إرسال أي عرض.')
+                  : L('Your account is under review, and you can price requests now. Once it is reviewed your offers carry the «Verified» badge and the requests reserved for verified sellers reach you too. The review usually takes 24 hours.', 'آپ کا اکاؤنٹ زیر جائزہ ہے، اور آپ ابھی درخواستوں کی قیمت دے سکتے ہیں۔ جائزے کے بعد آپ کی آفرز پر «تصدیق شدہ» نشان آئے گا اور صرف تصدیق شدہ سپلائرز کی درخواستیں بھی آپ تک پہنچیں گی۔ جائزے میں عموماً 24 گھنٹے لگتے ہیں۔', 'حسابك قيد المراجعة، ويمكنك تسعير الطلبات الآن. بعد المراجعة تظهر شارة «موثّق» على عروضك، وتصلك أيضاً الطلبات المخصّصة للموردين الموثّقين. تستغرق المراجعة عادةً 24 ساعة.')}
+              {' '}{canQuote === false && !crRequired && <Link href={contactOk ? '/onboarding' : '/settings'} className="font-bold underline">{contactOk ? L('Complete now', 'ابھی مکمل کریں', 'أكمل الآن') : L('Confirm now', 'ابھی تصدیق کریں', 'أكّد الآن')}</Link>}
+            </span>
+          </div>
+        )}
+
+        {/* ── P1-F: one prioritised «الخطوة التالية» card (replaces the banners and the set-up checklist) ──
+            order: a deal or a buyer waiting on me → what blocks pricing → requests ending soon without my price
+            → a declined verification → the optional set-up items (hidden with «لاحقاً») */}
         {(() => {
-          const banners: { key: string; node: any }[] = []
-          // round-5 UX-007: no commercial registration = no pricing: the first banner, before anything else.
-          // A team member cannot add it: he is told the account owner must.
-          // round-6 UX-035: without the location and what he sells no request arrives at all, so that step comes first;
-          // when both are missing, one card with the two steps in order
-          const needsSetup = !!profile && !profile.region && !isMember
-          if (needsSetup && crRequired) banners.push({ key: 'setup2', node: (
-            <div role="status" className="rounded-2xl p-5 border-2 bg-white" style={{ borderColor: '#D4A543' }}>
-              <div className="font-extrabold text-[#071827] mb-3">{L('Two steps to start receiving and pricing requests', 'درخواستیں وصول کرنے اور قیمت دینے کے لیے دو قدم', 'خطوتان لتصلك الطلبات وتبدأ التسعير')}</div>
-              <ol className="space-y-3">
-                <li className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#0B2438]">{L('1. Complete your profile (your location and what you sell) so requests reach you', '1۔ اپنی پروفائل مکمل کریں (آپ کا مقام اور آپ کیا بیچتے ہیں) تاکہ درخواستیں آپ تک پہنچیں', '1. أكمل ملفك (موقعك وما تبيعه) لتصلك الطلبات')}</span>
-                  <Link href="/onboarding" className="inline-flex items-center gap-1 min-h-[44px] px-5 rounded-xl text-sm font-extrabold text-[#071827]" style={{ background: '#D4A543' }}>{L('Complete now', 'ابھی مکمل کریں', 'أكمل ملفك الآن')} <span aria-hidden="true">{FWD}</span></Link>
-                </li>
-                <li className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-[#0B2438]">{L('2. Add the commercial registration to start pricing', '2۔ قیمت دینا شروع کرنے کے لیے تجارتی رجسٹریشن شامل کریں', '2. أضف السجل التجاري لتبدأ التسعير')}</span>
-                  <Link href="/settings?tab=docs" className="inline-flex items-center gap-1 min-h-[44px] px-5 rounded-xl text-sm font-bold text-[#0B2438] border border-[#0B2438]/30 bg-white">{L('Add the registration', 'رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link>
-                </li>
-              </ol>
-            </div>
-          ) })
-          if (needsSetup && !crRequired) banners.push({ key: 'onboarding', node: (
-            <Link href="/onboarding" className="block rounded-2xl p-5 border-2 hover:shadow-lg transition-all" style={{ borderColor: '#D4A543', background: 'linear-gradient(120deg,#fff7ed,#ffffff)' }}>
-              <div className="flex items-start gap-3">
-                <span className="text-3xl shrink-0"><Glyph e="🔒" /></span>
-                <div className="flex-1">
-                  <div className="font-extrabold text-sm" style={{ color: '#8F6820' }}><Glyph e="⚠" /> {L('Complete your profile to receive requests', 'درخواستیں وصول کرنے کے لیے اپنی پروفائل مکمل کریں', 'أكمل ملفك لاستلام الطلبات')}</div>
-                  <div className="text-[13px] text-gray-600 mt-1 leading-relaxed">{L("Without your location and what you sell you won't appear to buyers and won't receive any requests. One minute is enough.", 'اپنے مقام اور آپ کیا بیچتے ہیں، اس کے بغیر آپ خریداروں کو نظر نہیں آئیں گے اور کوئی درخواست موصول نہیں ہوگی۔ ایک منٹ کافی ہے۔', 'بدون موقعك وما تبيعه لن تظهر للمشترين ولن تصلك أي طلبات. دقيقة واحدة تكفي.')}</div>
-                  <span className="inline-flex items-center gap-1 mt-2.5 min-h-[44px] text-sm font-bold text-[#071827] px-4 rounded-xl" style={{ background: '#D4A543' }}>{L('Complete now', 'ابھی مکمل کریں', 'أكمل ملفك الآن')} <span aria-hidden="true">{FWD}</span></span>
-                </div>
-              </div>
-            </Link>
-          ) })
-          if (crRequired && !(needsSetup && crRequired)) banners.push({ key: 'cr', node: (
-            <div role="status" className="rounded-2xl p-5 border-2 bg-white" style={{ borderColor: '#D4A543' }}>
-              <div className="flex items-start gap-3">
-                <span className="text-2xl shrink-0 text-[#8F6820]"><Glyph e="🔒" /></span>
-                <div className="flex-1 min-w-0">
-                  {isMember ? (
-                    <div className="font-bold text-sm text-[#071827] leading-relaxed">{L('The account owner must add the commercial registration before pricing.', 'قیمت دینے سے پہلے اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی۔', 'يلزم أن يضيف مالك الحساب السجل التجاري قبل التسعير.')}</div>
-                  ) : (
-                    <>
-                      <div className="font-extrabold text-[#071827]">{L('Add your commercial registration to start pricing', 'قیمت دینا شروع کرنے کے لیے اپنی تجارتی رجسٹریشن شامل کریں', 'أضف سجلك التجاري لتبدأ التسعير')}</div>
-                      <div className="text-[13px] text-gray-700 mt-1 leading-relaxed">{L('Companies and shops price with their commercial registration number (the unified national number of the business: 10 digits starting with 7). You can browse requests meanwhile.', 'کمپنیاں اور دکانیں اپنے تجارتی رجسٹریشن نمبر (ادارے کا متحدہ قومی نمبر: 7 سے شروع ہونے والے 10 ہندسے) کے ساتھ قیمت دیتی ہیں۔ اس دوران آپ درخواستیں دیکھ سکتے ہیں۔', 'تسعّر الشركات والمحلات برقم سجلها التجاري (الرقم الوطني الموحد للمنشأة: 10 أرقام تبدأ بالرقم 7)، ويمكنك تصفّح الطلبات في أثناء ذلك.')}</div>
-                      <Link href="/settings?tab=docs" className="inline-flex items-center gap-1 mt-3 min-h-[44px] px-5 rounded-xl text-sm font-extrabold text-[#071827]" style={{ background: '#D4A543' }}>
-                        {L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')} <span aria-hidden="true">{FWD}</span>
-                      </Link>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) })
-          // UX-093: the next step depends on the seller kind (an independent seller has no CR to upload),
-          // a gold main action and a way to reach support
-          // UX-138: company banners (verification, VAT, specialties) are the owner's, not a team member's
-          if (profile?.verification_status === 'rejected' && !isMember) banners.push({ key: 'rejected', node: (
-            <div className="bg-warn-bg border border-warn-border rounded-2xl p-5">
-              {/* round-7 UX-074: only the verification request was declined; the account works as usual */}
-              <div className="flex items-start gap-3 mb-3">
-                <span className="text-2xl text-[#8F6820]"><Glyph e="⚠" /></span>
-                <div>
-                  <div className="font-bold text-[#071827] mb-1">{L('The verification request was not accepted', 'تصدیق کی درخواست قبول نہیں ہوئی', 'لم يُقبل طلب التوثيق')}</div>
-                  <div className="text-sm text-[#6C531F] leading-relaxed">{sellerKindOf(profile?.provider_type) === 'independent'
-                    ? L('Your account works as usual. Review the reason below and update your details, and we will review them again.', 'آپ کا اکاؤنٹ معمول کے مطابق کام کر رہا ہے۔ نیچے وجہ دیکھیں اور اپنی تفصیلات اپ ڈیٹ کریں، ہم دوبارہ جائزہ لیں گے۔', 'حسابك يعمل كالمعتاد. راجِع السبب أدناه وحدّث بياناتك، وسنراجعها من جديد.')
-                    : L('The commercial registration verification request was not accepted. Your account works as usual, and you can upload a clearer copy of the certificate to get the «Verified» badge.', 'تجارتی رجسٹریشن کی تصدیق کی درخواست قبول نہیں ہوئی۔ آپ کا اکاؤنٹ معمول کے مطابق کام کر رہا ہے، اور «تصدیق شدہ» نشان کے لیے آپ سرٹیفکیٹ کی زیادہ واضح کاپی اپ لوڈ کر سکتے ہیں۔', 'لم يُقبل طلب توثيق السجل التجاري. حسابك يعمل كالمعتاد، ويمكنك رفع نسخة أوضح من الشهادة للحصول على شارة «موثّق».')}</div>
-                  {profile?.rejection_reason && (
-                    <div className="mt-2 bg-white/70 rounded-lg px-3 py-2 text-sm text-[#071827] font-medium">
-                      <Glyph e="📋" /> {L('Reason: ', 'وجہ: ', 'السبب: ')}{profile.rejection_reason}
-                    </div>
-                  )}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Link href={sellerKindOf(profile?.provider_type) === 'independent' ? '/settings' : '/settings?tab=docs'} className="inline-flex items-center min-h-[44px] text-sm px-5 rounded-xl font-extrabold text-[#071827]" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>
-                  {sellerKindOf(profile?.provider_type) === 'independent' ? L('Update my details', 'میری تفصیلات اپ ڈیٹ کریں', 'تحديث بياناتي') : L('Upload a clearer copy', 'زیادہ واضح کاپی اپ لوڈ کریں', 'ارفع نسخة أوضح')}
-                </Link>
-                <Link href="/support" className="inline-flex items-center min-h-[44px] text-sm px-5 rounded-xl font-bold text-white" style={{ background: '#0B2438' }}>
-                  {L('Contact support', 'سپورٹ سے رابطہ کریں', 'تواصل مع الدعم')}
-                </Link>
-              </div>
-            </div>
-          ) })
-          // حدّد تخصصاتك الدقيقة
-          if (!isMember && !hasSpecialties && !hasSectors && profile?.verification_status !== 'rejected') banners.push({ key: 'specialties', node: (
-            <Link href="/supplier/specialties" className="block bg-gradient-to-l from-[#D4A543]/10 to-[#0B2438]/5 border-2 border-[#D4A543]/30 rounded-2xl p-5 hover:shadow-md transition-all">
-              <div className="flex items-center gap-4">
-                <div className="text-3xl"><Glyph e="🎯" /></div>
-                <div className="flex-1">
-                  <div className="font-bold" style={{ color: '#0B2438' }}>{L('Set your specialties to receive the requests that match what you sell', 'اپنے تخصصات مقرر کریں تاکہ آپ کی فروخت سے مماثل درخواستیں آپ تک پہنچیں', 'حدّد تخصصاتك لتصلك الطلبات المطابقة لما تبيعه')}</div>
-                  <div className="text-sm text-gray-500 mt-0.5">{L('For example, a shop that sells only bricks or only marble receives only the requests for them.', 'مثلاً صرف اینٹ یا صرف سنگ مرمر بیچنے والی دکان کو صرف انہی کی درخواستیں ملتی ہیں۔', 'مثلاً: محل يبيع الطوب فقط أو الرخام فقط تصله طلباتهما وحدها.')}</div>
-                </div>
-                <div className="text-sm font-semibold whitespace-nowrap" style={{ color: '#8F6820' }}>{L('Set my specialties', 'میرے تخصصات مقرر کریں', 'حدّد تخصصاتي')} <span aria-hidden="true">{FWD}</span></div>
-              </div>
-            </Link>
-          ) })
-          if (profile?.verification_status === 'pending' && !isMember) banners.push({ key: 'pending', node: (
-            <div className="bg-warn-bg border border-warn-border rounded-2xl p-5 flex items-start gap-3">
-              {/* round-5 UX-085: readable contrast (title navy, text dark gold) and the shared warning glyph */}
-              <span className="text-2xl text-[#8F6820]"><Glyph e="⚠" /></span>
-              <div>
-                <div className="font-bold text-[#071827] mb-1">{L('Account under review', 'اکاؤنٹ زیر جائزہ', 'حسابك قيد المراجعة')}</div>
-                <div className="text-sm text-[#6C531F]">{sellerKindOf(profile?.provider_type) === 'independent'
-                  ? L('We are reviewing your details. This usually takes up to 24 hours.', 'ہم آپ کی تفصیلات کا جائزہ لے رہے ہیں۔ اس میں عموماً 24 گھنٹے لگتے ہیں۔', 'نراجع بياناتك، وعادةً يستغرق ذلك 24 ساعة.')
-                  : L('We are reviewing your details and documents; this usually takes 24 hours.', 'ہم آپ کی تفصیلات اور دستاویزات کا جائزہ لے رہے ہیں؛ اس میں عموماً 24 گھنٹے لگتے ہیں۔', 'نراجع بياناتك ومستنداتك، وتستغرق المراجعة عادةً 24 ساعة.')}</div>
-                {/* UX-093: what to do meanwhile, and when to ask for help */}
-                <div className="text-sm text-[#6C531F] mt-1.5">{L('Meanwhile you can complete your specialties, location and prices. If the review takes more than 24 hours, contact support.', 'اس دوران آپ اپنے تخصصات، مقام اور قیمتیں مکمل کر سکتے ہیں۔ اگر جائزے میں 24 گھنٹے سے زیادہ لگیں تو سپورٹ سے رابطہ کریں۔', 'يمكنك خلال المراجعة إكمال تخصصاتك وموقعك وأسعارك. إن تجاوزت المراجعة 24 ساعة فتواصل مع الدعم.')}</div>
-                <Link href="/support" className="inline-flex items-center min-h-[44px] mt-1 text-sm font-bold text-[#8F6820] underline">{L('Contact support', 'سپورٹ سے رابطہ کریں', 'تواصل مع الدعم')}</Link>
-              </div>
-            </div>
-          ) })
-          // تنبيهات ثانوية (ضريبة/أسعار/اشتراك) — بعد إكمال الملف فقط
-          // round-6 UX-111 + owner 2026-11-25 (tax-invoice rules): the VAT number is asked, never imposed; company/shop only
-          if (!isMember && profile && profile.region && !profile.vat_number && sellerKindOf(profile.provider_type) === 'company' && !vatNotReg) banners.push({ key: 'vat', node: (
-            <div className="bg-[#D4A543]/5 border border-[#D4A543]/40 rounded-2xl p-4">
-              <div className="flex items-start gap-3">
-                <span className="text-2xl"><Glyph e="🧾" /></span>
-                <div className="flex-1 min-w-0">
-                  <div className="font-bold text-sm" style={{ color: '#0B2438' }}>{L('Is your business registered for VAT?', 'کیا آپ کا ادارہ VAT میں رجسٹرڈ ہے؟', 'هل منشأتك مسجّلة في ضريبة القيمة المضافة؟')}</div>
-                  <div className="text-[13px] text-gray-600 mt-0.5 leading-relaxed">{vatWhyText}</div>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Link href="/settings?tab=profile#set-vat" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-bold text-white" style={{ background: '#0B2438' }}>{L('Add the VAT number', 'VAT نمبر شامل کریں', 'أضف الرقم الضريبي')}</Link>
-                    <button type="button" onClick={declareNotRegistered} className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-bold text-[#0B2438] border border-[#0B2438]/30 bg-white">{L('My business is not registered', 'میرا ادارہ رجسٹرڈ نہیں', 'منشأتي غير مسجّلة')}</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) })
-          // round-7 UX-037: a saved VAT number waits for our team: a neutral note (no warning colours)
-          if (!isMember && profile && profile.region && profile.vat_number && !profile.vat_verified_at && sellerKindOf(profile.provider_type) === 'company') banners.push({ key: 'vatPending', node: (
-            <div role="status" className="rounded-2xl p-4 border border-[#0B2438]/15 bg-[#0B2438]/[0.03] flex items-start gap-3">
-              <span className="text-xl shrink-0 text-[#0B2438]"><Glyph e="🧾" /></span>
-              <p className="text-[13px] text-[#0B2438] leading-relaxed">{L('Your VAT number is being reviewed by the Taseerak team; the badge «Issues a VAT invoice» appears on your offers once it is verified.', 'آپ کا VAT نمبر تسعیرک ٹیم کے جائزے میں ہے؛ تصدیق کے بعد آپ کی آفرز پر «VAT انوائس جاری کرتا ہے» کا نشان ظاہر ہوگا۔', 'رقمك الضريبي قيد المراجعة لدى فريق تسعيرك، وتظهر شارة «يُصدر فاتورة ضريبية» على عروضك بعد التحقق منه.')}</p>
-            </div>
-          ) })
-          // round-3 UX-031: «أسعاري» is private (migration 160) and fills prices in one tap; the public price board stays off
-          if (!isMember && profile && profile.region && pricesCount === 0) banners.push({ key: 'prices', node: (
-            <Link href="/supplier/prices" className="block bg-gradient-to-l from-[#D4A543]/10 to-[#D4A543]/5 border border-[#D4A543]/40 rounded-2xl p-4 hover:shadow-md transition-all">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl"><Glyph e="📈" /></span>
-                <div className="flex-1">
-                  <div className="font-bold text-sm" style={{ color: '#0B2438' }}>{L('Save your prices in «My prices»', 'اپنی قیمتیں «میری قیمتیں» میں محفوظ کریں', 'احفظ أسعارك في «أسعاري»')}</div>
-                  <div className="text-xs text-gray-500">{L('They are private, and appear as a suggestion when you price the same material or its category in the same unit, so you accept it in one tap.', 'یہ نجی ہیں، اور اسی مال یا اس کے زمرے کی اسی یونٹ میں قیمت دیتے وقت تجویز کے طور پر ظاہر ہوتی ہیں، جسے آپ ایک ٹچ میں قبول کرتے ہیں۔', 'أسعارك خاصة بك، وتظهر لك اقتراحاً عند تسعير المادة نفسها أو فئتها بالوحدة نفسها، فتعتمده بلمسة.')}</div>
-                </div>
-              </div>
-            </Link>
-          ) })
-          // round-8 UX-100: no upgrade banner and no plan prices: the service is free
-          if (banners.length === 0) return null
-          const [first, ...rest] = banners
+          type Act = { label: string; href?: string; onClick?: () => void }
+          type Step = { key: string; title: string; body?: ReactNode; cta?: Act; second?: Act; later?: boolean }
+          const steps: Step[] = []
+          if (!isMember && dealsNeedingMe > 0) steps.push({ key: 'deals',
+            title: L(`${dealsNeedingMe === 1 ? 'A deal is' : dealsNeedingMe + ' deals are'} waiting for your action`, `${dealsNeedingMe} سودے آپ کی کارروائی کے منتظر ہیں`, `${arCount(dealsNeedingMe, 'صفقة واحدة تنتظر', 'صفقتان تنتظران', 'صفقات تنتظر', 'صفقة تنتظر')} إجراءك`),
+            body: L('Delivery, confirming a payment or answering a reported problem.', 'ڈیلیوری، ادائیگی کی تصدیق یا کسی مسئلے کا جواب۔', 'تسليم، أو تأكيد دفعة، أو الرد على بلاغ.'),
+            cta: { label: L('Open my deals', 'میرے سودے کھولیں', 'افتح صفقاتي'), href: '/supplier/deals' } })
+          const waiting = myOffers.filter(needsMe)
+          if (waiting.length) {
+            const o = waiting[0], n = waiting.length
+            const disc = offerHasOpenDiscount(o)
+            const priceGone = !disc && !offerHasOpenQuestion(o) && offerPriceExpired(o)
+            steps.push({ key: 'reply',
+              title: L(`The buyer is waiting for your reply on ${n === 1 ? 'one offer' : n + ' offers'}`, `خریدار ${n} آفر پر آپ کے جواب کا منتظر ہے`, `المشتري ينتظر ردّك على ${arCount(n, 'عرض واحد', 'عرضين', 'عروض', 'عرضاً')}`),
+              body: <><b className="text-[#0B2438]">{o.rfq ? cardTitle(o.rfq) : '—'}</b>{L(': ', ': ', ': ')}{disc
+                ? L(`a discount request, reply by ${formatDateTime(o.reduction_deadline)}`, `رعایت کی درخواست، ${formatDateTime(o.reduction_deadline)} تک جواب دیں`, `طلب خصم، والمهلة حتى ${formatDateTime(o.reduction_deadline)}`)
+                : priceGone ? L('your price commitment has ended; renew it so the offer can still be chosen', 'قیمت کی پابندی ختم ہو گئی؛ تجدید کریں تاکہ آفر منتخب ہو سکے', 'انتهت صلاحية سعرك، فجدّده ليبقى العرض قابلاً للاختيار')
+                : L('a question from the buyer', 'خریدار کا سوال', 'سؤال من المشتري')}</>,
+              cta: { label: priceGone ? L('Renew the price', 'قیمت کی تجدید کریں', 'جدّد السعر') : L('Reply now', 'ابھی جواب دیں', 'ردّ الآن'), href: `/supplier/dashboard/rfq/${o.rfq_id}` },
+              second: n > 1 ? { label: L('See all', 'سب دیکھیں', 'عرض الكل'), onClick: () => goOffers('reply') } : undefined })
+          }
+          // what stops requests from arriving or offers from being sent
+          if (!isMember && profile && !profile.region) steps.push({ key: 'onboarding',
+            title: L('Complete your profile to receive requests', 'درخواستیں وصول کرنے کے لیے اپنی پروفائل مکمل کریں', 'أكمل ملفك لتصلك الطلبات'),
+            body: L("Without your location and what you sell you won't appear to buyers and won't receive any requests. One minute is enough.", 'اپنے مقام اور آپ کیا بیچتے ہیں، اس کے بغیر آپ خریداروں کو نظر نہیں آئیں گے اور کوئی درخواست موصول نہیں ہوگی۔ ایک منٹ کافی ہے۔', 'بدون موقعك وما تبيعه لن تظهر للمشترين ولن تصلك أي طلبات. دقيقة واحدة تكفي.'),
+            cta: { label: L('Complete now', 'ابھی مکمل کریں', 'أكمل ملفك الآن'), href: '/onboarding' } })
+          for (const s of requiredMissing) {
+            if (s.key === 'cr' || (s.key === 'loc' && profile && !profile.region)) continue
+            steps.push({ key: 'req-' + s.key, title: s.label,
+              body: s.key === 'sell' ? L('Only the requests that match what you choose reach you.', 'صرف آپ کے انتخاب سے مماثل درخواستیں آپ تک پہنچتی ہیں۔', 'لا تصلك إلا الطلبات المطابقة لما تختاره.') : undefined,
+              cta: { label: L('Do it now', 'ابھی کریں', 'أنجزها الآن'), href: s.href } })
+          }
+          if (crRequired) steps.push(isMember
+            ? { key: 'cr', title: L('The account owner must add the commercial registration before pricing.', 'قیمت دینے سے پہلے اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی۔', 'يلزم أن يضيف مالك الحساب السجل التجاري قبل التسعير.') }
+            : { key: 'cr', title: L('Add your commercial registration to start pricing', 'قیمت دینا شروع کرنے کے لیے اپنی تجارتی رجسٹریشن شامل کریں', 'أضف سجلك التجاري لتبدأ التسعير'),
+              body: L('Companies and shops price with their commercial registration number (the unified national number of the business: 10 digits starting with 7). You can browse requests meanwhile.', 'کمپنیاں اور دکانیں اپنے تجارتی رجسٹریشن نمبر (ادارے کا متحدہ قومی نمبر: 7 سے شروع ہونے والے 10 ہندسے) کے ساتھ قیمت دیتی ہیں۔ اس دوران آپ درخواستیں دیکھ سکتے ہیں۔', 'تسعّر الشركات والمحلات برقم سجلها التجاري (الرقم الوطني الموحد للمنشأة: 10 أرقام تبدأ بالرقم 7)، ويمكنك تصفّح الطلبات في أثناء ذلك.'),
+              cta: { label: L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري'), href: '/settings?tab=docs' } })
+          if (canQuote === false && !crRequired && !contactOk) steps.push({ key: 'contact',
+            title: L('Confirm your email or verify your mobile to send offers', 'آفرز بھیجنے کے لیے اپنی ای میل یا موبائل کی تصدیق کریں', 'أكّد بريدك أو وثّق جوالك لتتمكن من إرسال العروض'),
+            cta: { label: L('Confirm now', 'ابھی تصدیق کریں', 'أكّد الآن'), href: '/settings' } })
+          if (expiringList.length && !crRequired && canQuote !== false) {
+            const r = expiringList[0], n = expiringList.length
+            steps.push({ key: 'expiring',
+              title: L(`${n === 1 ? 'A request ends' : n + ' requests end'} soon without your price`, `${n} درخواستیں آپ کی قیمت کے بغیر جلد ختم ہو رہی ہیں`, `${n === 1 ? 'طلب واحد تنتهي مهلته' : arCount(n, 'طلب', 'طلبان تنتهي مهلتهما', 'طلبات تنتهي مهلتها', 'طلباً تنتهي مهلتها')} قريباً دون سعرك`),
+              body: <><b className="text-[#0B2438]">{cardTitle(r)}</b>{L(' · ends in ', ' · ', ' · ينتهي بعد ')}{formatTimeLeft(r.expires_at, locale, { case: 'gen' })}{locale === 'ur' ? ' میں ختم' : ''}</>,
+              cta: { label: L('Price now', 'ابھی قیمت دیں', 'سعّر الآن'), href: `/supplier/dashboard/rfq/${r.id}` },
+              second: n > 1 ? { label: L('See all', 'سب دیکھیں', 'عرض الكل'), onClick: () => { setTab('rfqs'); setRfqFilter('expiring'); scrollToList() } } : undefined })
+          }
+          // round-7 UX-074: only the verification request was declined; the account works as usual
+          if (profile?.verification_status === 'rejected' && !isMember) steps.push({ key: 'rejected',
+            title: L('The verification request was not accepted', 'تصدیق کی درخواست قبول نہیں ہوئی', 'لم يُقبل طلب التوثيق'),
+            body: <>{isIndep
+              ? L('Your account works as usual. Review the reason and update your details, and we will review them again.', 'آپ کا اکاؤنٹ معمول کے مطابق کام کر رہا ہے۔ وجہ دیکھیں اور اپنی تفصیلات اپ ڈیٹ کریں، ہم دوبارہ جائزہ لیں گے۔', 'حسابك يعمل كالمعتاد. راجِع السبب وحدّث بياناتك، وسنراجعها من جديد.')
+              : L('Your account works as usual; upload a clearer copy of the certificate to get the «Verified» badge.', 'آپ کا اکاؤنٹ معمول کے مطابق کام کر رہا ہے؛ «تصدیق شدہ» نشان کے لیے سرٹیفکیٹ کی زیادہ واضح کاپی اپ لوڈ کریں۔', 'حسابك يعمل كالمعتاد، ويمكنك رفع نسخة أوضح من الشهادة للحصول على شارة «موثّق».')}
+              {profile?.rejection_reason ? <span className="block mt-1 font-semibold text-[#071827]">{L('Reason: ', 'وجہ: ', 'السبب: ')}{profile.rejection_reason}</span> : null}</>,
+            cta: { label: isIndep ? L('Update my details', 'میری تفصیلات اپ ڈیٹ کریں', 'تحديث بياناتي') : L('Upload a clearer copy', 'زیادہ واضح کاپی اپ لوڈ کریں', 'ارفع نسخة أوضح'), href: isIndep ? '/settings' : '/settings?tab=docs' },
+            second: { label: L('Contact support', 'سپورٹ سے رابطہ کریں', 'تواصل مع الدعم'), href: '/support' } })
+          // optional set-up items (owner only), folded away with «لاحقاً»
+          if (!isMember && !setupHidden) for (const s of setupSteps) {
+            if (s.ok || s.required) continue
+            if (s.key === 'vat') steps.push({ key: 'vat', later: true,
+              title: L('Is your business registered for VAT?', 'کیا آپ کا ادارہ VAT میں رجسٹرڈ ہے؟', 'هل منشأتك مسجّلة في ضريبة القيمة المضافة؟'), body: vatWhyText,
+              cta: { label: L('Add the VAT number', 'VAT نمبر شامل کریں', 'أضف الرقم الضريبي'), href: s.href },
+              second: { label: L('My business is not registered', 'میرا ادارہ رجسٹرڈ نہیں', 'منشأتي غير مسجّلة'), onClick: declareNotRegistered } })
+            else if (s.key === 'prices') steps.push({ key: 'prices', later: true, title: L('Save your prices in «My prices»', 'اپنی قیمتیں «میری قیمتیں» میں محفوظ کریں', 'احفظ أسعارك في «أسعاري»'),
+              body: L('They are private, and appear as a suggestion when you price the same material in the same unit, so you accept it in one tap.', 'یہ نجی ہیں، اور اسی مال کی اسی یونٹ میں قیمت دیتے وقت تجویز کے طور پر ظاہر ہوتی ہیں، جسے آپ ایک ٹچ میں قبول کرتے ہیں۔', 'أسعارك خاصة بك، وتظهر لك اقتراحاً عند تسعير المادة نفسها بالوحدة نفسها، فتعتمده بلمسة.'),
+              cta: { label: L('Add my prices', 'میری قیمتیں شامل کریں', 'أضف أسعاري'), href: s.href } })
+            else steps.push({ key: 'opt-' + s.key, later: true, title: s.label, cta: { label: L('Do it now', 'ابھی کریں', 'أنجزها الآن'), href: s.href } })
+          }
+          if (!steps.length) return null
+          const [first, ...rest] = steps
+          const goldBtn = 'inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-xl text-sm font-extrabold text-[#071827] shadow-sm hover:brightness-105 transition'
+          const ghostBtn = 'inline-flex items-center min-h-[44px] px-4 rounded-xl text-sm font-bold text-[#0B2438] border border-[#0B2438]/25 bg-white hover:bg-[#0B2438]/5'
+          const act = (a: Act, cls: string, style?: any, arrow = false) => a.href
+            ? <Link href={a.href} className={cls} style={style}>{a.label}{arrow && <ArrowFwd className="w-4 h-4" aria-hidden />}</Link>
+            : <button type="button" onClick={a.onClick} className={cls} style={style}>{a.label}{arrow && <ArrowFwd className="w-4 h-4" aria-hidden />}</button>
           return (
-            <div className="mb-4 space-y-3 animate-fade-in">
-              {first.node}
-              {rest.length > 0 && (
-                <>
-                  <button type="button" onClick={() => setShowMoreBanners(v => !v)} aria-expanded={showMoreBanners}
-                    className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold px-3 rounded-full border border-gray-200 bg-white text-gray-700 hover:border-[#D4A543]/40">
-                    {showMoreBanners ? <>{L('Show less', 'کم دکھائیں', 'عرض أقل')} <ChevronUp className="w-4 h-4" aria-hidden /></> : <>{L('Show more', 'مزید دکھائیں', 'عرض المزيد')} <span className="inline-grid place-items-center min-w-[1.25rem] h-5 px-1 rounded-full bg-[#0B2438]/10 text-[12px]">{rest.length}</span> <ChevronDown className="w-4 h-4" aria-hidden /></>}
-                  </button>
-                  {showMoreBanners && rest.map((b) => <div key={b.key}>{b.node}</div>)}
-                </>
+            <section aria-labelledby="sup-next-h" className="mb-5 rounded-2xl p-4 sm:p-5 border-2 border-[#D4A543] bg-white shadow-sm animate-fade-in">
+              <div className="text-[12px] font-extrabold text-[#8F6820]">{L('Next step', 'اگلا قدم', 'الخطوة التالية')}</div>
+              <h2 id="sup-next-h" className="mt-0.5 font-extrabold text-[#0B2438] leading-snug">{first.title}</h2>
+              {first.body && <div className="mt-1 text-[13px] text-gray-700 leading-relaxed">{first.body}</div>}
+              {(first.cta || first.second || first.later) && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {first.cta && act(first.cta, goldBtn, { background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }, true)}
+                  {first.second && act(first.second, ghostBtn)}
+                  {first.later && <button type="button" onClick={hideSetup} className="inline-flex items-center min-h-[44px] px-3 text-[13px] font-bold text-gray-500 hover:text-[#0B2438]">{L('Later', 'بعد میں', 'لاحقاً')}</button>}
+                </div>
               )}
-            </div>
+              {rest.length > 0 && (
+                <div className="mt-3 border-t border-gray-100 pt-2">
+                  <button type="button" onClick={() => setShowMoreSteps(v => !v)} aria-expanded={showMoreSteps}
+                    className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-gray-600 hover:text-[#0B2438]">
+                    {L(`Other steps (${rest.length})`, `دیگر مراحل (${rest.length})`, `خطوات أخرى (${rest.length})`)}
+                    {showMoreSteps ? <ChevronUp className="w-4 h-4" aria-hidden /> : <ChevronDown className="w-4 h-4" aria-hidden />}
+                  </button>
+                  {showMoreSteps && (
+                    <ul className="space-y-1">
+                      {rest.map(s => {
+                        const a = s.cta || s.second
+                        const row = <><span className="flex-1 min-w-0">{s.title}</span>{a && <ArrowFwd className="w-4 h-4 shrink-0 text-[#8F6820]" aria-hidden />}</>
+                        const cls = 'w-full text-start flex items-center gap-2 min-h-[44px] px-2 rounded-xl text-[13px] font-semibold text-[#0B2438] hover:bg-[#D4A543]/10'
+                        return <li key={s.key}>{a?.href ? <Link href={a.href} className={cls}>{row}</Link> : a?.onClick ? <button type="button" onClick={a.onClick} className={cls}>{row}</button> : <div className={cls}>{row}</div>}</li>
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </section>
           )
         })()}
-        {/* round-5 UX-219: a pricing agent sees his per-deal limit and the way to raise it before opening a request */}
-        {!isMember && agentCap && agentCapProgress(agentCap)?.cap != null && (
-          <div className="mb-4 flex items-start gap-3 rounded-2xl p-4 border border-[#0B2438]/15 bg-white animate-fade-in">
-            <span className="text-xl shrink-0 text-[#8F6820]"><Glyph e="🛡" /></span>
-            <div className="min-w-0">
-              <div className="font-bold text-sm text-[#071827]">{L('Your limit per deal', 'فی سودا آپ کی حد', 'حدّ صفقاتك')}</div>
-              <p className="text-[13px] text-gray-700 mt-0.5 leading-relaxed">{agentCapText(agentCap, locale)}</p>
-            </div>
-          </div>
-        )}
-        {!isMember && missed > 0 && (
-          <div className="mb-4 rounded-2xl p-4 border border-[#0B2438]/15 bg-white animate-fade-in">
-            <p className="text-sm font-semibold text-[#0B2438] leading-relaxed">{L(
-              `${missed} request${missed === 1 ? '' : 's'} in your specialties ended this week without an offer from you.`,
-              `اس ہفتے آپ کے تخصصات کی ${missed} درخواستوں کی مہلت آپ کی آفر کے بغیر ختم ہو گئی۔`,
-              `انتهت مهلة ${arCount(missed, 'طلب واحد', 'طلبين', 'طلبات', 'طلباً')} في تخصصاتك هذا الأسبوع دون عرض منك.`)}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Link href="/settings?tab=notifications" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-white" style={{ background: '#0B2438' }}>{L('Turn on alerts to get requests at once', 'فوراً درخواستیں پانے کے لیے اطلاعات آن کریں', 'فعّل التنبيهات لتصلك الطلبات فوراً')}</Link>
-              <Link href="/supplier/prices" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border border-[#0B2438]/30 bg-white">{L('Fill in your prices in advance', 'اپنی قیمتیں پہلے سے بھریں', 'املأ أسعارك مسبقاً')}</Link>
-            </div>
-          </div>
-        )}
-        <EnablePush variant="nudge" />
 
-        <div className="flex flex-wrap items-center gap-2 mb-6" id="sup-list" style={{ scrollMarginTop: '70px' }}>
-          {[{ key: 'rfqs', label: t.tabRfqs, n: null, alert: 0 }, { key: 'offers', label: t.tabOffers, n: myOffers.length, alert: myOffers.filter(needsMe).length }].map((tab_: any) => (
-            <button key={tab_.key} onClick={() => setTab(tab_.key)} aria-pressed={tab === tab_.key}
-              className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 sm:px-5 rounded-xl text-sm font-semibold transition-all ${tab === tab_.key ? 'text-white' : 'bg-white text-gray-700 border border-gray-200'}`}
+        {/* ── P1-F: «طلبات تنتظر سعرك» directly under the hero ── */}
+        <section className="mb-6" id="sup-list" style={{ scrollMarginTop: '70px' }}>
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          {[{ key: 'rfqs', label: L('Requests waiting for your price', 'آپ کی قیمت کی منتظر درخواستیں', 'طلبات تنتظر سعرك'), n: toPrice.length, alert: 0 }, { key: 'offers', label: t.tabOffers, n: myOffers.length, alert: replyCount }].map((tab_: any) => (
+            <button key={tab_.key} type="button" onClick={() => setTab(tab_.key)} aria-pressed={tab === tab_.key}
+              className={`inline-flex items-center gap-1.5 min-h-[44px] px-4 sm:px-5 rounded-xl text-sm font-bold transition-all ${tab === tab_.key ? 'text-white' : 'bg-white text-gray-700 border border-gray-200'}`}
               style={tab === tab_.key ? { background: '#0B2438' } : {}}>
               {tab_.label}
-              {tab_.n != null && <span className={`inline-grid place-items-center min-w-[1.4rem] h-[1.4rem] px-1 rounded-full text-[12px] ${tab === tab_.key ? 'bg-white/20' : 'bg-gray-100'}`}>{tab_.n}</span>}
+              <span className={`inline-grid place-items-center min-w-[1.4rem] h-[1.4rem] px-1 rounded-full text-[12px] ${tab === tab_.key ? 'bg-white/20' : 'bg-gray-100'}`}>{tab_.n}</span>
               {tab_.alert > 0 && <span className="inline-grid place-items-center min-w-[1.4rem] h-[1.4rem] px-1 rounded-full text-[12px] font-extrabold bg-[#D4A543] text-[#071827]" aria-label={L('need your reply', 'آپ کے جواب کی منتظر', 'بحاجة لردّك')}>{tab_.alert}</span>}
             </button>
           ))}
-          {/* round-8 UX-137: optional sound alert for a new request (owner only) */}
-          {!isMember && (
-            <button type="button" role="switch" aria-checked={soundOn} onClick={toggleSound}
-              className="ms-auto inline-flex items-center gap-2 min-h-[44px] px-3 rounded-full border border-gray-200 bg-white text-[13px] font-semibold text-[#0B2438]">
-              <span className={`relative inline-block w-9 h-5 rounded-full transition-colors ${soundOn ? 'bg-[#D4A543]' : 'bg-gray-300'}`} aria-hidden>
-                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${soundOn ? 'start-[1.1rem]' : 'start-0.5'}`} />
-              </span>
-              {L('Sound alert when a new request arrives', 'نئی درخواست آنے پر آواز سے اطلاع', 'تنبيه صوتي عند وصول طلب جديد')}
-            </button>
-          )}
         </div>
 
         {tab === 'rfqs' && (() => {
-          // round-7 UX-150: «تنتهي قريباً» = not priced by me yet, the nearest deadline first
-          const expiringList = openRfqs
-            .filter((r: any) => { if (offeredRfqIds.has(r.id)) return false; const u = deadlineUrgency(r.expires_at); return u === 'soon' || u === 'critical' })
-            .sort((a: any, b: any) => new Date(a.expires_at).getTime() - new Date(b.expires_at).getTime())
           const displayedRfqs = rfqFilter === 'expiring' ? expiringList
             : rfqFilter === 'toprice' ? sortedOpen.filter((r: any) => !offeredRfqIds.has(r.id))
             // round-4 UX-188: the highest estimated value first (requests without an estimate last)
@@ -1045,24 +955,160 @@ export default function SupplierDashboard() {
           const anyEstimate = openRfqs.some((r: any) => estimateOf(r) > 0)
           return (
           <div className="stagger">
-            {/* فلاتر الطلبات — منها «تنتهي قريباً» (قابلة للضغط) */}
-            <div className="flex gap-2 mb-4 flex-wrap">
-              {[
-                { key: 'toprice', label: `${L('Waiting for your price', 'آپ کی قیمت کی منتظر', 'بانتظار تسعيرك')} (${toPrice.length})`, icon: <Glyph e="💰" /> },
-                { key: 'all', label: `${L('All', 'سب', 'الكل')} (${openRfqs.length})`, icon: <Glyph e="📋" /> },
-                { key: 'expiring', label: `${L('Ending soon', 'جلد ختم ہونے والی', 'تنتهي قريباً')} (${expiringList.length})`, icon: <Glyph e="⏰" /> },
-                ...(anyEstimate ? [{ key: 'top', label: L('Highest value', 'سب سے زیادہ مالیت', 'الأعلى قيمة'), icon: <Glyph e="📈" /> }] : []),
-              ].map((f: any) => (
-                <button key={f.key} onClick={() => setRfqFilter(f.key)} aria-pressed={rfqFilter === f.key}
-                  className={`min-h-[44px] px-4 rounded-xl text-[13px] font-bold transition-all border ${rfqFilter === f.key ? 'text-white border-transparent' : 'bg-white text-gray-600 border-gray-200'}`}
-                  style={rfqFilter === f.key ? { background: '#0B2438' } : {}}>
-                  {f.icon} {f.label}
-                </button>
-              ))}
-            </div>
+            {/* فلاتر الطلبات — منها «تنتهي قريباً» */}
+            {openRfqs.length > 0 && (
+              <div className="flex gap-2 mb-3 flex-wrap">
+                {[
+                  { key: 'toprice', label: `${L('Not priced yet', 'ابھی قیمت نہیں دی', 'لم تُسعَّر بعد')} (${toPrice.length})` },
+                  { key: 'expiring', label: `${L('Ending soon', 'جلد ختم ہونے والی', 'تنتهي قريباً')} (${expiringList.length})` },
+                  ...(anyEstimate ? [{ key: 'top', label: L('Highest value', 'سب سے زیادہ مالیت', 'الأعلى قيمة') }] : []),
+                  { key: 'all', label: `${L('All', 'سب', 'الكل')} (${openRfqs.length})` },
+                ].map((f: any) => (
+                  <button key={f.key} type="button" onClick={() => setRfqFilter(f.key)} aria-pressed={rfqFilter === f.key}
+                    className={`min-h-[40px] px-3.5 rounded-full text-[13px] font-bold transition-all border ${rfqFilter === f.key ? 'text-white border-transparent' : 'bg-white text-gray-600 border-gray-200'}`}
+                    style={rfqFilter === f.key ? { background: '#0B2438' } : {}}>
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {loadFailed && <LoadError onRetry={() => { load() }} className="mb-4" message={displayedRfqs.length ? staleMsg : undefined} />}
+            {loadFailed && displayedRfqs.length === 0 ? null : displayedRfqs.length === 0 && openRfqs.length === 0 && rfqFilter !== 'expiring' ? (
+              /* owner 2026-11-27: no requests yet is a purposeful page, not white space */
+              (() => {
+                const ill: string[] = sellSections.length ? sellSections.slice(0, 5).map(s => s.key) : ['building', 'finishing', 'electrical', 'plumbing', 'tools']
+                const btn = 'inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl text-[13px] font-bold'
+                return (
+                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+                    <div className="relative h-36 sm:h-44" aria-hidden>
+                      <img src={sectionPhotoSrc(ill[0])} alt="" className="absolute inset-0 w-full h-full object-cover" />
+                      <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg,rgba(7,24,39,.55) 0%,rgba(11,36,56,.88) 100%)' }} />
+                      <div className="absolute inset-x-0 bottom-4 flex justify-center gap-2 sm:gap-3">
+                        {ill.map((k, i) => (
+                          <span key={k} className="grid place-items-center w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#071827]/70 border border-[#D4A543]/40 backdrop-blur-sm" style={{ transform: i % 2 ? 'translateY(-8px)' : undefined }}>
+                            <img src={sectionIconSrc(k)} alt="" className="w-9 h-9 sm:w-11 sm:h-11" />
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="p-5 sm:p-7 text-center">
+                      <h3 className="text-lg font-extrabold text-[#0B2438]">{t.noRfqs}</h3>
+                      {/* P1-A / study 3.6: routing is by what he sells and the buyer's area, not «in your city» */}
+                      <p className="mt-1.5 text-sm text-gray-600 leading-relaxed max-w-md mx-auto">{isIndep
+                        ? L('Buyers’ requests that match what you price will reach you here, and we will alert you as soon as one arrives.', 'آپ کی قیمت والی اشیاء سے مماثل خریداروں کی درخواستیں یہاں آئیں گی، اور آتے ہی ہم آپ کو بتائیں گے۔', 'ستصلك هنا طلبات المشترين التي تطابق ما تسعّره، وسننبّهك فور وصول أي طلب.')
+                        : L('Buyers’ requests that match what you sell will reach you here, and we will alert you as soon as one arrives.', 'آپ کی فروخت سے مماثل خریداروں کی درخواستیں یہاں آئیں گی، اور آتے ہی ہم آپ کو بتائیں گے۔', 'ستصلك هنا طلبات المشترين التي تطابق ما تبيعه، وسننبّهك فور وصول أي طلب.')}</p>
+                      <div className="mt-5 grid sm:grid-cols-3 gap-2 max-w-xl mx-auto">
+                        {!isMember && <Link href="/supplier/specialties" className={`${btn} text-white`} style={{ background: '#0B2438' }}><Pencil className="w-4 h-4" aria-hidden />{editSellWord}</Link>}
+                        {!isMember && <Link href="/supplier/prices" className={`${btn} text-[#071827]`} style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}><Tag className="w-4 h-4" aria-hidden />{L('Add your saved prices', 'اپنی محفوظ قیمتیں شامل کریں', 'أضف أسعارك المحفوظة')}</Link>}
+                        <Link href="/invite-friends" className={`${btn} text-[#0B2438] border border-[#0B2438]/25 bg-white ${isMember ? 'sm:col-start-2' : ''}`}><UserPlus className="w-4 h-4" aria-hidden />{L('Invite buyers', 'خریداروں کو مدعو کریں', 'ادعُ مشترين')}</Link>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })()
+            ) : displayedRfqs.length === 0 ? (
+              <div className="bg-white rounded-2xl p-8 sm:p-12 border border-gray-100 text-center">
+                <div className="text-4xl mb-3">{rfqFilter === 'expiring' ? <Glyph e="⏰" /> : <Glyph e="📭" />}</div>
+                <h3 className="text-lg font-bold mb-2" style={{ color: '#0B2438' }}>{rfqFilter === 'expiring' ? L('Nothing ending soon', 'کوئی درخواست جلد ختم نہیں ہو رہی', 'لا توجد طلبات تنتهي قريباً') : rfqFilter === 'toprice' && openRfqs.length > 0 ? L('You have priced every open request', 'آپ نے ہر کھلی درخواست کی قیمت دے دی ہے', 'سعّرتَ كل الطلبات المفتوحة') : t.noRfqs}</h3>
+                <p className="text-sm text-gray-600">{rfqFilter === 'expiring' ? L('All open requests still have time.', 'تمام کھلی درخواستوں کے پاس ابھی کافی وقت ہے۔', 'ما زال لدى كل الطلبات المفتوحة متّسع من الوقت.') : rfqFilter === 'toprice' && openRfqs.length > 0 ? L('We will alert you as soon as a new matching request arrives.', 'نئی مماثل درخواست آتے ہی ہم آپ کو بتائیں گے۔', 'سننبّهك فور وصول طلب جديد مطابق.') : t.noRfqsSub}</p>
+                {rfqFilter === 'toprice' && openRfqs.length > 0 && <button type="button" onClick={() => setRfqFilter('all')} className="inline-flex items-center mt-4 me-2 min-h-[44px] px-5 rounded-xl text-sm font-bold text-white" style={{ background: '#0B2438' }}>{L('Show all requests', 'تمام درخواستیں دکھائیں', 'عرض كل الطلبات')}</button>}
+                {!isMember && rfqFilter !== 'expiring' && !(rfqFilter === 'toprice' && openRfqs.length > 0) && <Link href="/supplier/specialties" className="inline-flex items-center mt-4 min-h-[44px] px-5 rounded-xl text-sm font-bold text-white" style={{ background: '#0B2438' }}>{editSellWord}</Link>}
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {displayedRfqs.map((rfq: any) => {
+                  // P1-F: a compact two-line card. Line 1: the first of my materials × quantity (+N) and the estimated value;
+                  // line 2: city · distance · time left · «N مواد لك». One gold «سعّر» and a small «ما عندي».
+                  const offered = offeredRfqIds.has(rfq.id)
+                  const lines: any[] = Array.isArray(rfq._myLines) ? rfq._myLines : []
+                  const firstLine = lines[0]
+                  const myN = Number(rfq._myItemCount) || lines.length || 1
+                  const moreN = Math.max(0, myN - 1)
+                  const totalItems = Array.isArray(rfq.items) && rfq.items.length ? rfq.items.length : 1
+                  const est = offered ? null : estimateInfo(rfq)
+                  const km = kmTo(rfq)
+                  const u = deadlineUrgency(rfq.expires_at); const st = urgencyStyle(u)
+                  const sk = rfqSectionKey(rfq)
+                  const fresh = isFresh(rfq)
+                  const panelOpen = dismissFor === rfq.id
+                  const href = `/supplier/dashboard/rfq/${rfq.id}`
+                  const dot = <span aria-hidden className="text-gray-300">·</span>
+                  return (
+                    <div key={rfq.id} className={`bg-white rounded-2xl border shadow-sm transition-all hover:shadow-md ${fresh ? 'tsk-glow border-[#D4A543]' : 'border-gray-100'}`}>
+                      <div className="flex items-center gap-3 p-3 sm:p-4">
+                        <Link href={href} onClick={() => markSeen(rfq.id)} className="flex items-center gap-3 min-w-0 flex-1">
+                          {sk
+                            ? <img src={sectionIconSrc(sk)} alt="" aria-hidden className="w-11 h-11 shrink-0 rounded-xl" />
+                            : <AppIcon name="orders" tone="brand" variant="tone" size={40} />}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2 min-w-0">
+                              <span className="font-bold text-[#0B2438] line-clamp-1 break-words">
+                                {fresh && <span className="inline-block align-middle w-2 h-2 me-1.5 rounded-full bg-[#D4A543]" role="img" aria-label={L('New', 'نیا', 'جديد')} />}
+                                {firstLine
+                                  ? <><AutoTr text={getProductLabel(firstLine.product_name, locale)} locale={locale} noToggle />{firstLine.quantity > 0 ? ` × ${firstLine.quantity} ${getUnitLabel(firstLine.unit, locale)}` : ''}{moreN > 0 ? ` ${L(`(+${moreN} more)`, `(+${moreN} مزید)`, `(+${arMaterials(moreN)})`)}` : ''}</>
+                                  : cardTitle(rfq)}
+                              </span>
+                              {est && est.sum > 0 && (
+                                <span className="shrink-0 text-[13px] font-extrabold text-[#0B2438] tabular-nums"
+                                  title={est.known < est.of
+                                    ? L(`Estimated value for ${est.known} of ${est.of} materials (what buyers pay)`, `${est.of} میں سے ${est.known} اشیاء کی اندازاً مالیت (جو خریدار ادا کرتے ہیں)`, `قيمة تقديرية لـ ${est.known} من ${arMaterials(est.of, 'obl')} (ما يدفعه المشترون)`)
+                                    : L('Estimated value (what buyers pay)', 'اندازاً مالیت (جو خریدار ادا کرتے ہیں)', 'قيمة تقديرية (ما يدفعه المشترون)')}>
+                                  ≈ {est.sum.toLocaleString('en-US')} <span className="text-[11px] font-bold text-gray-500">{t.sar}</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap text-[12.5px] text-gray-600 font-medium">
+                              {(rfq.city || rfq.region) && <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden />{rfq.city || getRegionLabel(rfq.region, locale)}</span>}
+                              {km != null && <>{dot}<span>{L(`~${km} km`, `~${km} کلومیٹر`, `نحو ${km} كم`)}</span></>}
+                              {rfq.expires_at && <>{dot}<span className="inline-flex items-center gap-1 px-1.5 rounded-full font-bold" style={{ background: st.bg, color: st.fg }}><Clock className="w-3.5 h-3.5 shrink-0" aria-hidden />{L(`${formatTimeLeft(rfq.expires_at, 'en')} left`, `${formatTimeLeft(rfq.expires_at, 'ur')} باقی`, `ينتهي بعد ${formatTimeLeft(rfq.expires_at, 'ar', { case: 'gen' })}`)}</span></>}
+                              {totalItems > 1 && <>{dot}<span className="inline-flex items-center gap-1"><Package className="w-3.5 h-3.5 shrink-0" aria-hidden />{L(`${myN} for you`, `${myN} آپ کے لیے`, `${arMaterials(myN)} لك`)}</span></>}
+                            </div>
+                            {!offered && withdrawnIds.has(rfq.id) && <div className="mt-1 text-[12px] font-bold text-[#8F6820]">{L('You have a withdrawn offer not sent yet; finish sending it', 'آپ کی ایک واپس لی گئی آفر ابھی نہیں بھیجی گئی؛ بھیجنا مکمل کریں', 'لديك عرض مسحوب لم يُرسل بعد، أكمل الإرسال')}</div>}
+                          </div>
+                        </Link>
+                        <div className="flex flex-col items-stretch gap-1 shrink-0">
+                          {offered
+                            ? <span className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[#0F6E56]"><Check className="w-4 h-4" aria-hidden />{t.offerSubmitted}{sentBy(offerByRfq[rfq.id]) ? <span className="block text-[11.5px] font-semibold text-gray-500">{sentBy(offerByRfq[rfq.id])}</span> : null}</span>
+                            : crRequired
+                              /* round-5 UX-007: without the commercial registration the card says so instead of the gold button */
+                              ? <Link href={isMember ? href : '/settings?tab=docs'} className="inline-flex items-center justify-center min-h-[44px] px-3 rounded-xl text-[12.5px] font-bold text-[#0B2438] border-2 border-[#0B2438] bg-white whitespace-nowrap">{isMember ? L('Registration needed', 'رجسٹریشن درکار', 'يلزم السجل') : L('Add your registration', 'رجسٹریشن شامل کریں', 'أضف سجلك')}</Link>
+                              : <Link href={href} onClick={() => markSeen(rfq.id)} className="inline-flex items-center justify-center gap-1 min-h-[44px] px-5 rounded-xl text-sm font-extrabold text-[#071827] whitespace-nowrap shadow-sm" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>{L('Price', 'قیمت دیں', 'سعّر')}</Link>}
+                          {!offered && (
+                            <button type="button" onClick={() => setDismissFor(panelOpen ? null : rfq.id)} aria-expanded={panelOpen}
+                              className="inline-flex items-center justify-center min-h-[36px] px-2 rounded-lg text-[12px] font-bold text-gray-500 hover:text-[#0B2438] hover:bg-gray-50">
+                              {L('Not for me', 'میرے پاس نہیں', 'ما عندي')}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {panelOpen && (
+                        <div className="border-t border-gray-100 px-3 sm:px-4 py-3 animate-fade-in">
+                          <p className="text-[12.5px] font-bold text-[#0B2438] mb-2">{L('Why? One tap hides the request.', 'کیوں؟ ایک ٹچ سے درخواست چھپ جائے گی۔', 'لماذا؟ نقرة واحدة تخفي الطلب.')}</p>
+                          {/* round-2 UX-091: a team member hides it for the whole company */}
+                          {isMember && <p className="text-[12px] font-semibold text-warn-text mb-2">{L('It will disappear from your whole company’s list.', 'یہ آپ کی پوری کمپنی کی فہرست سے ہٹ جائے گی۔', 'سيختفي من قائمة شركتك كلها.')}</p>}
+                          <div className="flex flex-wrap gap-2" role="group" aria-label={L('Reason', 'وجہ', 'السبب')}>
+                            {DISMISS_REASONS.map((r) => (
+                              <button key={r.ar} type="button" disabled={dismissingId === rfq.id} onClick={() => quickDismiss(rfq, r.ar)}
+                                className="inline-flex items-center min-h-[44px] px-3.5 rounded-full border border-gray-200 bg-white text-[13px] font-semibold text-[#0B2438] hover:border-[#D4A543] hover:bg-[#D4A543]/10 disabled:opacity-50">
+                                {L(r.en, r.ur, r.ar)}
+                              </button>
+                            ))}
+                            <button type="button" disabled={dismissingId === rfq.id} onClick={() => quickDismiss(rfq, null)}
+                              className="inline-flex items-center min-h-[44px] px-3.5 rounded-full border border-gray-200 bg-white text-[13px] font-semibold text-gray-600 hover:border-[#D4A543] disabled:opacity-50">
+                              {L('Another reason', 'کوئی اور وجہ', 'سبب آخر')}
+                            </button>
+                            <button type="button" onClick={() => setDismissFor(null)} className="inline-flex items-center min-h-[44px] px-3 text-[13px] font-bold text-gray-500 hover:text-[#0B2438]">{L('Go back', 'واپس', 'تراجع')}</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
             {/* round-7 UX-044: requests I hid stay reachable while they are open, and can be shown again */}
             {hiddenRfqs.length > 0 && (
-              <div className="mb-4">
+              <div className="mt-3">
                 <button type="button" onClick={() => setShowHidden(v => !v)} aria-expanded={showHidden}
                   className="inline-flex items-center gap-1 min-h-[44px] text-[13px] font-bold text-[#0B2438] underline underline-offset-2">
                   {L(`Hidden requests (${hiddenRfqs.length})`, `چھپائی گئی درخواستیں (${hiddenRfqs.length})`, `الطلبات المخفية (${hiddenRfqs.length})`)}
@@ -1084,131 +1130,6 @@ export default function SupplierDashboard() {
                     ))}
                   </div>
                 )}
-              </div>
-            )}
-            {loadFailed && <LoadError onRetry={() => { load() }} className="mb-4" message={displayedRfqs.length ? staleMsg : undefined} />}
-            {loadFailed && displayedRfqs.length === 0 ? null : displayedRfqs.length === 0 && openRfqs.length === 0 && rfqFilter !== 'expiring' ? (
-              /* owner 2026-11-27: no requests yet is a purposeful page, not white space */
-              (() => {
-                const ill: string[] = sellSections.length ? sellSections.slice(0, 5).map(s => s.key) : ['building', 'finishing', 'electrical', 'plumbing', 'tools']
-                const btn = 'inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl text-[13px] font-bold'
-                return (
-                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                    <div className="relative h-40 sm:h-48" aria-hidden>
-                      <img src={sectionPhotoSrc(ill[0])} alt="" className="absolute inset-0 w-full h-full object-cover" />
-                      <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg,rgba(7,24,39,.55) 0%,rgba(11,36,56,.88) 100%)' }} />
-                      <div className="absolute inset-x-0 bottom-4 flex justify-center gap-2 sm:gap-3">
-                        {ill.map((k, i) => (
-                          <span key={k} className="grid place-items-center w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#071827]/70 border border-[#D4A543]/40 backdrop-blur-sm" style={{ transform: i % 2 ? 'translateY(-8px)' : undefined }}>
-                            <img src={sectionIconSrc(k)} alt="" className="w-9 h-9 sm:w-11 sm:h-11" />
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="p-5 sm:p-7 text-center">
-                      <h3 className="text-lg font-extrabold text-[#0B2438]">{t.noRfqs}</h3>
-                      <p className="mt-1.5 text-sm text-gray-600 leading-relaxed max-w-md mx-auto">{isIndep
-                        ? L('Buyers’ requests that match what you price in your city will reach you here.', 'آپ کے شہر میں آپ کی قیمت والی اشیاء سے مماثل خریداروں کی درخواستیں یہاں آئیں گی۔', 'ستصلك هنا طلبات المشترين التي تطابق ما تسعّره في مدينتك.')
-                        : L('Buyers’ requests that match what you sell in your city will reach you here.', 'آپ کے شہر میں آپ کی فروخت سے مماثل خریداروں کی درخواستیں یہاں آئیں گی۔', 'ستصلك هنا طلبات المشترين التي تطابق ما تبيعه في مدينتك.')}</p>
-                      <div className="mt-5 grid sm:grid-cols-3 gap-2 max-w-xl mx-auto">
-                        {!isMember && <Link href="/supplier/specialties" className={`${btn} text-white`} style={{ background: '#0B2438' }}><Pencil className="w-4 h-4" aria-hidden />{editSellWord}</Link>}
-                        {!isMember && <Link href="/supplier/prices" className={`${btn} text-[#071827]`} style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}><Tag className="w-4 h-4" aria-hidden />{L('Add your saved prices', 'اپنی محفوظ قیمتیں شامل کریں', 'أضف أسعارك المحفوظة')}</Link>}
-                        <Link href="/invite-friends" className={`${btn} text-[#0B2438] border border-[#0B2438]/25 bg-white ${isMember ? 'sm:col-start-2' : ''}`}><UserPlus className="w-4 h-4" aria-hidden />{L('Invite buyers', 'خریداروں کو مدعو کریں', 'ادعُ مشترين')}</Link>
-                      </div>
-                    </div>
-                  </div>
-                )
-              })()
-            ) : displayedRfqs.length === 0 ? (
-              <div className="bg-white rounded-2xl p-8 sm:p-16 border border-gray-100 text-center">
-                <div className="text-5xl mb-4 animate-float">{rfqFilter === 'expiring' ? <Glyph e="⏰" /> : <Glyph e="📭" />}</div>
-                <h3 className="text-lg font-bold mb-2" style={{ color: '#0B2438' }}>{rfqFilter === 'expiring' ? L('Nothing ending soon', 'کوئی درخواست جلد ختم نہیں ہو رہی', 'لا توجد طلبات تنتهي قريباً') : rfqFilter === 'toprice' && openRfqs.length > 0 ? L('You have priced every open request', 'آپ نے ہر کھلی درخواست کی قیمت دے دی ہے', 'سعّرتَ كل الطلبات المفتوحة') : t.noRfqs}</h3>
-                <p className="text-sm text-gray-600">{rfqFilter === 'expiring' ? L('All open requests still have time.', 'تمام کھلی درخواستوں کے پاس ابھی کافی وقت ہے۔', 'ما زال لدى كل الطلبات المفتوحة متّسع من الوقت.') : rfqFilter === 'toprice' && openRfqs.length > 0 ? L('We will alert you as soon as a new matching request arrives.', 'نئی مماثل درخواست آتے ہی ہم آپ کو بتائیں گے۔', 'سننبّهك فور وصول طلب جديد مطابق.') : t.noRfqsSub}</p>
-                {rfqFilter === 'toprice' && openRfqs.length > 0 && <button type="button" onClick={() => setRfqFilter('all')} className="inline-flex items-center mt-4 me-2 min-h-[44px] px-5 rounded-xl text-sm font-bold text-white" style={{ background: '#0B2438' }}>{L('Show all requests', 'تمام درخواستیں دکھائیں', 'عرض كل الطلبات')}</button>}
-                {!isMember && rfqFilter !== 'expiring' && !(rfqFilter === 'toprice' && openRfqs.length > 0) && <Link href="/supplier/specialties" className="inline-flex items-center mt-4 min-h-[44px] px-5 rounded-xl text-sm font-bold text-white" style={{ background: '#0B2438' }}>{L('Review my specialties', 'میرے تخصصات دیکھیں', 'راجِع تخصصاتي')}</Link>}
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {displayedRfqs.map((rfq: any) => (
-                  <Link key={rfq.id} href={`/supplier/dashboard/rfq/${rfq.id}`} onClick={() => markSeen(rfq.id)}
-                    className={`block bg-white rounded-2xl p-5 border shadow-sm hover:shadow-md hover:border-[#D4A543]/30 hover:-translate-y-0.5 transition-all duration-300 ${isFresh(rfq) ? 'tsk-glow border-[#D4A543]' : 'border-gray-100'}`}>
-                    <div className="mb-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        {/* owner 2026-11-27: the browse section's medallion (never the engineering sector) */}
-                        {(() => { const sk = rfqSectionKey(rfq); return sk
-                          ? <img src={sectionIconSrc(sk)} alt="" aria-hidden className="w-12 h-12 shrink-0 rounded-xl" />
-                          : <AppIcon name="orders" tone="brand" variant="tone" size={44} /> })()}
-                        <div className="min-w-0">
-                          <div className="font-bold line-clamp-2" style={{ color: '#0B2438' }}>{cardTitle(rfq)}</div>
-                          {/* city · time left · item count; round-5 UX-215: city and region (as in the app) */}
-                          <div className="flex items-center gap-x-1.5 gap-y-1 mt-1 flex-wrap text-[12.5px] text-gray-600 font-medium">
-                            {(rfq.city || rfq.region) && <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden />{[rfq.city, getRegionLabel(rfq.region, locale)].filter(Boolean).join(L(', ', '، ', '، '))}</span>}
-                            {rfq.expires_at && (() => {
-                              const u = deadlineUrgency(rfq.expires_at); const st = urgencyStyle(u)
-                              return <><span aria-hidden className="text-gray-300">·</span><span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold" style={{ background: st.bg, color: st.fg }}><Clock className="w-3.5 h-3.5 shrink-0" aria-hidden />{formatTimeLeft(rfq.expires_at, locale)}</span></>
-                            })()}
-                            <span aria-hidden className="text-gray-300">·</span>
-                            {Array.isArray(rfq.items) && rfq.items.length > 1
-                              ? (() => { const n = Number(rfq._myItemCount) || rfq.items.length; return <span className="inline-flex items-center gap-1"><Package className="w-3.5 h-3.5 shrink-0" aria-hidden />{L(`${n} ${n === 1 ? 'material' : 'materials'} in your specialty`, `آپ کے تخصص میں ${n} اشیاء`, `${arMaterials(n)} ضمن تخصصك`)}</span> })()
-                              : <span className="inline-flex items-center gap-1"><Package className="w-3.5 h-3.5 shrink-0" aria-hidden />{rfq.quantity} {getUnitLabel(rfq.unit, locale)}</span>}
-                          </div>
-                          <div className="flex items-center gap-2 mt-1 flex-wrap">
-                            {/* UX-149: one rule for «جديد» (not opened yet), gold like the top card */}
-                            {!offeredRfqIds.has(rfq.id) && withdrawnIds.has(rfq.id) && (
-                              <span className="badge text-[12px] font-bold text-[#071827]" style={{ background: '#F5C55B' }}>{L('You have a withdrawn offer not sent yet; finish sending it', 'آپ کی ایک واپس لی گئی آفر ابھی نہیں بھیجی گئی؛ بھیجنا مکمل کریں', 'لديك عرض مسحوب لم يُرسل بعد، أكمل الإرسال')}</span>
-                            )}
-                            {isFresh(rfq) && (
-                              <span className="badge text-[12px] font-bold text-[#071827]" style={{ background: '#F5C55B' }}>{L('New', 'نیا', 'جديد')}</span>
-                            )}
-                            {rfqSection(rfq) && <span className="badge text-[12px] bg-[#0B2438]/5 text-[#0B2438]">{rfqSection(rfq)}</span>}
-                            {!offeredRfqIds.has(rfq.id) && (() => { const sv = savedOf(rfq); return sv.have > 0 ? (
-                              <span className="badge text-[12px] font-semibold bg-[#D4A543]/10 text-[#8F6820]">{sv.of > 1
-                                ? L(`Saved prices for ${sv.have} of ${sv.of}`, `${sv.of} میں سے ${sv.have} کی محفوظ قیمتیں`, `لديك أسعار محفوظة لـ ${sv.have} من ${sv.of}`)
-                                : L('You have a saved price', 'آپ کی محفوظ قیمت موجود ہے', 'لديك سعر محفوظ')}</span>
-                            ) : null })()}
-                            {rfq.vat_invoice_required && <span className="badge text-[12px] font-semibold bg-[#0B2438]/5 text-[#0B2438]"><Glyph e="🧾" /> {L('VAT invoice', 'VAT انوائس', 'فاتورة ضريبية')}</span>}
-                            {rfq.sub_category && !(Array.isArray(rfq.items) && rfq.items.length > 1) && (
-                              <span className="badge text-[12px] bg-[#D4A543]/10 text-[#8F6820] font-semibold">
-                                <Glyph e="🎯" /> {getSubCategoryLabel(rfq.sector, rfq.sub_category, locale)}
-                              </span>
-                            )}
-                            {/* round-4 UX-184: the buyer identity is never shown in the list (revealed only after the award, on the request page) */}
-                            {!offeredRfqIds.has(rfq.id) && estimateOf(rfq) > 0 && (() => {
-                              // round-6 UX-111: a partial estimate says how many of my materials it covers
-                              const e = estimateInfo(rfq); const v = e.sum.toLocaleString('en-US')
-                              // round-8 UX-093 (5): a short chip with square corners so it never wraps inside a pill; the detail is in the title
-                              const full = e.known < e.of
-                                ? L(`Estimated value for ${e.known} of ${e.of} materials: about ${v} SAR (what buyers pay)`, `${e.of} میں سے ${e.known} اشیاء کی اندازاً مالیت: تقریباً ${v} ریال (جو خریدار ادا کرتے ہیں)`, `قيمة تقديرية لـ ${e.known} من ${arMaterials(e.of, 'obl')}: نحو ${v} ر.س (ما يدفعه المشترون)`)
-                                : L(`Estimated value about ${v} SAR (what buyers pay)`, `اندازاً مالیت تقریباً ${v} ریال (جو خریدار ادا کرتے ہیں)`, `قيمة تقديرية نحو ${v} ر.س (ما يدفعه المشترون)`)
-                              return <span title={full} className="inline-flex items-center px-2 py-0.5 rounded-lg text-[12px] font-semibold bg-[#0B2438]/5 text-[#0B2438]">{L(`≈ ${v} SAR estimated`, `≈ ${v} ریال اندازاً`, `≈ ${v} ر.س تقديرياً`)}{e.known < e.of ? L(` (${e.known} of ${e.of})`, ` (${e.of} میں سے ${e.known})`, ` (${e.known} من ${e.of})`) : ''}</span>
-                            })()}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-4 text-xs text-gray-500 font-medium flex-wrap">
-                      {/* round-5 UX-215: a rough distance from the city centre (city, time left and item count sit under the title) */}
-                      {(() => { const km = kmTo(rfq); return km != null ? <span className="font-semibold text-[#0B2438]">{L(`about ${km} km away`, `تقریباً ${km} کلومیٹر دور`, `على بُعد نحو ${km} كم`)}</span> : null })()}
-                      {rfq.created_at && <span><Glyph e="🗓" /> {formatDateTime(rfq.created_at)}</span>}
-                      {rfq.specification && !(Array.isArray(rfq.items) && rfq.items.length > 1) && <span className="truncate max-w-[180px]"><Glyph e="⚙" /> <AutoTr text={rfq.specification} locale={locale} noToggle /></span>}
-                      {/* UX-191: an unpriced request invites the first price */}
-                      {!(Number(rfq.offer_count) > 0)
-                        ? <span className="font-bold text-[#8F6820]">{L('Nobody has priced it yet: be the first', 'ابھی کسی نے قیمت نہیں دی: پہلے بنیں', 'لم يسعّره أحد بعد، كن أول من يسعّره')}</span>
-                        : <span><Glyph e="💬" /> {Number(rfq.offer_count) === 1 ? L('Only one offer so far', 'اب تک صرف ایک آفر', 'عرض واحد فقط حتى الآن') : L(`${rfq.offer_count} offers`, `${rfq.offer_count} آفرز`, arCount(Number(rfq.offer_count), 'عرض واحد', 'عرضان', 'عروض', 'عرضاً'))}</span>}
-                    </div>
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
-                      {offeredRfqIds.has(rfq.id)
-                        ? <span className="inline-flex items-center gap-1 text-[13px] font-bold text-[#0F6E56]"><Check className="w-4 h-4" aria-hidden />{t.offerSubmitted}{sentBy(offerByRfq[rfq.id]) ? <span className="font-semibold text-gray-500"> · {sentBy(offerByRfq[rfq.id])}</span> : null}</span>
-                        : <span className="text-[13px] text-gray-600">{L('Waiting for your price', 'آپ کی قیمت کی منتظر', 'بانتظار تسعيرك')}</span>}
-                      {/* round-5 UX-007: while the commercial registration is missing the card says so, navy outline instead of the gold «سعّر الآن» */}
-                      {!offeredRfqIds.has(rfq.id) && (crRequired
-                        ? <span className="inline-flex items-center gap-1 min-h-[36px] text-[#0B2438] text-[13px] font-bold px-4 rounded-xl whitespace-nowrap border-2 border-[#0B2438] bg-white">{isMember ? L('Registration needed to price', 'قیمت کے لیے رجسٹریشن درکار', 'يلزم السجل للتسعير') : L('Add your registration to price', 'قیمت کے لیے رجسٹریشن شامل کریں', 'أضف سجلك للتسعير')}</span>
-                        : isFresh(rfq)
-                          ? <span className="inline-flex items-center gap-1 min-h-[36px] text-[#071827] text-[13px] font-bold px-4 rounded-xl whitespace-nowrap" style={{ background: '#D4A543' }}>{t.submitOffer} <span aria-hidden="true">{FWD}</span></span>
-                          : <span className="inline-flex items-center gap-1 min-h-[36px] text-[#0B2438] text-[13px] font-bold px-4 rounded-xl whitespace-nowrap border border-[#0B2438]/40 bg-white">{t.submitOffer} <span aria-hidden="true">{FWD}</span></span>)}
-                    </div>
-                  </Link>
-                ))}
               </div>
             )}
           </div>
@@ -1310,89 +1231,88 @@ export default function SupplierDashboard() {
             )}
           </div>
         )}
-        </div>
+        </section>
 
-        {/* ── Side column (desktop) / after the requests (phone): set-up, what you sell, performance, tips ── */}
-        <aside className="mt-6 lg:mt-0 space-y-4">
-          {/* set-up checklist, only while incomplete (owner only) */}
-          {showSetup && (() => {
-            const C = 2 * Math.PI * 15.5
+        <EnablePush variant="nudge" />
+
+        {/* ── P1-F: «نشاطي» (collapsible): the stats, sales, win rate, what you sell, tips and the alerts settings ── */}
+        <section className="mt-2" aria-labelledby="sup-activity-h">
+          <button type="button" onClick={toggleActivity} aria-expanded={activityOpen} aria-controls="sup-activity"
+            className="w-full flex items-center justify-between gap-3 min-h-[56px] px-4 sm:px-5 rounded-2xl bg-white border border-gray-100 shadow-sm hover:border-[#D4A543]/40 transition">
+            <span className="min-w-0 text-start">
+              <span id="sup-activity-h" className="block font-extrabold text-[#0B2438]">{L('My activity', 'میری سرگرمی', 'نشاطي')}</span>
+              <span className="block text-[12px] text-gray-500 truncate">{[
+                `${L('Sales this month', 'اس ماہ کی فروخت', 'مبيعات هذا الشهر')}: ${thisMonth.sales.toLocaleString('en-US')} ${t.sar}`,
+                winStats && Number(winStats.sent) >= 3 && winStats.win_rate !== null && winStats.win_rate !== undefined ? `${L('Win rate', 'کامیابی کی شرح', 'نسبة الفوز')}: ${Number(winStats.win_rate)}%` : null,
+                pending > 0 ? L(`${pending} waiting for the buyer`, `${pending} خریدار کے منتظر`, `${pending} بانتظار المشتري`) : null,
+              ].filter(Boolean).join(' · ')}</span>
+            </span>
+            {activityOpen ? <ChevronUp className="w-5 h-5 shrink-0 text-gray-500" aria-hidden /> : <ChevronDown className="w-5 h-5 shrink-0 text-gray-500" aria-hidden />}
+          </button>
+          {activityOpen && (
+          <div id="sup-activity" className="mt-3 space-y-4 animate-fade-in">
+        {/* ── four tiles, each opens its own list ── */}
+        {(() => {
+          const tiles: { key: string; icon: any; value: string; label: string; sub: string; hot: boolean; onClick?: () => void; href?: string }[] = [
+            { key: 'new', icon: Inbox, value: String(toPrice.length), hot: toPrice.length > 0, onClick: goRequests,
+              label: L('Waiting for your price', 'آپ کی قیمت کی منتظر', 'تنتظر تسعيرك'),
+              sub: freshCount ? L(`${freshCount} new`, `${freshCount} نئی`, `منها ${freshCount} ${freshCount === 1 ? 'جديد' : 'جديدة'}`) : (isIndep ? L('Match what you price', 'آپ کی اشیاء سے مماثل', 'تطابق ما تسعّره') : L('Match what you sell', 'آپ کی فروخت سے مماثل', 'تطابق ما تبيعه')) },
+            { key: 'pending', icon: Hourglass, value: String(pending), hot: false, onClick: () => goOffers('pending'),
+              label: t.pendingOffers, sub: L('Your sent offers', 'آپ کی بھیجی گئی آفرز', 'عروضك المرسلة') },
+            // deals after the award stay with the account owner: a team member sees the offers that need a reply instead
+            isMember
+              ? { key: 'reply', icon: Zap, value: String(replyCount), hot: replyCount > 0, onClick: () => goOffers('reply'),
+                label: t.revenue, sub: L('Questions and discounts', 'سوالات اور رعایتیں', 'أسئلة وطلبات خصم') }
+              : { key: 'deals', icon: Truck, value: String(dealsNeedingMe), hot: dealsNeedingMe > 0, href: '/supplier/deals',
+                label: L('Deals needing your action', 'آپ کی کارروائی کے منتظر سودے', 'صفقات تنتظر إجراءك'), sub: L('Delivery, payment, problems', 'ڈیلیوری، ادائیگی، مسائل', 'تسليم، دفع، بلاغات') },
+            { key: 'sales', icon: Wallet, value: thisMonth.sales ? thisMonth.sales.toLocaleString('en-US') : '0', hot: false, onClick: () => goOffers('won'),
+              label: `${L('Sales this month', 'اس ماہ کی فروخت', 'مبيعات هذا الشهر')} ${vatTag}`, sub: t.sar },
+          ]
+          return (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {tiles.map(tl => {
+                const Ico = tl.icon
+                const cls = `group text-start flex flex-col justify-between gap-2 min-h-[104px] rounded-2xl p-4 border bg-white shadow-sm hover:shadow-md transition-all ${tl.hot ? 'border-[#D4A543] ring-1 ring-[#D4A543]/25' : 'border-gray-100'}`
+                const inner = (
+                  <>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`grid place-items-center w-10 h-10 rounded-xl ${tl.hot ? 'text-[#071827]' : 'text-[#0B2438] bg-[#0B2438]/[0.06]'}`} style={tl.hot ? { background: 'linear-gradient(135deg,#F5C55B,#D4A543)' } : undefined}><Ico className="w-5 h-5" aria-hidden /></span>
+                      <span className="text-2xl font-extrabold tabular-nums text-[#0B2438] truncate">{tl.value}</span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold text-[#0B2438] leading-snug">{tl.label}</div>
+                      <div className="text-[12px] text-gray-500 truncate">{tl.sub}</div>
+                    </div>
+                  </>
+                )
+                return tl.href
+                  ? <Link key={tl.key} href={tl.href} className={cls}>{inner}</Link>
+                  : <button key={tl.key} type="button" onClick={tl.onClick} className={cls}>{inner}</button>
+              })}
+            </div>
+          )
+        })()}
+
+        <div className="grid lg:grid-cols-2 gap-4 items-start">
+          <div className="space-y-4 min-w-0">
+          {/* migration 299: «نسبة فوزك» (last 90 days), shown once at least 3 offers were sent */}
+          {winStats && Number(winStats.sent) >= 3 && (() => {
+            const sent = Number(winStats.sent) || 0, won = Number(winStats.won) || 0
+            const rate = winStats.win_rate === null || winStats.win_rate === undefined ? null : Number(winStats.win_rate)
+            const top = Array.isArray(winStats.top_reasons) && winStats.top_reasons.length ? String(winStats.top_reasons[0].reason) : null
+            const avgRank = winStats.avg_rank === null || winStats.avg_rank === undefined ? null : Number(winStats.avg_rank)
             return (
-              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 animate-fade-in">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="relative w-14 h-14 shrink-0">
-                    <svg viewBox="0 0 36 36" className="w-14 h-14 -rotate-90" aria-hidden>
-                      <circle cx="18" cy="18" r="15.5" fill="none" stroke="#EEF1F5" strokeWidth="3.5" />
-                      <circle cx="18" cy="18" r="15.5" fill="none" stroke="#D4A543" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={`${(setupPct / 100 * C).toFixed(1)} ${C.toFixed(1)}`} />
-                    </svg>
-                    <span className="absolute inset-0 grid place-items-center text-[13px] font-extrabold text-[#0B2438] tabular-nums">{setupPct}%</span>
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="font-extrabold text-[#0B2438]">{L('Set up your account', 'اپنا اکاؤنٹ تیار کریں', 'جهّز حسابك')}</h2>
-                    <p className="text-[12.5px] text-gray-500">{L(`${setupDone} of ${setupSteps.length} steps done`, `${setupSteps.length} میں سے ${setupDone} مراحل مکمل`, `أنجزتَ ${setupDone} من ${setupSteps.length} خطوات`)}</p>
-                  </div>
+              <div className="rounded-2xl p-5 border border-gray-100 bg-white shadow-sm">
+                <h2 className="font-extrabold text-[#0B2438]">{L('Your win rate', 'آپ کی کامیابی کی شرح', 'نسبة فوزك')} <span className="text-[12px] font-semibold text-gray-500">{L('(last 90 days)', '(پچھلے 90 دن)', '(آخر 90 يوماً)')}</span></h2>
+                <div className="flex items-baseline gap-2 mt-2">
+                  <span className="text-3xl font-extrabold tabular-nums text-[#0B2438]">{rate !== null ? rate + '%' : '—'}</span>
+                  <span className="text-[13px] text-gray-600">{L(`won ${won} of ${sent} offers sent`, `${sent} بھیجی گئی آفرز میں سے ${won} جیتیں`, `فزت بـ ${won} من ${sent} ${sent <= 10 ? 'عروض مرسلة' : 'عرضاً مرسلاً'}`)}</span>
                 </div>
-                <ul className="space-y-1">
-                  {setupSteps.map(s => (
-                    <li key={s.key}>
-                      {s.ok ? (
-                        <div className="flex items-center gap-2.5 min-h-[44px] px-2 text-[13px] text-gray-500">
-                          <CircleCheck className="w-5 h-5 shrink-0 text-[#0F6E56]" aria-hidden />
-                          <span className="line-through decoration-gray-300">{s.label}</span>
-                        </div>
-                      ) : (
-                        <Link href={s.href} className="flex items-center gap-2.5 min-h-[44px] px-2 rounded-xl text-[13px] font-bold text-[#0B2438] hover:bg-[#D4A543]/10">
-                          <Circle className={`w-5 h-5 shrink-0 ${s.required ? 'text-[#D4A543]' : 'text-gray-300'}`} aria-hidden />
-                          <span className="flex-1">{s.label}</span>
-                          <ArrowFwd className="w-4 h-4 shrink-0 text-[#8F6820]" aria-hidden />
-                        </Link>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {requiredMissing.length === 0 && (
-                  <button type="button" onClick={hideSetup} className="mt-2 inline-flex items-center min-h-[44px] px-2 text-[12.5px] font-bold text-gray-500 hover:text-[#0B2438]">{L('Hide this list', 'یہ فہرست چھپائیں', 'إخفاء هذه القائمة')}</button>
-                )}
+                {avgRank !== null && <p className="text-[13px] text-gray-600 mt-1">{L(`Average rank of offers not chosen: ${avgRank}`, `منتخب نہ ہونے والی آفرز کا اوسط درجہ: ${avgRank}`, `متوسط ترتيب العروض التي لم تُختر: ${avgRank}`)}</p>}
+                {top && <p className="text-[13px] text-[#8F6820] font-semibold mt-1">{L('Most common reason for not being chosen: ', 'منتخب نہ ہونے کی عام ترین وجہ: ', 'أكثر أسباب عدم الاختيار: ')}{lossReasonLabel(top, locale)}</p>}
               </div>
             )
           })()}
-
-          {/* «ما تبيعه» / «ما تسعّره»: the sections he chose, as medallion chips */}
-          {sellSections.length > 0 ? (
-            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 animate-fade-in">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className="font-extrabold text-[#0B2438]">{sellWord}</h2>
-                <span className="text-[12px] text-gray-500">{L(`${sellSections.length} section${sellSections.length === 1 ? '' : 's'}`, `${sellSections.length} سیکشن`, arCount(sellSections.length, 'قسم واحد', 'قسمان', 'أقسام', 'قسماً'))}</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {sellSections.map(s => (
-                  <span key={s.key} className="inline-flex items-center gap-2 min-h-[44px] ps-1 pe-3 rounded-full border border-[#0B2438]/10 bg-[#0B2438]/[0.03]">
-                    <img src={sectionIconSrc(s.key)} alt="" aria-hidden className="w-9 h-9 shrink-0" />
-                    <span className="min-w-0">
-                      <span className="block text-[13px] font-bold text-[#0B2438] leading-tight">{s.name}</span>
-                      <span className="block text-[11.5px] text-gray-500 leading-tight">{s.picked >= s.of
-                        ? L('All lists', 'تمام فہرستیں', 'كل القوائم')
-                        : L(`${s.picked} of ${s.of} lists`, `${s.of} میں سے ${s.picked} فہرستیں`, `${s.picked} من ${s.of} قوائم`)}</span>
-                    </span>
-                  </span>
-                ))}
-              </div>
-              {!isMember
-                ? <Link href="/supplier/specialties" className="mt-3 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border border-[#0B2438]/25 hover:bg-[#0B2438]/5"><Pencil className="w-4 h-4" aria-hidden />{editSellWord}</Link>
-                : <p className="mt-3 text-[12.5px] text-gray-500">{L('The account owner edits this list.', 'یہ فہرست اکاؤنٹ کا مالک تبدیل کرتا ہے۔', 'يعدّل مالك الحساب هذه القائمة.')}</p>}
-            </div>
-          ) : !isMember && (
-            <Link href="/supplier/specialties" className="block rounded-2xl p-5 border-2 border-[#D4A543] text-white shadow-sm hover:shadow-md transition-all animate-fade-in" style={{ background: 'linear-gradient(135deg,#0B2438,#102E45)' }}>
-              <div className="flex -space-x-3 rtl:space-x-reverse mb-3" aria-hidden>
-                {['building', 'finishing', 'electrical', 'plumbing', 'tools'].map(k => (
-                  <img key={k} src={sectionIconSrc(k)} alt="" className="w-11 h-11 rounded-full ring-2 ring-[#0B2438] bg-[#0B2438]" />
-                ))}
-              </div>
-              <div className="font-extrabold">{isIndep ? L('Choose what you price', 'منتخب کریں آپ کیا قیمت دیتے ہیں', 'اختر ما تسعّره') : L('Choose what you sell', 'منتخب کریں آپ کیا بیچتے ہیں', 'اختر ما تبيعه')}</div>
-              <p className="text-[13px] text-white/80 mt-1 leading-relaxed">{L('Pick your sections and lists; only the requests that match them reach you.', 'اپنے سیکشن اور فہرستیں منتخب کریں؛ صرف انہی سے مماثل درخواستیں آپ تک پہنچیں گی۔', 'اختر أقسامك وقوائمك، فلا تصلك إلا الطلبات المطابقة لها.')}</p>
-              <span className="mt-3 inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-xl text-sm font-extrabold text-[#071827]" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>{L('Choose now', 'ابھی منتخب کریں', 'اختر الآن')} <ArrowFwd className="w-4 h-4" aria-hidden /></span>
-            </Link>
-          )}
 
           {/* مبيعاتك (اختيار المالك: دائرة نتائج العروض + بطاقات بأسهم مقارنة بالشهر الماضي) — after the first offer */}
           {myOffers.length > 0 && (() => {
@@ -1471,26 +1391,69 @@ export default function SupplierDashboard() {
             )
           })()}
 
-          {/* migration 299: «نسبة فوزك» (last 90 days), shown once at least 3 offers were sent */}
-          {winStats && Number(winStats.sent) >= 3 && (() => {
-            const sent = Number(winStats.sent) || 0, won = Number(winStats.won) || 0
-            const rate = winStats.win_rate === null || winStats.win_rate === undefined ? null : Number(winStats.win_rate)
-            const top = Array.isArray(winStats.top_reasons) && winStats.top_reasons.length ? String(winStats.top_reasons[0].reason) : null
-            const avgRank = winStats.avg_rank === null || winStats.avg_rank === undefined ? null : Number(winStats.avg_rank)
-            return (
-              <div className="rounded-2xl p-5 border border-gray-100 bg-white shadow-sm animate-fade-in">
-                <h2 className="font-extrabold text-[#0B2438]">{L('Your win rate', 'آپ کی کامیابی کی شرح', 'نسبة فوزك')} <span className="text-[12px] font-semibold text-gray-500">{L('(last 90 days)', '(پچھلے 90 دن)', '(آخر 90 يوماً)')}</span></h2>
-                <div className="flex items-baseline gap-2 mt-2">
-                  <span className="text-3xl font-extrabold tabular-nums text-[#0B2438]">{rate !== null ? rate + '%' : '—'}</span>
-                  <span className="text-[13px] text-gray-600">{L(`won ${won} of ${sent} offers sent`, `${sent} بھیجی گئی آفرز میں سے ${won} جیتیں`, `فزت بـ ${won} من ${sent} ${sent <= 10 ? 'عروض مرسلة' : 'عرضاً مرسلاً'}`)}</span>
-                </div>
-                {avgRank !== null && <p className="text-[13px] text-gray-600 mt-1">{L(`Average rank of offers not chosen: ${avgRank}`, `منتخب نہ ہونے والی آفرز کا اوسط درجہ: ${avgRank}`, `متوسط ترتيب العروض التي لم تُختر: ${avgRank}`)}</p>}
-                {top && <p className="text-[13px] text-[#8F6820] font-semibold mt-1">{L('Most common reason for not being chosen: ', 'منتخب نہ ہونے کی عام ترین وجہ: ', 'أكثر أسباب عدم الاختيار: ')}{lossReasonLabel(top, locale)}</p>}
+          {/* round-5 UX-219: a pricing agent's limit per deal */}
+          {!isMember && agentCap && agentCapProgress(agentCap)?.cap != null && (
+            <div className="flex items-start gap-3 rounded-2xl p-4 border border-[#0B2438]/15 bg-white">
+              <span className="text-xl shrink-0 text-[#8F6820]"><Glyph e="🛡" /></span>
+              <div className="min-w-0">
+                <div className="font-bold text-sm text-[#071827]">{L('Your limit per deal', 'فی سودا آپ کی حد', 'حدّ صفقاتك')}</div>
+                <p className="text-[13px] text-gray-700 mt-0.5 leading-relaxed">{agentCapText(agentCap, locale)}</p>
               </div>
-            )
-          })()}
+            </div>
+          )}
+          </div>
+
+          <div className="space-y-4 min-w-0">
+          {/* «ما تبيعه» / «ما تسعّره»: the sections he chose, as medallion chips */}
+          {sellSections.length > 0 && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h2 className="font-extrabold text-[#0B2438]">{sellWord}</h2>
+                <span className="text-[12px] text-gray-500">{L(`${sellSections.length} section${sellSections.length === 1 ? '' : 's'}`, `${sellSections.length} سیکشن`, arCount(sellSections.length, 'قسم واحد', 'قسمان', 'أقسام', 'قسماً'))}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {sellSections.map(s => (
+                  <span key={s.key} className="inline-flex items-center gap-2 min-h-[44px] ps-1 pe-3 rounded-full border border-[#0B2438]/10 bg-[#0B2438]/[0.03]">
+                    <img src={sectionIconSrc(s.key)} alt="" aria-hidden className="w-9 h-9 shrink-0" />
+                    <span className="min-w-0">
+                      <span className="block text-[13px] font-bold text-[#0B2438] leading-tight">{s.name}</span>
+                      <span className="block text-[11.5px] text-gray-500 leading-tight">{s.picked >= s.of
+                        ? L('All lists', 'تمام فہرستیں', 'كل القوائم')
+                        : L(`${s.picked} of ${s.of} lists`, `${s.of} میں سے ${s.picked} فہرستیں`, `${s.picked} من ${s.of} قوائم`)}</span>
+                    </span>
+                  </span>
+                ))}
+              </div>
+              {!isMember
+                ? <Link href="/supplier/specialties" className="mt-3 inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border border-[#0B2438]/25 hover:bg-[#0B2438]/5"><Pencil className="w-4 h-4" aria-hidden />{editSellWord}</Link>
+                : <p className="mt-3 text-[12.5px] text-gray-500">{L('The account owner edits this list.', 'یہ فہرست اکاؤنٹ کا مالک تبدیل کرتا ہے۔', 'يعدّل مالك الحساب هذه القائمة.')}</p>}
+            </div>
+          )}
+
+          {/* round-7 UX-241: matching requests that ended this week without an offer */}
+          {!isMember && missed > 0 && (
+            <div className="rounded-2xl p-4 border border-[#0B2438]/15 bg-white">
+              <p className="text-sm font-semibold text-[#0B2438] leading-relaxed">{L(
+                `${missed} request${missed === 1 ? '' : 's'} matching what you sell ended this week without an offer from you.`,
+                `اس ہفتے آپ کی فروخت سے مماثل ${missed} درخواستوں کی مہلت آپ کی آفر کے بغیر ختم ہو گئی۔`,
+                `انتهت مهلة ${arCount(missed, 'طلب واحد', 'طلبين', 'طلبات', 'طلباً')} يطابق ما تبيعه هذا الأسبوع دون عرض منك.`)}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Link href="/settings?tab=notifications" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-white" style={{ background: '#0B2438' }}>{L('Turn on alerts to get requests at once', 'فوراً درخواستیں پانے کے لیے اطلاعات آن کریں', 'فعّل التنبيهات لتصلك الطلبات فوراً')}</Link>
+                <Link href="/supplier/prices" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border border-[#0B2438]/30 bg-white">{L('Fill in your prices in advance', 'اپنی قیمتیں پہلے سے بھریں', 'املأ أسعارك مسبقاً')}</Link>
+              </div>
+            </div>
+          )}
+
+          {/* round-7 UX-037: a saved VAT number waits for our team: a neutral note */}
+          {!isMember && profile && profile.region && profile.vat_number && !profile.vat_verified_at && sellerKindOf(profile.provider_type) === 'company' && (
+            <div role="status" className="rounded-2xl p-4 border border-[#0B2438]/15 bg-[#0B2438]/[0.03] flex items-start gap-3">
+              <span className="text-xl shrink-0 text-[#0B2438]"><Glyph e="🧾" /></span>
+              <p className="text-[13px] text-[#0B2438] leading-relaxed">{L('Your VAT number is being reviewed by the Taseerak team; the badge «Issues a VAT invoice» appears on your offers once it is verified.', 'آپ کا VAT نمبر تسعیرک ٹیم کے جائزے میں ہے؛ تصدیق کے بعد آپ کی آفرز پر «VAT انوائس جاری کرتا ہے» کا نشان ظاہر ہوگا۔', 'رقمك الضريبي قيد المراجعة لدى فريق تسعيرك، وتظهر شارة «يُصدر فاتورة ضريبية» على عروضك بعد التحقق منه.')}</p>
+            </div>
+          )}
+
           {/* «كيف تفوز بالعروض؟» three short tips */}
-          <div className="rounded-2xl p-5 border border-[#D4A543]/35 animate-fade-in" style={{ background: 'linear-gradient(160deg,#FFFBF1,#FFFFFF)' }}>
+          <div className="rounded-2xl p-5 border border-[#D4A543]/35" style={{ background: 'linear-gradient(160deg,#FFFBF1,#FFFFFF)' }}>
             <h2 className="font-extrabold text-[#0B2438] flex items-center gap-2"><Lightbulb className="w-5 h-5 text-[#D4A543]" aria-hidden />{L('How do you win offers?', 'آفرز کیسے جیتیں؟', 'كيف تفوز بالعروض؟')}</h2>
             <ol className="mt-3 space-y-3">
               {[
@@ -1512,8 +1475,22 @@ export default function SupplierDashboard() {
               })}
             </ol>
           </div>
-        </aside>
+
+          {/* round-8 UX-137: optional sound alert for a new request (owner only, per device) */}
+          {!isMember && (
+            <button type="button" role="switch" aria-checked={soundOn} onClick={toggleSound}
+              className="w-full inline-flex items-center gap-3 min-h-[48px] px-4 rounded-2xl border border-gray-100 bg-white text-[13px] font-semibold text-[#0B2438] shadow-sm">
+              <span className={`relative inline-block w-9 h-5 shrink-0 rounded-full transition-colors ${soundOn ? 'bg-[#D4A543]' : 'bg-gray-300'}`} aria-hidden>
+                <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${soundOn ? 'start-[1.1rem]' : 'start-0.5'}`} />
+              </span>
+              {L('Sound alert when a new request arrives', 'نئی درخواست آنے پر آواز سے اطلاع', 'تنبيه صوتي عند وصول طلب جديد')}
+            </button>
+          )}
+          </div>
         </div>
+          </div>
+          )}
+        </section>
       </div>
     </AppShell>
   )
