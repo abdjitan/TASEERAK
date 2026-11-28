@@ -10,6 +10,7 @@ import CityPicker from '@/components/shared/CityPicker'
 import LocationPicker from '@/components/shared/LocationPicker'
 import SellWhatPicker from '@/components/shared/SellWhatPicker'
 import SellerKindPicker from '@/components/shared/SellerKindPicker'
+import SellerWizard from './SellerWizard'
 import { SIGNUP_KIND_KEY, SELLER_KINDS, sellerKindLabel, sellerKindOf, sectorsFor, COMPANY_ACTIVITIES, sectorName, legacySpecialties } from '@/lib/sellers'
 import SellerIcon from '@/components/shared/SellerIcon'
 import { askConfirm } from '@/lib/askConfirm'
@@ -39,7 +40,7 @@ const TR = {
     location: 'الموقع', deliveryAddr: 'عنوان التوصيل', region: 'المنطقة', selectRegion: 'اختر المنطقة', selectCity: 'اختر المدينة', city: 'المدينة', district: 'الحي',
     sectorsTitleC: 'قطاعات عملك', sectorsHintC: 'اختياري: يمكنك تخطّي هذه الخطوة، فطلبك يصل إلى الموردين المناسبين بحسب المواد التي تطلبها.',
     sectorsTitleS: 'ماذا تبيع؟', sectorsHintS: 'اختر الأقسام التي تبيع منها، وتصلك طلباتها فقط.',
-    classTitle: 'نوع الحساب', classHint: 'هل تمثّل شركة أو محلاً، أم تعمل وسيط تسعير؟ لا يمكن تغييره لاحقاً إلا بطلب من الدعم وموافقة الإدارة.',
+    classTitle: 'نوع الحساب', classHint: 'هل تمثّل شركة أو محلاً، أم تعمل وسيط تسعير؟',
     minOrder: 'الحد الأدنى لقيمة الطلب (ر.س) — اختياري', minOrderPh: 'مثال: 50000', minOrderHint: 'اتركه فارغاً لقبول كل الطلبات، أو حدّده لتصفية الطلبات حسب قدرتك التوريدية.',
     gradeTitle: 'درجة تصنيف شركتك (للمقاولين)', gradeSub: 'من رخصتك (وزارة الشؤون البلدية) — يستخدمها الموردون لتصفية الطلبات حسب حجم المشروع. اختياري.',
     verifyTitle: 'وثّق نشاطك التجاري', verifyBody: 'أرفق مستندات منشأتك ليراجعها الفريق، فتظهر شارة «موثّق» على عروضك لدى المشترين وترتفع فرصك في الفوز بالطلبات.', verifyCta: 'احفظ وابدأ التوثيق', verifyLocked: 'أكمل موقعك وما تبيعه أعلاه لتُفتح خطوة التوثيق.',
@@ -62,7 +63,7 @@ const TR = {
     location: 'Location', deliveryAddr: 'Delivery address', region: 'Region', selectRegion: 'Choose the region', selectCity: 'Choose the city', city: 'City', district: 'District',
     sectorsTitleC: 'Your sectors', sectorsHintC: 'Optional: you can skip this. Your request reaches the right suppliers based on the materials you ask for.',
     sectorsTitleS: 'What do you sell?', sectorsHintS: 'Choose the sections you sell from; only their requests reach you.',
-    classTitle: 'Account type', classHint: 'Do you represent a company or shop, or work as a pricing agent? It can only be changed later through Support, with admin approval.',
+    classTitle: 'Account type', classHint: 'Do you represent a company or shop, or work as a pricing agent?',
     minOrder: 'Min order value (SAR) — optional', minOrderPh: 'e.g. 50000', minOrderHint: 'Leave empty to accept all requests — or set it to filter by your supply capacity.',
     gradeTitle: 'Company grade (contractors)', gradeSub: 'From your license (Ministry of Municipal Affairs) — suppliers use it to filter by project size. Optional.',
     verifyTitle: 'Verify your business', verifyBody: 'Attach your business documents for the team to review; a «Verified» badge then shows on your offers and raises your chance of winning requests.', verifyCta: 'Save & start verification', verifyLocked: 'Complete your location and what you sell above to unlock verification.',
@@ -85,7 +86,7 @@ const TR = {
     location: 'مقام', deliveryAddr: 'ڈیلیوری کا پتہ', region: 'علاقہ', selectRegion: 'علاقہ منتخب کریں', selectCity: 'شہر منتخب کریں', city: 'شہر', district: 'محلہ',
     sectorsTitleC: 'آپ کے شعبے', sectorsHintC: 'اختیاری: آپ یہ مرحلہ چھوڑ سکتے ہیں۔ آپ کی درخواست مطلوبہ مواد کے مطابق درست سپلائرز تک پہنچتی ہے۔',
     sectorsTitleS: 'آپ کیا بیچتے ہیں؟', sectorsHintS: 'وہ سیکشن منتخب کریں جن سے آپ بیچتے ہیں؛ صرف انہی کی درخواستیں آپ تک پہنچیں گی۔',
-    classTitle: 'اکاؤنٹ کی قسم', classHint: 'کیا آپ کمپنی یا دکان کی نمائندگی کرتے ہیں یا قیمت ایجنٹ ہیں؟ بعد میں صرف سپورٹ کے ذریعے، انتظامیہ کی منظوری سے بدلا جا سکتا ہے۔',
+    classTitle: 'اکاؤنٹ کی قسم', classHint: 'کیا آپ کمپنی یا دکان کی نمائندگی کرتے ہیں یا قیمت ایجنٹ ہیں؟',
     minOrder: 'کم از کم آرڈر قیمت (ریال) — اختیاری', minOrderPh: 'مثال: 50000', minOrderHint: 'تمام درخواستوں کے لیے خالی چھوڑیں یا اپنی صلاحیت کے مطابق مقرر کریں۔',
     gradeTitle: 'کمپنی کا درجہ (ٹھیکیداروں کے لیے)', gradeSub: 'آپ کے لائسنس سے — سپلائرز پروجیکٹ سائز کے مطابق فلٹر کرتے ہیں۔ اختیاری۔',
     verifyTitle: 'اپنے کاروبار کی تصدیق کریں', verifyBody: 'اپنے ادارے کی دستاویزات منسلک کریں تاکہ ٹیم جائزہ لے؛ پھر آپ کی آفرز پر «تصدیق شدہ» بیج دکھے گا۔', verifyCta: 'محفوظ کریں اور تصدیق شروع کریں', verifyLocked: 'تصدیق کھولنے کے لیے اوپر اپنا مقام اور آپ کیا بیچتے ہیں مکمل کریں۔',
@@ -267,7 +268,7 @@ export default function OnboardingPage() {
     }
     // round-6 UX-018: the CR format is checked first, then the seller confirms, and only then is anything written
     // (a CR held by another account still stops here, before the kind is locked)
-    if (!(await askConfirm(locale === 'en' ? `Set your account type to «${label}»? It can only be changed later through Support.` : locale === 'ur' ? `اکاؤنٹ کی قسم «${label}» مقرر کریں؟ بعد میں صرف سپورٹ کے ذریعے بدلی جا سکتی ہے۔` : `تحديد نوع حسابك «${label}»؟ لا يمكن تغييره لاحقاً إلا بطلب من الدعم.`, { okLabel: locale === 'en' ? 'Yes, confirm' : locale === 'ur' ? 'ہاں، تصدیق کریں' : 'نعم، أكّد', cancelLabel: locale === 'en' ? 'Go back' : locale === 'ur' ? 'واپس' : 'تراجع' }))) return
+    if (!(await askConfirm(locale === 'en' ? `Set your account type to «${label}»?` : locale === 'ur' ? `اکاؤنٹ کی قسم «${label}» مقرر کریں؟` : `تحديد نوع حسابك «${label}»؟`, { okLabel: locale === 'en' ? 'Yes, confirm' : locale === 'ur' ? 'ہاں، تصدیق کریں' : 'نعم، أكّد', cancelLabel: locale === 'en' ? 'Go back' : locale === 'ur' ? 'واپس' : 'تراجع' }))) return
     if (newCr && !(await saveCr(newCr))) return
     setKindBusy(true)
     const { data: np, error } = await supabase.rpc('set_seller_kind', { p_kind: k, p_activity: k === 'company' ? 'company' : null })
@@ -417,6 +418,11 @@ export default function OnboardingPage() {
   }, [dirty])
 
   if (loading) return <PageLoader />
+  // owner 2026-11-28 (supplier study P2-B): a seller sets up in a 3-screen wizard; the long page below stays for
+  // buyers (and for a seller whose saved data could not be loaded: it shows the error and blocks saving)
+  if (role === 'supplier' && !loadFailed) {
+    return <SellerWizard uid={uid} initial={{ providerType, region, city, district, lat, lng, bizName, specialties, excluded: excludedProducts }} />
+  }
   const roleHome = role === 'supplier' ? '/supplier/dashboard' : '/contractor'
   // round-6 UX-017: «لاحقاً» keeps the destination saved at sign-up (e.g. a bathroom pack) when it suits the role,
   // and asks before dropping unsaved changes

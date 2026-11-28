@@ -2,15 +2,17 @@
 // the VerifyGate sheet and the support page. Pure TypeScript (the middleware runs on the edge).
 //
 // While `phone_verify_required()` is off (e.g. the SMS provider is down), nobody is held back.
-// When it is on: a seller needs the mobile AND the email verified; a buyer only the mobile (their email
-// is optional, migration 234); an admin is never held back.
+// When it is on: every role needs only the verified mobile (owner 2026-11-28, supplier study P2-A: a seller
+// who signs up with the phone code has no email; a verified phone counts as contact-verified, same rule as
+// require_verified_phone in migration 302_seller_signup); the email is optional for everyone; an admin is
+// never held back.
 
 type P = { role?: string | null; phone_verified_at?: any; email_verified_at?: any } | null | undefined
 
-/** A seller (role supplier) may act: verification switched off, or mobile and email verified. */
+/** A seller (role supplier) may act: verification switched off, or the mobile verified (the email is optional). */
 export function isSellerVerified(p: P, phoneRequired: boolean | null | undefined): boolean {
   if (phoneRequired !== true) return true
-  return !!p?.phone_verified_at && !!p?.email_verified_at
+  return !!p?.phone_verified_at
 }
 
 /** Any role may act (buyers: mobile only; admins always). */

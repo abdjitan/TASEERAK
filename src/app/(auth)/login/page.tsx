@@ -8,7 +8,7 @@ import { useTranslation } from '@/i18n'
 import LanguageSwitcher from '@/components/shared/LanguageSwitcher'
 import Turnstile from '@/components/shared/Turnstile'
 import { TURNSTILE_SITE_KEY } from '@/lib/turnstile'
-import PhoneOtpForm from '@/components/auth/PhoneOtpForm'
+import PhoneOtpForm, { type PhoneOtpStep } from '@/components/auth/PhoneOtpForm'
 import { rememberPostSignupNext, takePostSignupNext } from '@/lib/postSignupNext'
 import { packById } from '@/lib/homePacks'
 import { BROWSE_SECTIONS } from '@/lib/browseCategories'
@@ -85,6 +85,8 @@ function LoginForm() {
   // the tab title follows the chosen language (round-8 UX-126)
   useEffect(() => { try { document.title = L('Sign in · Taseerak', 'سائن اِن · تسعیرک', 'الدخول · تسعيرك') } catch {} }, [locale]) // eslint-disable-line react-hooks/exhaustive-deps
   const nextParam = searchParams.get('next') || ''
+  // a seller link (?as=seller, or ?role=supplier) skips the «أبيع / أشتري» cards for a new number (owner 2026-11-28)
+  const asSeller = searchParams.get('as') === 'seller' || searchParams.get('role') === 'supplier'
   const registerHref = nextParam ? `/register?next=${encodeURIComponent(nextParam)}` : '/register'
   // why the visitor is here when a link sent them (UX-097)
   // the pack or section the visitor picked on the landing page (round-5 UX-127)
@@ -110,7 +112,7 @@ function LoginForm() {
       ? L('Create a free account to request prices for what you need.', 'جو آپ کو چاہیے اس کی قیمتیں منگوانے کے لیے مفت اکاؤنٹ بنائیں۔', 'أنشئ حساباً مجانياً لتطلب أسعار ما تحتاجه.')
       : L('Sign in to open the page whose link you received.', 'جس صفحے کا لنک آپ کو ملا ہے اسے کھولنے کے لیے سائن اِن کریں۔', 'سجّل الدخول لفتح الصفحة التي وصلك رابطها.')
   // the phone form's step: its code and name steps hide the tabs and the title (round-5 UX-121)
-  const [otpStep, setOtpStep] = useState<'phone' | 'code' | 'name'>('phone')
+  const [otpStep, setOtpStep] = useState<PhoneOtpStep>('phone')
   const otpBusy = mode === 'phone' && otpStep !== 'phone'
   const [bannedErr, setBannedErr] = useState(false)
   const intro = mode === 'email' && (!phoneOn || smsDown) && !emailFormOpen
@@ -305,8 +307,8 @@ function LoginForm() {
             {/* every «Start now» button lands here: the phone title says «start», not only «sign in» (UX-134).
                 With phone sign-in off, a new visitor sees «start free» + «create an account», never «welcome back» first (UX-003) */}
             {!otpBusy && <>
-            <h1 className="text-[26px] font-bold text-navy mb-1">{mode === 'phone' ? L('Start with your mobile number', 'اپنے موبائل نمبر سے شروع کریں', 'ابدأ برقم جوالك') : intro ? L('Start free', 'مفت شروع کریں', 'ابدأ مجاناً') : t.welcome}</h1>
-            <p className="text-ink-2 text-sm mb-5">{mode === 'phone' && smsDown ? L('The text message service is temporarily down, so sign in or create your account with your email.', 'ٹیکسٹ میسج سروس عارضی طور پر بند ہے، اس لیے اپنی ای میل سے سائن اِن کریں یا اکاؤنٹ بنائیں۔', 'خدمة الرسائل النصية متوقفة مؤقتاً، فادخل أو أنشئ حسابك بالبريد الإلكتروني.') : mode === 'phone' ? L('We will send you a verification code by text message. If your number is new, we create a free buyer account for you.', 'ہم آپ کو ٹیکسٹ میسج سے تصدیقی کوڈ بھیجیں گے۔ اگر آپ کا نمبر نیا ہے تو ہم آپ کے لیے مفت خریدار اکاؤنٹ بنا دیں گے۔', 'سنرسل إليك رمز تحقق برسالة نصية. إن كان رقمك جديداً أنشأنا لك حساب مشتري مجاناً.') : intro ? (smsDown ? L('Create your account with your email, or sign in if you already have one.', 'ای میل سے اپنا اکاؤنٹ بنائیں، یا اگر اکاؤنٹ ہے تو سائن اِن کریں۔', 'أنشئ حسابك بالبريد الإلكتروني، أو سجّل الدخول إن كان لديك حساب.') : L('Create your account with your email.', 'ای میل سے اپنا اکاؤنٹ بنائیں۔', 'أنشئ حسابك بالبريد الإلكتروني.')) : t.sub}</p>
+            <h1 className="text-[26px] font-bold text-navy mb-1">{mode === 'phone' ? (asSeller ? L('Start selling with your mobile number', 'اپنے موبائل نمبر سے بیچنا شروع کریں', 'ابدأ البيع برقم جوالك') : L('Start with your mobile number', 'اپنے موبائل نمبر سے شروع کریں', 'ابدأ برقم جوالك')) : intro ? L('Start free', 'مفت شروع کریں', 'ابدأ مجاناً') : t.welcome}</h1>
+            <p className="text-ink-2 text-sm mb-5">{mode === 'phone' && smsDown ? L('The text message service is temporarily down, so sign in or create your account with your email.', 'ٹیکسٹ میسج سروس عارضی طور پر بند ہے، اس لیے اپنی ای میل سے سائن اِن کریں یا اکاؤنٹ بنائیں۔', 'خدمة الرسائل النصية متوقفة مؤقتاً، فادخل أو أنشئ حسابك بالبريد الإلكتروني.') : mode === 'phone' ? (asSeller ? L('We will send you a verification code by text message. If your number is new, we create a free seller account for you, with no email and no password.', 'ہم آپ کو ٹیکسٹ میسج سے تصدیقی کوڈ بھیجیں گے۔ اگر آپ کا نمبر نیا ہے تو ہم آپ کے لیے مفت فروخت کنندہ اکاؤنٹ بنا دیں گے، بغیر ای میل اور بغیر پاسورڈ۔', 'سنرسل إليك رمز تحقق برسالة نصية. إن كان رقمك جديداً أنشأنا لك حساب بائع مجاناً، بلا بريد إلكتروني ولا كلمة مرور.') : L('We will send you a verification code by text message. If your number is new, you choose whether you buy or sell, and we create a free account for you.', 'ہم آپ کو ٹیکسٹ میسج سے تصدیقی کوڈ بھیجیں گے۔ اگر آپ کا نمبر نیا ہے تو آپ منتخب کریں گے کہ خریدتے ہیں یا بیچتے ہیں، اور ہم آپ کے لیے مفت اکاؤنٹ بنا دیں گے۔', 'سنرسل إليك رمز تحقق برسالة نصية. إن كان رقمك جديداً تختار هل تشتري أم تبيع، وننشئ لك حساباً مجاناً.')) : intro ? (smsDown ? L('Create your account with your email, or sign in if you already have one.', 'ای میل سے اپنا اکاؤنٹ بنائیں، یا اگر اکاؤنٹ ہے تو سائن اِن کریں۔', 'أنشئ حسابك بالبريد الإلكتروني، أو سجّل الدخول إن كان لديك حساب.') : L('Create your account with your email.', 'ای میل سے اپنا اکاؤنٹ بنائیں۔', 'أنشئ حسابك بالبريد الإلكتروني.')) : t.sub}</p>
             </>}
 
             {nextNote && !otpBusy && (
@@ -319,7 +321,7 @@ function LoginForm() {
             {/* two ways in, side by side at the top, while phone sign-in is on (UX-130) */}
             {showTabs && !otpBusy && (
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl mb-5" style={{ background: '#EEF2F6' }} role="tablist" aria-label={L('How to sign in', 'سائن اِن کا طریقہ', 'طريقة الدخول')}>
-                {([['phone', L('Mobile number (buyers)', 'موبائل نمبر (خریدار)', 'برقم الجوال (للمشترين)')], ['email', L('Email', 'ای میل', 'بالبريد الإلكتروني')]] as const).map(([m, label]) => (
+                {([['phone', L('Mobile number', 'موبائل نمبر', 'برقم الجوال')], ['email', L('Email', 'ای میل', 'بالبريد الإلكتروني')]] as const).map(([m, label]) => (
                   <button key={m} type="button" role="tab" aria-selected={mode === m}
                     onClick={() => { setMode(m); setError(''); if (m === 'email') setEmailFormOpen(true) }}
                     className={`min-h-[44px] rounded-lg text-[13px] font-bold transition-colors ${mode === m ? 'bg-white text-navy shadow-sm' : 'text-ink-2 hover:text-navy'}`}>{label}</button>
@@ -342,7 +344,7 @@ function LoginForm() {
             {/* the phone form stays mounted while the email tab is open, so a code already sent is not lost (round-5 UX-121) */}
             {phoneOn && (
               <div hidden={mode !== 'phone'}>
-                <PhoneOtpForm registerHref={registerHref} onStep={setOtpStep} defaultBuyerType={pickedPack ? 'individual' : undefined} onSignedIn={async () => {
+                <PhoneOtpForm registerHref={registerHref} onStep={setOtpStep} defaultBuyerType={pickedPack && !asSeller ? 'individual' : undefined} defaultRole={asSeller ? 'seller' : undefined} onSignedIn={async () => {
                   const { data: { user } } = await createClient().auth.getUser()
                   if (user) await routeSignedIn(user.id)
                 }} onUseEmail={() => { setMode('email'); setEmailFormOpen(true); setError('') }} />
@@ -350,11 +352,11 @@ function LoginForm() {
             )}
             {mode === 'phone' ? (
               !otpBusy && <>
-              {/* owner 2026-11-21: a new seller must not end up as a buyer through the phone sign-up.
-                  One word for sellers everywhere: «مورد» (UX-134) */}
-              <p className="mt-4 text-sm text-center text-ink-2">{L('Supplier or pricing agent?', 'سپلائر یا قیمت ایجنٹ؟', 'مورد أو وسيط تسعير؟')} <a href="/join" className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{L('Sign up as a supplier', 'سپلائر کے طور پر رجسٹر کریں', 'سجّل كمورد')}</a></p>
-              {/* a returning supplier signs in by email (round-4 UX-111) */}
-              <p className="text-sm text-center text-ink-2">{L('Have a supplier account?', 'سپلائر اکاؤنٹ ہے؟', 'لديك حساب مورد؟')} <button type="button" onClick={() => { setMode('email'); setEmailFormOpen(true); setError('') }} className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{L('Sign in with email', 'ای میل سے سائن اِن کریں', 'ادخل بالبريد الإلكتروني')}</button></p>
+              {/* owner 2026-11-28 (supplier study P2-A): sellers start with the mobile too; a new number picks
+                  «أبيع / أصنع / أركّب» or «أشتري» after the code, so nobody becomes a buyer by mistake */}
+              {!asSeller && <p className="mt-4 text-sm text-center text-ink-2">{L('Do you sell, make or install? Start with your mobile number too, and choose «I sell» after the code.', 'کیا آپ بیچتے، بناتے یا لگاتے ہیں؟ آپ بھی اپنے موبائل نمبر سے شروع کریں، اور کوڈ کے بعد «میں بیچتا ہوں» منتخب کریں۔', 'تبيع أو تصنع أو تركّب؟ ابدأ برقم جوالك أيضاً، واختر «أبيع» بعد الرمز.')}</p>}
+              {/* an account made with an email (sellers before 2026-11-28) still signs in by email (round-4 UX-111) */}
+              <p className="text-sm text-center text-ink-2">{L('Signed up with an email?', 'ای میل سے رجسٹر کیا تھا؟', 'سجّلت بالبريد الإلكتروني؟')} <button type="button" onClick={() => { setMode('email'); setEmailFormOpen(true); setError('') }} className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{L('Sign in with email', 'ای میل سے سائن اِن کریں', 'ادخل بالبريد الإلكتروني')}</button></p>
               </>
             ) : intro ? (
               <div className="space-y-3">

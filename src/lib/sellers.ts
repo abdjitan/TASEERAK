@@ -90,10 +90,58 @@ export const COMPANY_ACTIVITIES: { k: string; icon: string; ar: string; en: stri
   { k: 'trading_company', icon: 'building', ar: 'شركة تجارية', en: 'Trading company', ur: 'تجارتی کمپنی' },
   { k: 'manufacturer', icon: 'factory', ar: 'مصنع', en: 'Factory / manufacturer', ur: 'فیکٹری' },
 ]
+/** Activities added with the seller sign-up wizard (supplier study 1.5, migration 302_seller_signup). Kept out of
+ *  COMPANY_ACTIVITIES (the admin and settings pickers) until that migration is applied: provider_type's check
+ *  constraint and set_seller_kind reject them before it. Fold them into COMPANY_ACTIVITIES afterwards. */
+export const NEW_ACTIVITIES: { k: string; icon: string; ar: string; en: string; ur: string }[] = [
+  { k: 'workshop', icon: 'hammer', ar: 'ورشة أو حِرفي', en: 'Workshop or craftsman', ur: 'ورکشاپ یا کاریگر' },
+  { k: 'online_store', icon: 'truck', ar: 'متجر إلكتروني أو مستودع', en: 'Online store or warehouse', ur: 'آن لائن اسٹور یا گودام' },
+]
 export function sellerKindLabel(k: SellerKind, locale: Locale) { return pick(SELLER_KINDS[k], locale) }
 export function activityLabel(providerType: string | null | undefined, locale: Locale): string {
-  const a = COMPANY_ACTIVITIES.find(x => x.k === providerType) || (providerType === 'dealer' ? COMPANY_ACTIVITIES[0] : null)
+  const a = COMPANY_ACTIVITIES.find(x => x.k === providerType) || NEW_ACTIVITIES.find(x => x.k === providerType) || (providerType === 'dealer' ? COMPANY_ACTIVITIES[0] : null)
   return a ? pick(a, locale) : ''
+}
+
+// ── «ما وضعك؟» (seller sign-up wizard, screen 1; owner 2026-11-28, supplier study §3 B) ───────────
+// People's words, not account types. Each situation maps to a kind + activity for set_seller_kind.
+// Shared with the mobile app.
+export type SellerSituation = 'shop' | 'employee' | 'workshop' | 'online' | 'agent' | 'company'
+export const SELLER_SITUATIONS: { k: SellerSituation; icon: string; ar: string; en: string; ur: string; sub: T3 }[] = [
+  { k: 'shop', icon: 'store', ar: 'عندي محل', en: 'I have a shop', ur: 'میری دکان ہے',
+    sub: { ar: 'محل أدوات صحية أو كهرباء أو دهانات أو مواد بناء أو غيرها', en: 'A plumbing, electrical, paint, building-materials or other shop', ur: 'سینیٹری، بجلی، پینٹ، تعمیراتی سامان یا کوئی اور دکان' } },
+  { k: 'employee', icon: 'user', ar: 'أعمل في محل', en: 'I work in a shop', ur: 'میں کسی دکان میں کام کرتا ہوں',
+    sub: { ar: 'موظف مبيعات أو مسؤول في محل أو شركة', en: 'A salesperson or manager in a shop or company', ur: 'کسی دکان یا کمپنی میں سیلز یا منیجر' } },
+  { k: 'workshop', icon: 'hammer', ar: 'ورشة أو حِرفي', en: 'A workshop or craftsman', ur: 'ورکشاپ یا کاریگر',
+    sub: { ar: 'نجارة، ألمنيوم، حدادة، تركيب، مطابخ، وغيرها', en: 'Carpentry, aluminium, metalwork, installation, kitchens and more', ur: 'بڑھئی، ایلومینیم، لوہار، تنصیب، کچن وغیرہ' } },
+  { k: 'online', icon: 'truck', ar: 'متجر إلكتروني أو مستودع', en: 'An online store or warehouse', ur: 'آن لائن اسٹور یا گودام',
+    sub: { ar: 'تبيع وتشحن دون محل يزوره الزبائن', en: 'You sell and ship without a shop customers visit', ur: 'آپ بیچتے اور بھیجتے ہیں، گاہکوں کے لیے دکان کے بغیر' } },
+  { k: 'agent', icon: 'handshake', ar: 'ليس لدي محل، أجلب الأسعار من السوق', en: 'No shop: I bring prices from the market', ur: 'دکان نہیں: میں مارکیٹ سے قیمتیں لاتا ہوں',
+    sub: { ar: 'وسيط تسعير: تتم الصفقة بفاتورة المحل باسم المشتري', en: 'A pricing agent: the deal is done with the shop’s invoice in the buyer’s name', ur: 'قیمت ایجنٹ: سودا دکان کی خریدار کے نام انوائس سے ہوتا ہے' } },
+]
+/** The situation a saved provider_type stands for ('' when none is chosen yet). */
+export function situationOf(providerType: string | null | undefined): SellerSituation | '' {
+  const p = providerType || ''
+  if (!p) return ''
+  if (['individual', 'broker', 'price_agent'].includes(p)) return 'agent'
+  if (p === 'workshop') return 'workshop'
+  if (p === 'online_store') return 'online'
+  if (['manufacturer', 'distributor', 'trading_company'].includes(p)) return 'company'
+  return 'shop' // retail_shop, dealer, the bare 'company'
+}
+/** What set_seller_kind receives for a situation (an employee who continues on his own opens a shop account;
+ *  'company' takes the chosen bigger activity). */
+export function kindForSituation(s: SellerSituation, companyActivity?: string | null): { kind: SellerKind; activity: string | null } {
+  if (s === 'agent') return { kind: 'independent', activity: null }
+  if (s === 'workshop') return { kind: 'company', activity: 'workshop' }
+  if (s === 'online') return { kind: 'company', activity: 'online_store' }
+  if (s === 'company') return { kind: 'company', activity: companyActivity || 'trading_company' }
+  return { kind: 'company', activity: 'retail_shop' }
+}
+/** A physical place buyers can visit or collect from: the map pin matters (an online store ships, an agent
+ *  has no place). */
+export function situationNeedsPin(s: SellerSituation | ''): boolean {
+  return s === 'shop' || s === 'employee' || s === 'workshop' || s === 'company'
 }
 
 // ── Quote source & availability ────────────────────────────────────────────────────────────────

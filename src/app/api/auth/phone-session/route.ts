@@ -1,11 +1,13 @@
-// POST /api/auth/phone-session { idToken, mode: 'login'|'signup', full_name?, terms_version?, locale?, client?, buyer_type? }
+// POST /api/auth/phone-session { idToken, mode: 'login'|'signup', full_name?, terms_version?, locale?, client?, buyer_type?, role? }
 // Buyer sign-up / sign-in with the mobile only (owner 2026-11-17, migration 220). The browser (or app)
 // proves the number with a Google SMS code (Firebase phone auth) and sends the ID token here.
 //  - login: the buyer account that owns this verified number gets a Supabase session.
 //  - signup: no account yet → a buyer account is created (role contractor, phone verified); its auth
 //    email is an internal placeholder until the buyer adds and verifies a real one (/api/email/*).
-// Sellers may also SIGN IN with their verified mobile (owner 2026-11-21); they still sign up with email
-// (kind, CR) and verify the mobile there. Admins keep email + password + 2FA ('use_email').
+// Sellers may also SIGN IN with their verified mobile (owner 2026-11-21), and since 2026-11-28 (supplier
+// study P2-A) they SIGN UP with it too: role 'supplier' creates a seller account (no email, no password);
+// the kind, location and what they sell are asked by the /onboarding wizard. Admins keep email + password
+// + 2FA ('use_email').
 // The session is minted with an admin magic link verified server-side: the web gets the cookie,
 // the app (client: 'app') gets the tokens in the response.
 import { NextResponse } from 'next/server'
@@ -42,10 +44,12 @@ export async function POST(req: Request) {
     if (name.length < 2) return NextResponse.json({ error: 'name_required' }, { status: 400 })
     if (!body?.terms_version) return NextResponse.json({ error: 'terms_required' }, { status: 400 })
     const locale = ['ar', 'en', 'ur'].includes(body?.locale) ? body.locale : 'ar'
+    // the new-number role cards («أبيع / أصنع / أركّب» or «أشتري»); anything else is a buyer, never admin
+    const role = body?.role === 'supplier' ? 'supplier' : 'contractor'
     email = `m${phone.replace(/\D/g, '')}@phone.taseerak.com` // placeholder, never mailed (no MX)
     const { data: cu, error: cErr } = await admin.auth.admin.createUser({
       email, email_confirm: true,
-      user_metadata: { role: 'contractor', full_name: name, company_name_ar: name, phone, preferred_language: locale,
+      user_metadata: { role, full_name: name, company_name_ar: name, phone, preferred_language: locale,
         terms_version: String(body.terms_version).slice(0, 20), client: body?.client === 'app' ? 'app' : 'web', signup_method: 'phone' },
     })
     if (cErr || !cu?.user) {
@@ -53,7 +57,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'signup_failed' }, { status: 500 })
     }
     created = true
-    const buyerType = body?.buyer_type === 'individual' || body?.buyer_type === 'business' ? body.buyer_type : null
+    const buyerType = role === 'contractor' && (body?.buyer_type === 'individual' || body?.buyer_type === 'business') ? body.buyer_type : null
     await admin.from('profiles').update({ phone, phone_verified_at: new Date().toISOString(), ...(buyerType ? { buyer_type: buyerType } : {}) }).eq('id', cu.user.id)
     // WhatsApp check (best effort), as /api/phone/confirm does
     try {

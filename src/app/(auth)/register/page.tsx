@@ -24,7 +24,7 @@ import { captureRef } from '@/lib/referral'
 import { friendlyError } from '@/lib/friendlyError'
 import { passwordProblems, PASS_RULES_SUMMARY, passRuleList } from '@/lib/passwordPolicy'
 import { toLatinDigits } from '@/lib/phone'
-import { toE164 } from '@/lib/firebaseConfig'
+import { toE164, firebaseReady } from '@/lib/firebaseConfig'
 import { normalizeCrInput, crTakenText, isUnifiedCr, crFormatText, crSupportHref, teamInviteHintText } from '@/lib/cr'
 import PublicFooter from '@/components/public/PublicFooter'
 
@@ -262,7 +262,7 @@ export default function RegisterPage() {
     }
     setCrErr('')
     const focusCr = () => setTimeout(() => document.getElementById('reg-cr')?.focus(), 30)
-    if (asksBusiness && !cr.trim()) { setCrErr(locale === 'en' ? 'A company or shop needs its commercial registration number. No registration? Choose «Pricing agent».' : locale === 'ur' ? 'کمپنی یا دکان کے لیے تجارتی رجسٹریشن نمبر ضروری ہے۔ رجسٹریشن نہیں؟ «قیمت ایجنٹ» منتخب کریں۔' : 'تحتاج الشركة أو المحل إلى رقم السجل التجاري. ليس لديك سجل؟ اختر «وسيط تسعير».'); focusCr(); return }
+    // owner 2026-11-28: the CR is optional at sign-up (a shop may send its first offers before it); checked only when typed
     if (asksBusiness && cr && !isUnifiedCr(normalizeCrInput(cr))) { setCrErr(crFormatText(locale)); focusCr(); return }
     // owner 2026-11-23: one CR = one account. A CR held by another account blocks sign-up; the real owner
     // contacts support, who opens an ownership claim (cr_claims) after checking.
@@ -418,6 +418,15 @@ export default function RegisterPage() {
             </div>
           ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-start">
+            {/* owner 2026-11-28 (supplier study P2-A): the mobile number is the main way in for buyers AND sellers;
+                this email form stays as the secondary path (a team member joins by the invitation instead) */}
+            {BUYER_PHONE_LOGIN && firebaseReady() && !teamToken && (
+              <a href={selectedType === 'supplier' ? '/login?m=phone&as=seller' : '/login?m=phone'} className="flex items-center min-h-[44px] rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/10 px-3 py-2.5 text-sm font-bold text-[#071827]">
+                {selectedType === 'supplier'
+                  ? (locale === 'en' ? 'Faster: sign up with your mobile number only (no email, no password) →' : locale === 'ur' ? 'تیز تر: صرف موبائل نمبر سے رجسٹر کریں (بغیر ای میل اور پاسورڈ) ←' : 'أسرع: سجّل برقم جوالك فقط (بلا بريد ولا كلمة مرور) ←')
+                  : (locale === 'en' ? 'Faster: sign up with your mobile number only (no password) →' : locale === 'ur' ? 'تیز تر: صرف موبائل نمبر سے رجسٹر کریں (بغیر پاسورڈ) ←' : 'أسرع: سجّل برقم جوالك فقط (بدون كلمة مرور) ←')}
+              </a>
+            )}
             {teamToken && teamRole && (
               <p className="text-[13px] font-semibold text-navy rounded-xl bg-[#0B2438]/5 px-3 py-2">{locale === 'en' ? 'Your role: ' : locale === 'ur' ? 'آپ کا کردار: ' : 'دورك: '}{teamRole === 'admin' ? (locale === 'en' ? 'Admin (prices requests and invites members)' : locale === 'ur' ? 'ایڈمن (قیمتیں دیتا ہے اور اراکین بلاتا ہے)' : 'مشرف (يسعّر الطلبات ويدعو أعضاء)') : (locale === 'en' ? 'Sales (prices requests)' : locale === 'ur' ? 'سیلز (درخواستوں کی قیمت دیتا ہے)' : 'مبيعات (يسعّر الطلبات)')}</p>
             )}
@@ -430,7 +439,7 @@ export default function RegisterPage() {
             {selectedType === 'supplier' && !sellerKind && !teamToken && (
             <div>
                 <p className="text-base font-extrabold text-navy mb-1">{locale === 'en' ? 'First: what kind of seller are you?' : locale === 'ur' ? 'پہلے: آپ کس قسم کے بیچنے والے ہیں؟' : 'أولاً: ما نوع حسابك؟'}</p>
-                <p className="text-xs text-gray-500 mb-3">{locale === 'en' ? 'A company or shop needs a commercial registration.' : locale === 'ur' ? 'کمپنی یا دکان کو تجارتی رجسٹریشن چاہیے۔' : 'تحتاج الشركة أو المحل إلى سجل تجاري.'}</p>
+                <p className="text-xs text-gray-500 mb-3">{locale === 'en' ? 'A company or shop can add its commercial registration later.' : locale === 'ur' ? 'کمپنی یا دکان اپنا تجارتی رجسٹریشن بعد میں شامل کر سکتی ہے۔' : 'يمكن للشركة أو المحل إضافة السجل التجاري لاحقاً.'}</p>
                 <div className="grid sm:grid-cols-2 gap-3">
                   {(['company', 'independent'] as const).map(k => {
                     const on = sellerKind === k
@@ -471,17 +480,12 @@ export default function RegisterPage() {
               </div>
             )}
 
-            {selectedType === 'contractor' && BUYER_PHONE_LOGIN && (
-              <a href="/login" className="block rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/10 px-3 py-2.5 text-sm font-bold text-[#071827]">
-                {locale === 'en' ? 'Faster: sign up with your mobile number only (no password) →' : locale === 'ur' ? 'تیز تر: صرف موبائل نمبر سے رجسٹر کریں (بغیر پاسورڈ) ←' : 'أسرع: سجّل برقم جوالك فقط (بدون كلمة مرور) ←'}
-              </a>
-            )}
             {selectedType === 'supplier' && sellerKind === 'company' && !teamToken && <div>
               <label htmlFor="reg-company" className="block text-xs font-semibold text-gray-600 mb-1">{t.company} *</label>
               <input id="reg-company" {...register('company_name_ar')} autoComplete="organization" className="input-field" aria-describedby="reg-company-hint" placeholder={locale === 'en' ? 'Al-Sakhr Building Materials' : locale === 'ur' ? 'الصخر بلڈنگ میٹریلز' : 'مؤسسة الصخر لمواد البناء'} />
               <p id="reg-company-hint" className="text-[12px] text-gray-500 mt-1">{t.companyHint}</p>
               {errors.company_name_ar && <p className="text-red-600 text-[13px] mt-1">{vmsg(errors.company_name_ar.message, locale)}</p>}
-              <label htmlFor="reg-cr" className="block text-xs font-semibold text-gray-600 mb-1 mt-3">{locale === 'en' ? 'Commercial registration no.' : locale === 'ur' ? 'تجارتی رجسٹریشن نمبر' : 'رقم السجل التجاري'} *</label>
+              <label htmlFor="reg-cr" className="block text-xs font-semibold text-gray-600 mb-1 mt-3">{locale === 'en' ? 'Commercial registration no.' : locale === 'ur' ? 'تجارتی رجسٹریشن نمبر' : 'رقم السجل التجاري'} <span className="font-normal text-gray-500">{locale === 'en' ? '(optional now, you can add it later)' : locale === 'ur' ? '(ابھی اختیاری، بعد میں شامل کر سکتے ہیں)' : '(اختياري الآن، ويمكنك إضافته لاحقاً)'}</span></label>
               <input id="reg-cr" value={cr} inputMode="numeric" dir="ltr" maxLength={10} className="input-field" placeholder="7XXXXXXXXX"
                 aria-invalid={crTaken || !!crErr} aria-describedby={crTaken ? 'reg-cr-taken' : crErr ? 'reg-cr-err' : undefined}
                 onChange={(e) => { setCr(normalizeCrInput(e.target.value).slice(0, 10)); crChecked.current = ''; crResult.current = ''; if (crTaken) setCrTaken(false); setCrErr(''); setCrCheckFailed(false) }} onBlur={(e) => { const v = normalizeCrInput(e.target.value); if (v && !isUnifiedCr(v)) { setCrErr(crFormatText(locale)); return } checkCr(e.target.value) }} />
@@ -507,7 +511,7 @@ export default function RegisterPage() {
                 </div>
               )}
               <div className="mt-2 rounded-lg border border-[#D4A543]/40 bg-[#D4A543]/5 px-3 py-2 text-xs text-[#071827]">
-                {locale === 'en' ? 'No shop or commercial registration?' : locale === 'ur' ? 'دکان یا تجارتی رجسٹریشن نہیں؟' : 'ليس لديك محل أو سجل تجاري؟'}{' '}
+                {locale === 'en' ? 'No shop of your own?' : locale === 'ur' ? 'اپنی دکان نہیں؟' : 'ليس لديك محل؟'}{' '}
                 <button type="button" className="inline-flex items-center min-h-[44px] font-extrabold text-[#8F6820] underline" onClick={() => { setSellerKind('independent'); setCr(''); crChecked.current = ''; crResult.current = ''; setCrTaken(false); setCrErr(''); setFormError('') }}>
                   {locale === 'en' ? 'Sign up as a pricing agent' : locale === 'ur' ? 'قیمت ایجنٹ کے طور پر رجسٹر کریں' : 'سجّل كوسيط تسعير'}
                 </button>

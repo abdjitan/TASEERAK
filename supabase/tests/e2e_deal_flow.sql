@@ -14,7 +14,7 @@ declare
   company uuid := '58a5ac07-ec0d-4da8-a932-0379ff679416';
   emp     uuid := 'e6e39fc0-293a-41b2-847e-938964a705ab';
   v_rfq uuid; v_offer uuid; v_offer2 uuid; v_lw uuid; v_ll uuid; v_conv uuid; v_tok text; v_ref bigint;
-  r jsonb; n int; n2 int; t text; ok int := 0; bad int := 0; log text := '';
+  r jsonb; n int; n2 int; t text; i int; ok int := 0; bad int := 0; log text := '';
 begin
   -- helpers are inline: as(uid) = switch the JWT subject; chk = record a result
   -- 219: run with phone verification required, the test accounts verified (all rolled back)
@@ -585,6 +585,166 @@ begin
   if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL purged request not archived'; end if;
   select count(*) into n from offers where id = v_offer2 and status = 'accepted';
   if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL a deal was touched by the purge'; end if;
+
+  -- 300/301: seller settings in routing (pause, delivery range + fallback, soft minimum)
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  -- control: with no settings the verified company (civil, Riyadh) receives a cement request
+  insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, expires_at, status)
+  values (buyer, 'civil', 'أسمنت', array['civil'],
+          '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+          10, 'كيس', 'الرياض', 'الرياض', now() + interval '2 days', 'open')
+  returning id into v_rfq;
+  select count(*) into n from notifications where user_id = company and type = 'new_rfq' and data->>'rfq_id' = v_rfq::text;
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL control: company not notified (301)'; end if;
+
+  -- paused supplier: not notified, not a recipient, can't price a request he did not receive
+  update profiles set receiving_paused_until = now() + interval '1 day' where id = company;
+  insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, expires_at, status)
+  values (buyer, 'civil', 'أسمنت', array['civil'],
+          '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+          10, 'كيس', 'الرياض', 'الرياض', now() + interval '2 days', 'open')
+  returning id into v_rfq;
+  select count(*) into n from notifications where user_id = company and type = 'new_rfq' and data->>'rfq_id' = v_rfq::text;
+  select count(*) into n2 from rfq_recipients where rfq_id = v_rfq and supplier_id = company;
+  if n = 0 and n2 = 0 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL paused supplier notified (301)'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', company, 'role', 'authenticated')::text, true);
+  begin
+    insert into offers (rfq_id, supplier_id, total_price, source_type) values (v_rfq, company, 100, 'own_stock');
+    bad := bad + 1; log := log || ' FAIL paused supplier priced a new request (301)';
+  exception when others then
+    if sqlerrm like 'استقبال الطلبات موقوف%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL paused offer error=' || sqlerrm; end if;
+  end;
+  update profiles set receiving_paused_until = null where id = company;
+
+  -- out of radius: not notified while others cover the line, and can't price it
+  update profiles set service_mode = 'radius', service_radius_km = 5 where id = company;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, delivery_geo, expires_at, status)
+  values (buyer, 'civil', 'أسمنت', array['civil'],
+          '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+          10, 'كيس', 'الرياض', 'الرياض', '21.54,39.17', now() + interval '2 days', 'open')
+  returning id into v_rfq;
+  select count(*) into n from notifications where user_id = company and type = 'new_rfq' and data->>'rfq_id' = v_rfq::text;
+  select count(*) into n2 from notifications nn join profiles pp on pp.id = nn.user_id
+   where nn.type = 'new_rfq' and nn.data->>'rfq_id' = v_rfq::text and pp.role::text = 'supplier' and not (nn.data ? 'uncovered');
+  if n = 0 and n2 > 0 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL out-of-radius company=' || n || ' others=' || n2 || ' (301)'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', company, 'role', 'authenticated')::text, true);
+  begin
+    insert into offers (rfq_id, supplier_id, total_price, source_type) values (v_rfq, company, 100, 'own_stock');
+    bad := bad + 1; log := log || ' FAIL out-of-range supplier priced (301)';
+  exception when others then
+    if sqlerrm like 'هذا الطلب خارج نطاق التوصيل%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL range offer error=' || sqlerrm; end if;
+  end;
+
+  -- nobody covers the line inside his range → fallback to the nearest (max 3), flagged out_of_range,
+  -- the admin alert still fires, and a fallback recipient is not refused for range / pause
+  update profiles set service_mode = 'radius', service_radius_km = 5 where role::text = 'supplier';
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, delivery_geo, expires_at, status)
+  values (buyer, 'civil', 'أسمنت', array['civil'],
+          '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+          10, 'كيس', 'مكة المكرمة', 'جدة', '21.54,39.17', now() + interval '2 days', 'open')
+  returning id into v_rfq;
+  select count(distinct nn.user_id) into n from notifications nn join profiles pp on pp.id = nn.user_id
+   where nn.type = 'new_rfq' and nn.data->>'rfq_id' = v_rfq::text and pp.role::text = 'supplier' and pp.employer_id is null
+     and (nn.data->>'out_of_range')::boolean is true;
+  select count(*) into n2 from rfq_recipients where rfq_id = v_rfq and out_of_range;
+  if n between 1 and 3 and n2 = n then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL fallback notified=' || n || ' recipients=' || n2 || ' (301)'; end if;
+  select count(*) into n from notifications nn join profiles a on a.id = nn.user_id
+   where a.role::text = 'admin' and nn.data->>'rfq_id' = v_rfq::text and nn.data ? 'uncovered' and nn.data ? 'fallback';
+  if n > 0 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL coverage alert missing for a fallback line (301)'; end if;
+  select x.supplier_id into v_lw from rfq_recipients x where x.rfq_id = v_rfq and x.out_of_range limit 1;
+  perform set_config('app.bypass_locks', 'on', true);
+  update profiles set phone_verified_at = coalesce(phone_verified_at, now()), email_verified_at = coalesce(email_verified_at, now()) where id = v_lw;
+  perform set_config('app.bypass_locks', 'off', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_lw, 'role', 'authenticated')::text, true);
+  begin
+    insert into offers (rfq_id, supplier_id, total_price, source_type) values (v_rfq, v_lw, 100, 'own_stock');
+    ok := ok + 1;
+  exception when others then
+    if sqlerrm like '%نطاق%' or sqlerrm like '%موقوف%' then bad := bad + 1; log := log || ' FAIL fallback recipient cannot price: ' || sqlerrm;
+    else ok := ok + 1; end if;   -- other gates of that account (CR, agent rules) are not this check
+  end;
+  update profiles set service_mode = null, service_radius_km = null where role::text = 'supplier';
+
+  -- soft minimum: a request estimated below the minimum is not notified but sits in the feed as small;
+  -- a request with no estimate is never held back
+  update profiles set min_order_value = 100000 where id = company;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, estimated_value, expires_at, status)
+  values (buyer, 'civil', 'أسمنت', array['civil'],
+          '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+          10, 'كيس', 'الرياض', 'الرياض', 500, now() + interval '2 days', 'open')
+  returning id into v_rfq;
+  select count(*) into n from notifications where user_id = company and type = 'new_rfq' and data->>'rfq_id' = v_rfq::text;
+  select count(*) into n2 from rfq_recipients where rfq_id = v_rfq and supplier_id = company and small;
+  if n = 0 and n2 = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL small request notified=' || n || ' small_row=' || n2 || ' (301)'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', company, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from public.get_supplier_feed(null, 0, 300) f where f->>'id' = v_rfq::text and (f->>'small')::boolean;
+  reset role;
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL small request not in the feed (301)'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, expires_at, status)
+  values (buyer, 'civil', 'مادة اختبار بلا سعر', array['civil'],
+          '[{"sector":"civil","product_name":"مادة اختبار بلا سعر","sub_category":"cement","quantity":1,"unit":"كيس"}]'::jsonb,
+          1, 'كيس', 'الرياض', 'الرياض', now() + interval '2 days', 'open')
+  returning id into v_rfq;
+  select count(*) into n from notifications where user_id = company and type = 'new_rfq' and data->>'rfq_id' = v_rfq::text;
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL no-estimate request held back by the minimum (301)'; end if;
+  update profiles set min_order_value = 0 where id = company;
+
+  -- 303: a shop with no CR sends up to 3 offers (pre_cr), the 4th is refused, a pre-CR offer can't be
+  -- chosen until the CR is added
+  perform set_config('app.bypass_locks', 'on', true);
+  update profiles set provider_type = 'retail_shop', commercial_registration = null where id = sup;
+  perform set_config('app.bypass_locks', 'off', true);
+  n := 0; t := null;
+  for i in 1..4 loop
+    perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+    insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, expires_at, status)
+    values (buyer, 'civil', 'أسمنت', array['civil'],
+            '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+            10, 'كيس', 'الرياض', 'الرياض', now() + interval '2 days', 'open')
+    returning id into v_rfq;
+    perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+    begin
+      insert into offers (rfq_id, supplier_id, total_price, source_type, item_prices)
+      values (v_rfq, sup, 300, 'own_stock', '[{"item_index":0,"product_name":"أسمنت","quantity":10,"unit":"كيس","unit_price":30,"total":300}]'::jsonb)
+      returning id into v_offer;
+      n := n + 1;
+      if i = 1 then v_ll := v_offer; v_lw := v_rfq; end if;
+    exception when others then t := sqlerrm;
+    end;
+  end loop;
+  select count(*) into n2 from offers where supplier_id = sup and pre_cr;
+  if n = 3 and n2 = 3 and t like 'أرسلت 3 عروض قبل إضافة سجلك التجاري%' then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL pre-CR quota sent=' || n || ' flagged=' || n2 || ' err=' || coalesce(t, 'none') || ' (303)'; end if;
+  set local role authenticated;
+  r := public.my_pricing_gate();
+  reset role;
+  if (r->>'cr_required')::boolean and (r->>'pre_cr_left')::int = 0 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL pricing gate=' || coalesce(r::text, 'null') || ' (303)'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  begin
+    perform public.award_rfq_item(v_lw, 0, v_ll);
+    bad := bad + 1; log := log || ' FAIL pre-CR offer chosen without a CR (303)';
+  exception when others then
+    if sqlerrm like 'لا يمكن اختيار هذا العرض قبل أن يضيف المورد سجله التجاري%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL pre-CR award error=' || sqlerrm; end if;
+  end;
+  begin
+    perform public.accept_offer(v_ll);
+    bad := bad + 1; log := log || ' FAIL pre-CR offer accepted without a CR (303)';
+  exception when others then
+    if sqlerrm like 'لا يمكن اختيار هذا العرض%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL pre-CR accept error=' || sqlerrm; end if;
+  end;
+  perform set_config('app.bypass_locks', 'on', true);
+  update profiles set commercial_registration = '7999999901' where id = sup;
+  perform set_config('app.bypass_locks', 'off', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  perform public.award_rfq_item(v_lw, 0, v_ll);
+  select count(*) into n from rfq_item_awards where rfq_id = v_lw and offer_id = v_ll;
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL pre-CR offer not choosable after the CR (303)'; end if;
 
   raise exception 'E2E: % passed, % failed |%', ok, bad, log;
 end $$;

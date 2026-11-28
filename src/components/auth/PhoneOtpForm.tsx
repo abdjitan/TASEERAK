@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useTranslation } from '@/i18n'
 import { toLatinDigits } from '@/lib/phone'
@@ -9,10 +9,11 @@ import { TERMS_VERSION } from '@/lib/legal'
 import { createClient } from '@/lib/supabase/client'
 import BuyerTypeCards from '@/components/auth/BuyerTypeCards'
 
-// Buyer phone entry (owner 2026-11-17): one form for sign-in and sign-up. A Google SMS code
-// (Firebase phone auth) proves the number; /api/auth/phone-session signs the buyer in, or — when the
-// number has no account yet — asks for the name and creates a buyer account (migration 220).
-// Sellers sign in with email + password.
+// Phone entry for everyone (owner 2026-11-17, sellers since 2026-11-28 / supplier study P2-A): one form
+// for sign-in and sign-up. A Google SMS code (Firebase phone auth) proves the number;
+// /api/auth/phone-session signs the account in, or — when the number has no account yet — shows two big
+// cards («أبيع / أصنع / أركّب» · «أشتري»), asks for the name and creates a seller or buyer account.
+// A seller then goes through the 3-screen /onboarding wizard. The email + password path stays secondary.
 const TX = {
   ar: {
     phone: 'رقم جوالك', phoneHint: 'سيصلك رمز التحقق برسالة نصية', send: 'أرسل الرمز', sending: 'جارٍ الإرسال…',
@@ -22,7 +23,8 @@ const TX = {
     emailAccount: 'هذا الرقم مسجّل لحساب يدخل بالبريد الإلكتروني ولم يُوثَّق جواله بعد. ادخل بالبريد الإلكتروني وكلمة المرور.', emailBtn: 'الدخول بالبريد الإلكتروني',
     rate: 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.', sendFail: 'تعذّر إرسال الرمز. تأكد من الرقم ثم أعد المحاولة.',
     smsDown: 'تعذّر إرسال رمز الجوال الآن. ادخل ببريدك الإلكتروني، أو أنشئ حساباً بالبريد.', smsOff: 'خدمة الرسائل النصية متوقفة مؤقتاً، فلا يصل رمز الجوال الآن. ادخل ببريدك الإلكتروني، أو أنشئ حساباً بالبريد.', smsDownCreate: 'أنشئ حساباً بالبريد', smsDownLogin: 'لديك حساب؟ ادخل ببريدك', smsDownNote: 'إن لم تعيّن كلمة مرور فاختر «نسيت كلمة المرور» واكتب بريدك.', newAcctHint: 'يُنشئ حساباً جديداً منفصلاً عن حسابك الحالي.', phoneOnly: 'سجّلت برقم الجوال فقط؟ راسلنا لنربط بريدك بحسابك ونعيدك إلى طلباتك.', phoneOnlyBtn: 'راسل الدعم',
-    newTitle: 'أهلاً بك في تسعيرك', newSub: 'هذا الرقم جديد. اكتب اسمك لإنشاء حساب مشتري.', name: 'الاسم', create: 'إنشاء الحساب والدخول',
+    newTitle: 'أهلاً بك في تسعيرك', newSub: 'هذا الرقم جديد. اكتب اسمك لإنشاء حساب مشتري.', newSubSeller: 'هذا الرقم جديد. اكتب اسمك لإنشاء حساب بائع، ثم نسألك ثلاثة أسئلة قصيرة عن نشاطك.', name: 'الاسم', nameSeller: 'اسمك',
+    roleTitle: 'كيف ستستخدم تسعيرك؟', roleSub: 'هذا الرقم جديد. اختر ما يناسبك:', sell: 'أبيع / أصنع / أركّب', sellSub: 'محل، أو ورشة وحِرفي، أو مصنع، أو متجر إلكتروني، أو تجلب الأسعار من السوق. تصلك طلبات المشترين فتسعّرها.', buy: 'أشتري', buySub: 'لبيتك أو لمشروعك أو لشركتك. اطلب الأسعار وقارن العروض.', changeRole: 'تغيير', create: 'إنشاء الحساب والدخول',
     terms1: 'أوافق على', terms: 'الشروط والأحكام', and: 'و', privacy: 'سياسة الخصوصية', badName: 'اكتب اسمك.', needTerms: 'وافق على الشروط وسياسة الخصوصية للمتابعة.',
     useEmail: 'هذا الحساب يدخل بالبريد الإلكتروني وكلمة المرور.', failed: 'تعذّر الدخول. حاول مرة أخرى.',
   },
@@ -34,7 +36,8 @@ const TX = {
     emailAccount: 'This number belongs to an account that signs in with email and has not verified its mobile yet. Sign in with your email and password.', emailBtn: 'Sign in with email',
     rate: 'Too many attempts. Wait a little and try again.', sendFail: 'Could not send the code. Check the number and try again.',
     smsDown: 'We cannot send the mobile code right now. Sign in with your email, or create an account with email.', smsOff: 'The text message service is temporarily down, so mobile codes cannot arrive now. Sign in with your email, or create an account with email.', smsDownCreate: 'Create an account with email', smsDownLogin: 'Have an account? Sign in with your email', smsDownNote: 'If you have not set a password, choose «Forgot password» and type your email.', newAcctHint: 'This creates a new account, separate from your current one.', phoneOnly: 'Signed up with your mobile number only? Message us and we will link your email to your account and bring you back to your requests.', phoneOnlyBtn: 'Contact support',
-    newTitle: 'Welcome to Taseerak', newSub: 'This number is new. Write your name to create a buyer account.', name: 'Name', create: 'Create account and continue',
+    newTitle: 'Welcome to Taseerak', newSub: 'This number is new. Write your name to create a buyer account.', newSubSeller: 'This number is new. Write your name to create a seller account; then we ask three short questions about your business.', name: 'Name', nameSeller: 'Your name',
+    roleTitle: 'How will you use Taseerak?', roleSub: 'This number is new. Choose what fits you:', sell: 'I sell / make / install', sellSub: 'A shop, a workshop or craftsman, a factory, an online store, or you bring prices from the market. Buyers’ requests reach you and you price them.', buy: 'I buy', buySub: 'For your home, your project or your company. Request prices and compare the offers.', changeRole: 'Change', create: 'Create account and continue',
     terms1: 'I agree to the', terms: 'Terms', and: 'and', privacy: 'Privacy Policy', badName: 'Write your name.', needTerms: 'Accept the Terms and Privacy Policy to continue.',
     useEmail: 'This account signs in with email and password.', failed: 'Could not sign in. Try again.',
   },
@@ -46,22 +49,29 @@ const TX = {
     emailAccount: 'یہ نمبر ایسے اکاؤنٹ کا ہے جو ای میل سے سائن اِن کرتا ہے اور جس کا موبائل ابھی تصدیق نہیں ہوا۔ اپنی ای میل اور پاسورڈ سے سائن اِن کریں۔', emailBtn: 'ای میل سے سائن اِن',
     rate: 'بہت زیادہ کوششیں۔ تھوڑا انتظار کریں، پھر دوبارہ کوشش کریں۔', sendFail: 'کوڈ نہیں بھیجا جا سکا۔ نمبر چیک کر کے دوبارہ کوشش کریں۔',
     smsDown: 'ابھی موبائل کوڈ نہیں بھیجا جا سکتا۔ اپنی ای میل سے سائن اِن کریں، یا ای میل سے اکاؤنٹ بنائیں۔', smsOff: 'ٹیکسٹ میسج سروس عارضی طور پر بند ہے، اس لیے ابھی موبائل کوڈ نہیں آ سکتا۔ اپنی ای میل سے سائن اِن کریں، یا ای میل سے اکاؤنٹ بنائیں۔', smsDownCreate: 'ای میل سے اکاؤنٹ بنائیں', smsDownLogin: 'اکاؤنٹ ہے؟ اپنی ای میل سے سائن اِن کریں', smsDownNote: 'اگر آپ نے پاسورڈ نہیں بنایا تو «پاسورڈ بھول گئے» منتخب کریں اور اپنی ای میل لکھیں۔', newAcctHint: 'یہ آپ کے موجودہ اکاؤنٹ سے الگ ایک نیا اکاؤنٹ بناتا ہے۔', phoneOnly: 'صرف موبائل نمبر سے رجسٹر کیا تھا؟ ہمیں پیغام بھیجیں، ہم آپ کی ای میل آپ کے اکاؤنٹ سے جوڑ کر آپ کو آپ کی درخواستوں تک واپس لے آئیں گے۔', phoneOnlyBtn: 'سپورٹ سے رابطہ کریں',
-    newTitle: 'تسعیرک میں خوش آمدید', newSub: 'یہ نمبر نیا ہے۔ خریدار اکاؤنٹ بنانے کے لیے اپنا نام لکھیں۔', name: 'نام', create: 'اکاؤنٹ بنائیں اور جاری رکھیں',
+    newTitle: 'تسعیرک میں خوش آمدید', newSub: 'یہ نمبر نیا ہے۔ خریدار اکاؤنٹ بنانے کے لیے اپنا نام لکھیں۔', newSubSeller: 'یہ نمبر نیا ہے۔ فروخت کنندہ اکاؤنٹ بنانے کے لیے اپنا نام لکھیں؛ پھر ہم آپ کے کاروبار کے بارے میں تین مختصر سوال پوچھیں گے۔', name: 'نام', nameSeller: 'آپ کا نام',
+    roleTitle: 'آپ تسعیرک کیسے استعمال کریں گے؟', roleSub: 'یہ نمبر نیا ہے۔ جو آپ کے لیے موزوں ہو منتخب کریں:', sell: 'میں بیچتا / بناتا / لگاتا ہوں', sellSub: 'دکان، ورکشاپ یا کاریگر، فیکٹری، آن لائن اسٹور، یا آپ مارکیٹ سے قیمتیں لاتے ہیں۔ خریداروں کی درخواستیں آپ تک پہنچتی ہیں اور آپ قیمت دیتے ہیں۔', buy: 'میں خریدتا ہوں', buySub: 'اپنے گھر، پروجیکٹ یا کمپنی کے لیے۔ قیمتیں منگوائیں اور آفرز کا موازنہ کریں۔', changeRole: 'تبدیل کریں', create: 'اکاؤنٹ بنائیں اور جاری رکھیں',
     terms1: 'میں متفق ہوں', terms: 'شرائط', and: 'اور', privacy: 'رازداری کی پالیسی', badName: 'اپنا نام لکھیں۔', needTerms: 'جاری رکھنے کے لیے شرائط اور رازداری کی پالیسی قبول کریں۔',
     useEmail: 'یہ اکاؤنٹ ای میل اور پاسورڈ سے سائن اِن کرتا ہے۔', failed: 'سائن اِن نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
   },
 }
 
-export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/register', onStep, defaultBuyerType }: {
+export type PhoneOtpStep = 'phone' | 'code' | 'role' | 'name'
+
+export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/register', onStep, defaultBuyerType, defaultRole }: {
   onSignedIn: () => void; onUseEmail?: () => void; registerHref?: string
   /** preselected «who are you buying for» (a home pack sends 'individual'); still changeable (round-6 UX-090) */
   defaultBuyerType?: 'individual' | 'business'
+  /** a new number skips the role cards when the visitor already said it (a seller link, a buyer pack); still changeable */
+  defaultRole?: 'seller' | 'buyer'
   /** told when the step changes, so the page can hide its tabs and title during the code step (round-5 UX-121) */
-  onStep?: (step: 'phone' | 'code' | 'name') => void
+  onStep?: (step: PhoneOtpStep) => void
 }) {
   const { locale } = useTranslation()
   const t = (TX as any)[locale] || TX.ar
-  const [step, setStep] = useState<'phone' | 'code' | 'name'>('phone')
+  const [step, setStep] = useState<PhoneOtpStep>('phone')
+  // the new number's account: seller («أبيع / أصنع / أركّب») or buyer («أشتري»), chosen on the role cards
+  const [role, setRole] = useState<'seller' | 'buyer' | ''>(defaultRole || (defaultBuyerType ? 'buyer' : ''))
   const [phone, setPhone] = useState('')
   const [e164, setE164] = useState('')
   const [code, setCode] = useState('')
@@ -145,7 +155,7 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
   async function session(mode: 'login' | 'signup') {
     const res = await fetch('/api/auth/phone-session', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken: tokenRef.current, mode, locale, ...(mode === 'signup' ? { full_name: name.trim(), terms_version: TERMS_VERSION, ...(buyerType ? { buyer_type: buyerType } : {}) } : {}) }),
+      body: JSON.stringify({ idToken: tokenRef.current, mode, locale, ...(mode === 'signup' ? { full_name: name.trim(), terms_version: TERMS_VERSION, role: role === 'seller' ? 'supplier' : 'contractor', ...(role !== 'seller' && buyerType ? { buyer_type: buyerType } : {}) } : {}) }),
     })
     return { ok: res.ok, j: await res.json().catch(() => ({})) }
   }
@@ -167,7 +177,8 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
         let taken = false
         try { const { data } = await createClient().rpc('phone_exists', { p_phone: e164 }); taken = data === true } catch {}
         if (taken) { setError(t.emailAccount); setEmailOnly(true); setLoading(false); return }
-        setStep('name'); setLoading(false); return
+        // a new number: the role cards first, unless the visitor already said it (owner 2026-11-28)
+        setStep(role ? 'name' : 'role'); setLoading(false); return
       }
       if (j?.error === 'phone_taken') { setError(t.emailAccount); setEmailOnly(true); setLoading(false); return }
       if (j?.error === 'use_email') setEmailOnly(true)
@@ -181,8 +192,9 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
 
   async function create(e?: any) {
     e?.preventDefault()
+    if (!role) { setStep('role'); return }
     if (name.trim().length < 2) { setError(t.badName); return }
-    if (!buyerType) { setError(locale === 'en' ? 'Choose who you are buying for.' : locale === 'ur' ? 'منتخب کریں کہ آپ کس کے لیے خرید رہے ہیں۔' : 'اختر لمن تشتري.'); return }
+    if (role === 'buyer' && !buyerType) { setError(locale === 'en' ? 'Choose who you are buying for.' : locale === 'ur' ? 'منتخب کریں کہ آپ کس کے لیے خرید رہے ہیں۔' : 'اختر لمن تشتري.'); return }
     if (!agree) { setError(t.needTerms); return }
     setLoading(true); setError('')
     const { ok, j } = await session('signup')
@@ -238,32 +250,66 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
     )
   }
 
+  // a new number: two big cards, so a seller never becomes a buyer without knowing (supplier study 1.2)
+  if (step === 'role') {
+    const card = (k: 'seller' | 'buyer', title: string, sub: string, icon: ReactNode) => (
+      <button key={k} type="button" disabled={loading} aria-pressed={role === k}
+        onClick={() => { setRole(k); setError(''); setStep('name') }}
+        className={`w-full min-h-[96px] p-4 rounded-2xl border-2 text-start flex items-start gap-3 transition-all ${role === k ? 'border-[#D4A543] bg-[#D4A543]/10' : 'border-gray-200 bg-white hover:border-[#D4A543]/60'}`}>
+        <span className="w-12 h-12 rounded-xl grid place-items-center shrink-0" style={{ background: '#0B2438', color: '#F5C55B' }} aria-hidden>{icon}</span>
+        <span className="min-w-0">
+          <span className="block text-base font-extrabold text-navy">{title}</span>
+          <span className="block text-[13px] text-ink-2 mt-1 leading-relaxed">{sub}</span>
+        </span>
+      </button>
+    )
+    const store = <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l1.5-5h15L21 9" /><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z" /><path d="M5 13v7h14v-7" /><path d="M10 20v-4h4v4" /></svg>
+    const cart = <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="20" r="1.5" /><circle cx="18" cy="20" r="1.5" /><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.6L21 7H6" /></svg>
+    return (
+      <div className="space-y-3">
+        {errorBox}
+        <div>
+          <h2 className="text-lg font-extrabold text-navy">{t.roleTitle}</h2>
+          <p className="text-sm text-ink-2 mt-1">{t.roleSub}</p>
+          <p className="text-sm text-ink-2 flex items-center gap-2 flex-wrap"><span dir="ltr" className="font-bold text-navy">{e164}</span>
+            <button type="button" className="min-h-[44px] font-bold text-orange-dark hover:underline" onClick={() => { setStep('phone'); setError(''); setNotice('') }}>{t.change}</button></p>
+        </div>
+        {card('seller', t.sell, t.sellSub, store)}
+        {card('buyer', t.buy, t.buySub, cart)}
+      </div>
+    )
+  }
+
   if (step === 'name') {
+    const seller = role === 'seller'
     return (
       <form onSubmit={create} className="space-y-4">
         {errorBox}
         <div>
           <h2 className="text-lg font-extrabold text-navy">{t.newTitle}</h2>
-          <p className="text-sm text-ink-2 mt-1">{t.newSub}</p>
+          <p className="text-sm text-ink-2 mt-1">{seller ? t.newSubSeller : t.newSub}</p>
+          {/* the chosen account, with a way back to the two cards */}
+          <p className="text-sm text-navy flex items-center gap-2 flex-wrap mt-1"><b>{seller ? t.sell : t.buy}</b>
+            <button type="button" className="min-h-[44px] font-bold text-orange-dark hover:underline" onClick={() => { setStep('role'); setError('') }}>{t.changeRole}</button></p>
           {/* the verified number, with a way back if it is the wrong one (UX-131) */}
           <p className="text-sm text-ink-2 flex items-center gap-2 flex-wrap"><span dir="ltr" className="font-bold text-navy">{e164}</span>
             <button type="button" className="min-h-[44px] font-bold text-orange-dark hover:underline" onClick={() => { setStep('phone'); setError(''); setNotice('') }}>{t.change}</button></p>
         </div>
         <div>
-          <label htmlFor="otp-name" className="block text-[13px] font-bold text-ink-2 mb-1.5">{t.name}</label>
+          <label htmlFor="otp-name" className="block text-[13px] font-bold text-ink-2 mb-1.5">{seller ? t.nameSeller : t.name}</label>
           <input id="otp-name" value={name} onChange={(e) => setName(e.target.value.slice(0, 80))} autoComplete="name" className="input-field" required disabled={loading} autoFocus />
         </div>
-        <BuyerTypeCards value={buyerType} onChange={setBuyerType} locale={locale} disabled={loading} />
+        {!seller && <BuyerTypeCards value={buyerType} onChange={setBuyerType} locale={locale} disabled={loading} />}
         <label className="flex items-start gap-2 text-[13px] text-ink-2 min-h-[44px] cursor-pointer">
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[#0B2438]" />
           <span>{t.terms1} <Link href="/terms" target="_blank" className="font-bold underline">{t.terms}</Link> {t.and} <Link href="/privacy" target="_blank" className="font-bold underline">{t.privacy}</Link></span>
         </label>
         <button type="submit" disabled={loading} className="btn-orange w-full btn-lg">{loading ? t.creating : t.create}</button>
-        {/* a shop owner about to become a buyer still sees the way to a seller account (round-6 UX-016) */}
-        <p className="text-center text-[13px] text-ink-2">
-          {locale === 'en' ? 'Do you sell building materials?' : locale === 'ur' ? 'کیا آپ تعمیراتی سامان بیچتے ہیں؟' : 'تبيع مواد البناء؟'}{' '}
-          <Link href="/join" className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{locale === 'en' ? 'Register as a supplier' : locale === 'ur' ? 'سپلائر کے طور پر رجسٹر کریں' : 'سجّل كمورد'}</Link>
-        </p>
+        {/* a shop owner about to become a buyer switches to a seller account on the spot (round-6 UX-016, owner 2026-11-28) */}
+        {!seller && <p className="text-center text-[13px] text-ink-2">
+          {locale === 'en' ? 'Do you sell, make or install?' : locale === 'ur' ? 'کیا آپ بیچتے، بناتے یا لگاتے ہیں؟' : 'تبيع أو تصنع أو تركّب؟'}{' '}
+          <button type="button" onClick={() => { setRole('seller'); setError('') }} className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{locale === 'en' ? 'Create a seller account' : locale === 'ur' ? 'فروخت کنندہ اکاؤنٹ بنائیں' : 'أنشئ حساب بائع'}</button>
+        </p>}
       </form>
     )
   }

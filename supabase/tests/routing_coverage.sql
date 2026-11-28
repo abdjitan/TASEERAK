@@ -1,6 +1,7 @@
 -- Routing test (2026-10-15): one simulated request per catalog specialty (132), inside a
 -- transaction that is always rolled back. Checks every request reaches exactly the suppliers
 -- count_matching_suppliers() expects, and lists the specialties no supplier covers yet.
+-- 301: a specialty no seller covers inside his range/pause goes to up to 3 sellers as a fallback; expected counts that.
 -- Regenerate the sample list with catalog-audit/sub_samples.ts when the catalog changes.
 begin;
 alter table public.rfqs disable trigger trg_enforce_rfq_limit;
@@ -279,7 +280,7 @@ insert into rfqs (contractor_id, product_name, sector, sub_category, quantity, u
 insert into _ids select id, 'civil', 'firestop', 'طوق حريق للمواسير البلاستيكية (Firestop Collar)' from rfqs where contractor_id = current_setting('tsk.c')::uuid order by created_at desc, ref_no desc limit 1;
 insert into rfqs (contractor_id, product_name, sector, sub_category, quantity, unit, region, status, items, expires_at) values (current_setting('tsk.c')::uuid, 'قناة تثبيت يونيسترت (Strut Channel)', 'mechanical'::sector, 'pipe_supports', 1, 'عدد', 'الرياض', 'open', jsonb_build_array(jsonb_build_object('product_name', 'قناة تثبيت يونيسترت (Strut Channel)', 'sector', 'mechanical', 'sub_category', 'pipe_supports', 'quantity', 1, 'unit', 'عدد')), now() + interval '2 days');
 insert into _ids select id, 'mechanical', 'pipe_supports', 'قناة تثبيت يونيسترت (Strut Channel)' from rfqs where contractor_id = current_setting('tsk.c')::uuid order by created_at desc, ref_no desc limit 1;
-create temp table _res as select i.*, public.count_matching_suppliers(r, r.items->0) expected, (select count(distinct n.user_id) from notifications n join profiles p on p.id=n.user_id where n.type='new_rfq' and n.data->>'rfq_id' = i.id::text and p.role::text='supplier' and not (n.data ? 'uncovered')) notified from _ids i join rfqs r on r.id=i.id;
+create temp table _res as select i.*, (select case when c > 0 then c else least(3, public.count_fallback_suppliers_at(r, r.items->0, null, null)) end from (select public.count_matching_suppliers(r, r.items->0) c) cc) expected, (select count(distinct n.user_id) from notifications n join profiles p on p.id=n.user_id where n.type='new_rfq' and n.data->>'rfq_id' = i.id::text and p.role::text='supplier' and not (n.data ? 'uncovered')) notified from _ids i join rfqs r on r.id=i.id;
 select 'specialties tested: '||count(*)||' | reach >=1 supplier: '||count(*) filter (where notified>0)||' | reach nobody: '||count(*) filter (where notified=0)||' | expected<>notified: '||count(*) filter (where expected<>notified) from _res;
 select 'MISMATCH '||sector||' '||sub||' '||name||' expected='||expected||' notified='||notified from _res where expected<>notified;
 select 'NOBODY '||sector||' | '||sub||' | '||name from _res where notified=0 order by sector, sub;
