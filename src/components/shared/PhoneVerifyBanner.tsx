@@ -3,7 +3,8 @@
 // a signed-in buyer/seller whose mobile isn't verified sees why and where to do it. Quotes and
 // awards are refused by the database until then; browsing and the profile still work.
 // The email is OPTIONAL for buyers (migration 234, UX-012): a buyer only sees a soft «add your email
-// (optional)» card on the home page, with «Later» (30 days). Sellers keep the required wording.
+// (optional)» card on the home page, with «Later» (30 days). Sellers too since 302 (owner 2026-11-28:
+// a verified mobile is enough for a seller, see verifyRule.ts): same optional card on the seller home.
 // The check runs once per browser session (cached in sessionStorage; PhoneVerify / EmailVerify
 // clear the cache when they succeed), not on every page change.
 import { useEffect, useState } from 'react'
@@ -66,7 +67,7 @@ export default function PhoneVerifyBanner() {
         supabase.rpc('sms_is_down'),
       ])
       if (!on || !p) return
-      // phone first (it gates quotes and deals), then the email (sellers: required; buyers: optional).
+      // phone first (it gates quotes and deals), then the optional email card.
       // While SMS is down a verified email is enough to act, so no phone banner then (UX-046).
       const needPhone = req === true && !p.phone_verified_at
       const smsDown = down === true
@@ -114,9 +115,9 @@ export default function PhoneVerifyBanner() {
     </div>
   )
 
-  if (show === 'email' && isBuyer) {
-    // optional for buyers: home page only, and «Later» hides it for 30 days
-    if (snoozed || pathname !== '/contractor') return null
+  if (show === 'email') {
+    // optional for everyone: home page only, and «Later» hides it for 30 days
+    if (snoozed || pathname !== (isBuyer ? '/contractor' : '/supplier/dashboard')) return null
     const later = () => {
       try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + 30 * 24 * 3600 * 1000)) } catch {}
       setSnoozed(true)
@@ -125,7 +126,9 @@ export default function PhoneVerifyBanner() {
       <div className="ts-no-print print:hidden mb-4 rounded-2xl border border-[#0B2438]/15 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm min-w-0">
           <div className="font-bold text-[#071827]">{L('Add your email (optional)', 'اپنی ای میل شامل کریں (اختیاری)', 'أضف بريدك الإلكتروني (اختياري)')}</div>
-          <div className="text-[13px] text-gray-600 mt-0.5">{L('Quotes and deal documents can also reach you by email.', 'قیمتیں اور سودے کی دستاویزات ای میل پر بھی مل سکتی ہیں۔', 'لتصلك العروض ومستندات الصفقات على البريد أيضاً.')}</div>
+          <div className="text-[13px] text-gray-600 mt-0.5">{isBuyer
+            ? L('Quotes and deal documents can also reach you by email.', 'قیمتیں اور سودے کی دستاویزات ای میل پر بھی مل سکتی ہیں۔', 'لتصلك العروض ومستندات الصفقات على البريد أيضاً.')
+            : L('New requests and deal documents can also reach you by email. Your mobile is enough to sell.', 'نئی درخواستیں اور سودے کی دستاویزات ای میل پر بھی مل سکتی ہیں۔ فروخت کے لیے آپ کا موبائل کافی ہے۔', 'لتصلك الطلبات الجديدة ومستندات الصفقات على البريد أيضاً، ورقم جوالك يكفي للبيع.')}</div>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={later} className="min-h-[44px] px-4 rounded-xl border border-gray-200 text-sm font-bold text-[#0B2438] bg-white hover:bg-gray-50">
@@ -138,17 +141,6 @@ export default function PhoneVerifyBanner() {
       </div>
     )
   }
-  if (show === 'email') return (
-    <div className="ts-no-print print:hidden mb-4 rounded-2xl border border-[#0B2438]/20 bg-[#0B2438]/5 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div className="text-sm min-w-0">
-        <div className="font-bold text-[#071827]">{L('Verify your email', 'اپنی ای میل تصدیق کریں', 'وثّق بريدك الإلكتروني')}</div>
-        <div className="text-[13px] text-gray-600 mt-0.5">{L('A code arrives by email. It is your backup way to sign in and where documents are sent.', 'کوڈ ای میل پر آئے گا۔ یہ سائن اِن کا متبادل طریقہ ہے اور دستاویزات یہیں بھیجی جاتی ہیں۔', 'يصلك رمز على البريد. هو طريقك الاحتياطي لتسجيل الدخول، وتصلك عليه المستندات.')}</div>
-      </div>
-      <Link href="/settings#email" className="min-h-[44px] inline-flex items-center px-4 rounded-xl bg-[#0B2438] text-white text-sm font-bold whitespace-nowrap">
-        {L('Verify now', 'ابھی تصدیق کریں', 'وثّق الآن')}
-      </Link>
-    </div>
-  )
   // buyers: only on the home and view pages, with «Later» (3 days); the wording matches what it gates (UX-097)
   if (isBuyer && (phoneLater || !buyerPhonePage(pathname))) return null
   const laterPhone = () => {

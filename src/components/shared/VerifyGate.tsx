@@ -1,8 +1,8 @@
 'use client'
 // «وثّق للمتابعة» (owner 2026-11-18): a buyer browses and tries the platform freely; only when they
 // act (send a price request, message a supplier, accept or award an offer) do we ask for what is
-// missing (the mobile by SMS code and/or the email by code), in a sheet over the same page. Their
-// work stays on the page and the action continues once both are verified. Sellers are still sent to
+// missing (the mobile by SMS code; the email only while SMS is down), in a sheet over the same page. Their
+// work stays on the page and the action continues once verified. Sellers are still sent to
 // /verify by the middleware before anything. The database refuses unverified requests, offers,
 // awards and messages anyway (migrations 219/222), so this is the friendly path, not the guard.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
@@ -84,7 +84,9 @@ export default function VerifyGateProvider({ children }: { children: React.React
   const phoneOk = !!p?.phone_verified_at
   // while SMS is down and the mobile is not verified, the email is the way through for every role
   const emailFirst = smsDown && !phoneOk
-  const emailOk = !!p?.email_verified_at || (p?.role === 'contractor' && !emailFirst)
+  // the email is optional for every role (sellers too since 302: a verified mobile is enough), except
+  // while SMS is down, when it is the way through
+  const emailOk = !!p?.email_verified_at || !emailFirst
 
   return (
     <Ctx.Provider value={ensure}>

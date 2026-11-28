@@ -44,6 +44,11 @@ export default function OfferDetailPage() {
   const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
   const dloc = locale === 'en' ? 'en-GB' : locale === 'ur' ? 'ur-PK-u-nu-latn' : 'ar-SA-u-ca-gregory-nu-latn'
   const SAR = sarLabel(locale) // UX-140
+  // 303: a shop may send up to 3 offers before adding its CR; the buyer sees them but cannot choose them yet
+  const crPendingMsg = () => L(
+    'The supplier has not added the commercial registration yet. You can view the offer, but you cannot choose it until it is added.',
+    'سپلائر نے ابھی اپنی کمرشل رجسٹریشن شامل نہیں کی؛ آپ اس کی آفر دیکھ سکتے ہیں، لیکن اس کے شامل کرنے تک اسے منتخب نہیں کر سکتے۔',
+    'لم يُضِف المورد سجله التجاري بعد؛ يمكنك الاطلاع على عرضه، ولا يمكن اختياره حتى يضيفه.')
   const FWD = dir === 'rtl' ? '←' : '→', BACK = dir === 'rtl' ? '→' : '←'
   const [rfq, setRfq] = useState<any>(null)
   const [offer, setOffer] = useState<any>(null)
@@ -136,7 +141,7 @@ export default function OfferDetailPage() {
         res = await Promise.all([
         supabase.from('rfqs').select('*').eq('id', id).single(),
         supabase.from('offers')
-          .select('*, supplier:profiles_public(company_name_ar, company_name_en, rating_avg, city, region, district, supplier_tier, national_short_address, latitude, longitude, verification_status, cr_verification_source, approvals)')
+          .select('*, cr_pending, supplier:profiles_public(company_name_ar, company_name_en, rating_avg, city, region, district, supplier_tier, national_short_address, latitude, longitude, verification_status, cr_verification_source, approvals)')
           .eq('id', offerId).single(),
         // round-8 UX-060: the district and the pin of the delivery place (owner only, rfq_private)
         supabase.from('rfq_private').select('delivery_location, delivery_geo').eq('rfq_id', id).maybeSingle(),
@@ -185,6 +190,7 @@ export default function OfferDetailPage() {
   }, [showBar])
 
   async function acceptOffer() {
+    if (offer?.cr_pending === true) { showErr(crPendingMsg()); return }
     if (!(await ensureVerified())) return
     const who = offer?.supplier?.company_name_ar || L('this supplier', 'اس سپلائر', 'هذا المورد')
     const total = offerComparable(offer).toLocaleString('en-US', { maximumFractionDigits: 0 })
@@ -204,7 +210,7 @@ export default function OfferDetailPage() {
     const supabase = createClient()
     await saveAwardReasons(supabase, String(id), reasons)
     const { error } = await supabase.rpc('accept_offer', { p_offer_id: offerId })
-    if (error) { setActing(false); showErr(dbMessage(error, L('Could not choose the offer; it may already be chosen. Refresh the page.', 'آفر منتخب نہیں ہو سکی؛ شاید پہلے ہی منتخب ہو چکی ہے۔ صفحہ ریفریش کریں۔', 'تعذّر اختيار العرض، وقد يكون اختير مسبقاً. حدّث الصفحة.'))); return }
+    if (error) { setActing(false); showErr(error?.hint === 'CR_PENDING_AWARD' ? crPendingMsg() : dbMessage(error, L('Could not choose the offer; it may already be chosen. Refresh the page.', 'آفر منتخب نہیں ہو سکی؛ شاید پہلے ہی منتخب ہو چکی ہے۔ صفحہ ریفریش کریں۔', 'تعذّر اختيار العرض، وقد يكون اختير مسبقاً. حدّث الصفحة.'))); return }
     router.push(`/contractor/orders/${offerId}?new=1`)
   }
 
@@ -384,9 +390,10 @@ export default function OfferDetailPage() {
                 {s.cr_verification_source === 'wathq' ? L('Commercial registration verified', 'کمرشل رجسٹریشن کی تصدیق شدہ', 'سجلّه التجاري موثّق') : L('Verified', 'تصدیق شدہ', 'موثّق')}
               </span>
             )}
-            {!independentSeller && s.verification_status !== 'verified' && s.cr_verification_source !== 'wathq' && (
-              <span className="badge text-xs bg-gray-100 text-gray-600">{L('Not verified yet', 'ابھی تصدیق نہیں ہوئی', 'غير موثّق بعد')}</span>
+            {(offer.cr_pending === true || (!independentSeller && s.verification_status !== 'verified' && s.cr_verification_source !== 'wathq')) && (
+              <span className="badge text-xs bg-gray-100 text-gray-600" title={offer.cr_pending === true ? crPendingMsg() : undefined}>{L('Not verified yet', 'ابھی تصدیق نہیں ہوئی', 'غير موثّق بعد')}</span>
             )}
+            {offer.cr_pending === true && <p className="basis-full text-xs text-gray-600">{crPendingMsg()}</p>}
             {!independentSeller && offer.source_type && (
               <span className={`badge text-xs ${isDirectSource(offer.source_type) ? 'bg-[#E1F5EE] text-[#0F6E56]' : 'bg-warn-bg text-warn-text'}`}>
                 {isDirectSource(offer.source_type) ? <><SellerIcon name="check" /> {L('Direct price from the supplier', 'سپلائر سے براہ راست قیمت', 'سعر مباشر من المورد')}</> : <><SellerIcon name={sourceIcon(offer.source_type)} /> {L(`Goods source: ${sourceLabel(offer.source_type, locale)}`, `سامان کا ماخذ: ${sourceLabel(offer.source_type, locale)}`, `مصدر البضاعة: ${sourceLabel(offer.source_type, locale)}`)}</>}
@@ -576,13 +583,14 @@ export default function OfferDetailPage() {
         {/* actions: sticky above the phone's bottom bar (UX-023) */}
         {showBar && (
           <div className="bg-white rounded-2xl p-3 sm:p-4 border border-gray-200 shadow-lg sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-3 z-30">
+            {offer.cr_pending === true && !isMulti && <p className="text-xs text-gray-600 mb-2">{crPendingMsg()}</p>}
             {pastDeadline && <p className="text-xs font-semibold text-warn-text mb-2"><Glyph e="⏱" /> {L('The offer window ended, and you can still choose this offer.', 'آفرز کی مہلت ختم ہو گئی، اور آپ اب بھی یہ آفر منتخب کر سکتے ہیں۔', 'انتهت مهلة العروض، وما زال بإمكانك اختيار هذا العرض.')}</p>}
             <div className="flex flex-wrap gap-2">
               {/* a multi-item request is chosen per item on the request page (177: accept_offer refuses it) */}
               {isMulti ? (
                 <Link href={`/contractor/rfq/${rfq.id}#choose`} className="flex-[2] min-h-12 inline-flex items-center justify-center gap-1 rounded-xl font-extrabold text-sm text-center" style={{ background: '#D4A543', color: '#071827' }}>{L('Choose the best for each material', 'ہر چیز کے لیے بہترین منتخب کریں', 'اختر الأفضل لكل مادة')} <span aria-hidden="true">{FWD}</span></Link>
               ) : (
-                <button type="button" onClick={acceptOffer} disabled={acting} className="flex-[2] min-h-12 rounded-xl font-extrabold text-sm disabled:opacity-50" style={{ background: '#D4A543', color: '#071827' }}>{reducing ? L('Choose at the original price', 'اصل قیمت پر منتخب کریں', 'اختر العرض بالسعر الأصلي') : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض')}</button>
+                <button type="button" onClick={acceptOffer} disabled={acting || offer.cr_pending === true} title={offer.cr_pending === true ? crPendingMsg() : undefined} className="flex-[2] min-h-12 rounded-xl font-extrabold text-sm disabled:opacity-50" style={{ background: '#D4A543', color: '#071827' }}>{reducing ? L('Choose at the original price', 'اصل قیمت پر منتخب کریں', 'اختر العرض بالسعر الأصلي') : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض')}</button>
               )}
               <button type="button" onClick={rejectOffer} disabled={acting} className="min-h-12 px-4 rounded-xl font-semibold text-sm text-gray-600 hover:bg-gray-50 hover:text-gray-800">{L('Not right for me', 'مناسب نہیں', 'لا يناسبني')}</button>
             </div>

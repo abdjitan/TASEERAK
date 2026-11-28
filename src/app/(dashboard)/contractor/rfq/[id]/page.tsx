@@ -78,6 +78,18 @@ export default function RFQDetailPage() {
   const srcPhrase = (k: any) => L(`Goods source: ${sourceLabel(k, locale)}`, `سامان کا ماخذ: ${sourceLabel(k, locale)}`, `مصدر البضاعة: ${sourceLabel(k, locale)}`)
   const dloc = locale === 'en' ? 'en-GB' : locale === 'ur' ? 'ur-PK-u-nu-latn' : 'ar-SA-u-ca-gregory-nu-latn'
   const SAR = sarLabel(locale) // UX-140: one currency name per language
+  // 303: a shop may send up to 3 offers before adding its CR; the buyer sees them but cannot choose them yet
+  const crPending = (o: any) => o?.cr_pending === true
+  const crPendingMsg = () => L(
+    'The supplier has not added the commercial registration yet. You can view the offer, but you cannot choose it until it is added.',
+    'سپلائر نے ابھی اپنی کمرشل رجسٹریشن شامل نہیں کی؛ آپ اس کی آفر دیکھ سکتے ہیں، لیکن اس کے شامل کرنے تک اسے منتخب نہیں کر سکتے۔',
+    'لم يُضِف المورد سجله التجاري بعد؛ يمكنك الاطلاع على عرضه، ولا يمكن اختياره حتى يضيفه.')
+  const crPendingBadge = (o: any) => crPending(o)
+    ? <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700" title={crPendingMsg()}>{L('Not verified yet', 'ابھی تصدیق نہیں ہوئی', 'غير موثّق بعد')}</span>
+    : null
+  const crPendingNote = (o: any) => crPending(o) ? <div className="basis-full text-xs text-gray-600 mt-0.5">{crPendingMsg()}</div> : null
+  // the database refuses a pre-CR offer with hint CR_PENDING_AWARD: the same calm sentence
+  const awardError = (error: any, fallback: string) => (error?.hint === 'CR_PENDING_AWARD' ? crPendingMsg() : dbMessage(error, fallback))
   const secLabel = (k: string) => (locale !== 'ar' && SECTOR_I18N[locale]?.[k]) || (SECTOR_LABELS as any)[k] || k
   // a home buyer («لبيتي»): plain words, long unit names, clean Arabic names, no sector chips
   const home = useHomeBuyer() // also on a new device: read from the profile once (UX-068)
@@ -265,7 +277,7 @@ export default function RFQDetailPage() {
       try {
         results = await Promise.all([
         supabase.from('rfqs').select('*').eq('id', id).single(),
-        supabase.from('offers').select('*, supplier:profiles_public(company_name_ar, rating_avg, city, region, supplier_tier, latitude, longitude, national_short_address, district, verification_status, cr_verification_source, approvals)')
+        supabase.from('offers').select('*, cr_pending, supplier:profiles_public(company_name_ar, rating_avg, city, region, supplier_tier, latitude, longitude, national_short_address, district, verification_status, cr_verification_source, approvals)')
           .eq('rfq_id', id).order('total_price', { ascending: true }),
         // ترسية بند-بند (إن وُجدت)
         supabase.from('rfq_item_awards').select('*').eq('rfq_id', id),
@@ -422,6 +434,7 @@ export default function RFQDetailPage() {
     if (acceptingId) return
     if (!(await ensureVerified())) return
     const o = offers.find((x: any) => x.id === offerId)
+    if (crPending(o)) { notify(crPendingMsg(), 'info'); return }
     const who = o?.supplier?.company_name_ar || L('this supplier', 'اس سپلائر', 'هذا المورد')
     const total = o ? offerComparable(o).toLocaleString('en-US', { maximumFractionDigits: 0 }) : ''
     const priceGone = !!o?.price_valid_until && new Date(o.price_valid_until) < new Date()
@@ -444,7 +457,7 @@ export default function RFQDetailPage() {
       // Atomic: accept + reject others + close RFQ in one transaction (prevents double-accept).
       ;({ error } = await supabase.rpc('accept_offer', { p_offer_id: offerId }))
     } catch (e) { error = e }
-    if (error) { setAcceptingId(null); notify(dbMessage(error, L('Could not choose the offer; it may already be chosen. Refresh the page and try again.', 'آفر منتخب نہیں ہو سکی؛ شاید پہلے ہی منتخب ہو چکی ہے۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر اختيار العرض، وقد يكون اختير مسبقاً. حدّث الصفحة وحاول مرة أخرى.'))); return }
+    if (error) { setAcceptingId(null); notify(awardError(error, L('Could not choose the offer; it may already be chosen. Refresh the page and try again.', 'آفر منتخب نہیں ہو سکی؛ شاید پہلے ہی منتخب ہو چکی ہے۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر اختيار العرض، وقد يكون اختير مسبقاً. حدّث الصفحة وحاول مرة أخرى.'))); return }
     askFeedback('award', 3000); router.push(`/contractor/orders/${offerId}?new=1`)
   }
 
@@ -477,13 +490,14 @@ export default function RFQDetailPage() {
   // ترسية بند-بند: ترسية مادة على مورد مُحدّد (أرخص أو من اختيار المشتري)
   const [awarding, setAwarding] = useState<any>(null)
   async function awardItem(itemIndex: any, offerId: any) {
+    if (crPending(offers.find((o: any) => o.id === offerId))) { notify(crPendingMsg(), 'info'); return }
     if (!(await ensureVerified())) return
     if (!(await confirmNoTax(offers.filter((o: any) => o.id === offerId)))) return
     setAwarding(`${itemIndex}:${offerId}`)
     const supabase = createClient()
     const { error } = await supabase.rpc('award_rfq_item', { p_rfq_id: id, p_item_index: itemIndex, p_offer_id: offerId })
     setAwarding(null)
-    if (error) { notify(dbMessage(error, L('Could not choose the offer. Refresh the page and try again.', 'آفر منتخب نہیں ہو سکی۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر اختيار العرض. حدّث الصفحة وحاول مرة أخرى.'))); return }
+    if (error) { notify(awardError(error, L('Could not choose the offer. Refresh the page and try again.', 'آفر منتخب نہیں ہو سکی۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر اختيار العرض. حدّث الصفحة وحاول مرة أخرى.'))); return }
     await reloadAwards()
   }
   // R23: save one item's budget (the RPC replaces the whole list, so send all of them)
@@ -566,7 +580,8 @@ export default function RFQDetailPage() {
     if (!(await ensureVerified())) return
     setPickingAll(true)
     const supabase = createClient()
-    const picks = (rfq?.items || []).map((it: any, idx: number) => (awards[idx] ? null : { idx, best: cheapestFor(it, idx, offersList) }))
+    const pool = offersList.filter((o: any) => !crPending(o))
+    const picks = (rfq?.items || []).map((it: any, idx: number) => (awards[idx] ? null : { idx, best: cheapestFor(it, idx, pool) }))
       .filter((p: any) => p && p.best)
     // round-7 UX-003: the open «no tax invoice» group may give the cheapest of some items
     if (!(await confirmNoTax(picks.map((p: any) => p.best.offer)))) { setPickingAll(false); return }
@@ -575,7 +590,7 @@ export default function RFQDetailPage() {
     const failed = results.filter((r: any) => r.error).length
     setPickingAll(false)
     await reloadAwards()
-    if (failed) { const first = results.find((r: any) => r.error)?.error; notify(dbMessage(first, L('Some items could not be selected. Refresh and try again.', 'کچھ اشیاء منتخب نہ ہو سکیں۔ ریفریش کریں۔', 'تعذّر اختيار بعض المواد. حدّث الصفحة وحاول مرة أخرى.'))) }
+    if (failed) { const first = results.find((r: any) => r.error)?.error; notify(awardError(first, L('Some items could not be selected. Refresh and try again.', 'کچھ اشیاء منتخب نہ ہو سکیں۔ ریفریش کریں۔', 'تعذّر اختيار بعض المواد. حدّث الصفحة وحاول مرة أخرى.'))) }
     // lines that asked for installation but got no bid with it: say so, the buyer may arrange it
     const noInst = picks.filter((p: any, k: number) => p.best.fellBack && !results[k]?.error)
       .map((p: any) => pname(rfq?.items?.[p.idx]?.product_name || ''))
@@ -591,6 +606,7 @@ export default function RFQDetailPage() {
   }
   // one supplier for every material (UX-188): award each item to the same offer
   async function awardOfferAll(offerId: string) {
+    if (crPending(offers.find((o: any) => o.id === offerId))) { notify(crPendingMsg(), 'info'); return }
     if (!(await ensureVerified())) return
     if (!(await confirmNoTax(offers.filter((o: any) => o.id === offerId)))) return
     setPickingAll(true)
@@ -600,7 +616,7 @@ export default function RFQDetailPage() {
     setPickingAll(false)
     await reloadAwards()
     const first = results.find((r: any) => r.error)?.error
-    if (first) { notify(dbMessage(first, L('Some items could not be selected. Refresh and try again.', 'کچھ اشیاء منتخب نہ ہو سکیں۔ ریفریش کریں۔', 'تعذّر اختيار بعض المواد. حدّث الصفحة وحاول مرة أخرى.'))); return }
+    if (first) { notify(awardError(first, L('Some items could not be selected. Refresh and try again.', 'کچھ اشیاء منتخب نہ ہو سکیں۔ ریفریش کریں۔', 'تعذّر اختيار بعض المواد. حدّث الصفحة وحاول مرة أخرى.'))); return }
     // round-6 UX-096: the lines that asked for installation this supplier did not include
     const off1 = offers.find((o: any) => o.id === offerId)
     const ent = Array.isArray(off1?.item_prices) ? off1.item_prices : []
@@ -661,7 +677,7 @@ export default function RFQDetailPage() {
     await saveAwardReasons(supabase, String(id), reasons)
     const { error } = await supabase.rpc('finalize_rfq_awards', { p_rfq_id: id })
     setFinalizing(false)
-    if (error) { notify(dbMessage(error, L('Could not confirm your choices. Refresh the page and try again.', 'انتخاب کی تصدیق نہیں ہو سکی۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر تأكيد اختيار العروض. حدّث الصفحة وحاول مرة أخرى.'))); return }
+    if (error) { notify(awardError(error, L('Could not confirm your choices. Refresh the page and try again.', 'انتخاب کی تصدیق نہیں ہو سکی۔ صفحہ ریفریش کر کے دوبارہ کوشش کریں۔', 'تعذّر تأكيد اختيار العروض. حدّث الصفحة وحاول مرة أخرى.'))); return }
     // update in place, no page reload (UX-017): the request is closed, the offers and awards reload
     setRfq((prev: any) => ({ ...prev, status: 'closed' }))
     setJustFinalized(true); askFeedback('award')
@@ -1438,7 +1454,7 @@ export default function RFQDetailPage() {
 
           // ── one supplier for every material vs the cheapest mix (UX-188) ──
           // round-7 UX-029: the gold card and the saving use offers whose price is still valid
-          const mixPool = activeOffers.filter((o: any) => !priceGone(o))
+          const mixPool = activeOffers.filter((o: any) => !priceGone(o) && !crPending(o))
           const full = mixPool.filter((o: any) => items.every((it: any, idx: number) => Number(entryFor(o, it, idx)?.total) > 0))
             .map((o: any) => ({ o, total: items.reduce((t: number, it: any, idx: number) => t + lineComparable(entryFor(o, it, idx).total, o), 0) + lineComparable(extrasOf(o), o) }))
             .sort((a: any, b: any) => a.total - b.total)
@@ -1532,7 +1548,7 @@ export default function RFQDetailPage() {
                 </div>
               </div>
             )}
-            {activeOffers.length > 0 && rfq.status === 'open' && items.some((it: any, idx: number) => !awards[idx] && cheapestFor(it, idx, activeOffers)) && (
+            {activeOffers.length > 0 && rfq.status === 'open' && items.some((it: any, idx: number) => !awards[idx] && cheapestFor(it, idx, activeOffers.filter((o: any) => !crPending(o)))) && (
               <div className="mb-3">
               <button type="button" onClick={() => awardCheapestAll(activeOffers)} disabled={pickingAll}
                 className={`w-full min-h-12 rounded-xl font-extrabold text-sm disabled:opacity-60 ${(home && showSingle) || awardedN > 0 ? 'border border-[#0B2438] text-[#0B2438] bg-white' : 'text-[#071827]'}`}
@@ -1651,9 +1667,11 @@ export default function RFQDetailPage() {
                                     {r === 0 && bids.length > 1 && rankLead(b, bids[1], it) && <span className="text-xs font-bold px-1.5 py-0.5 rounded-full" style={{ background: '#F5E6C4', color: '#071827' }}>{sortLabel}</span>}
                                     <span className="font-semibold text-sm text-gray-800 break-words">{b.offer.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')}</span>
                                     {taxBadge(b.offer)}
+                                    {crPendingBadge(b.offer)}
                                     {pastDealPill(b.offer)}
                                     {b.offer.supplier?.verification_status === 'verified' && <span className="text-xs font-bold" style={{ color: '#0F6E56' }}><Glyph e="🛡" /> {b.offer.supplier?.cr_verification_source === 'wathq' ? L('Commercial registration verified', 'کمرشل رجسٹریشن کی تصدیق شدہ', 'سجلّه التجاري موثّق') : L('Verified', 'تصدیق شدہ', 'موثّق')}</span>}
                                     {b.offer.supplier?.rating_avg > 0 && <span className="text-xs text-gray-600"><Glyph e="⭐" /> {b.offer.supplier.rating_avg}</span>}
+                                    {crPendingNote(b.offer)}
                                   </div>
                                   {/* the card keeps the essentials; a sourced price is never shown as direct, so a non-direct
                                       source stays visible, the rest (tier, availability, score, approvals) is under «المزيد» */}
@@ -1676,7 +1694,7 @@ export default function RFQDetailPage() {
                                   {open && (
                                     <div className="flex flex-wrap items-center gap-1 mt-1">
                                       {scorePill(b.offer)}
-                                      {b.offer.supplier && b.offer.supplier.verification_status !== 'verified' && b.offer.supplier.cr_verification_source !== 'wathq' && (
+                                      {b.offer.supplier && !crPending(b.offer) && b.offer.supplier.verification_status !== 'verified' && b.offer.supplier.cr_verification_source !== 'wathq' && (
                                         <span className="text-xs font-bold px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-600">{L('Not verified yet', 'ابھی تصدیق نہیں ہوئی', 'غير موثّق بعد')}</span>
                                       )}
                                       {Array.isArray(b.offer.supplier?.approvals) && b.offer.supplier.approvals.slice(0, 2).map((a: string) => (
@@ -1722,7 +1740,7 @@ export default function RFQDetailPage() {
                                     })()}
                                   </div>
                                   {isAwarded ? chosenBadge : rfq.status === 'open' ? (
-                                    <button type="button" onClick={() => awardItem(idx, b.offer.id)} disabled={awarding === `${idx}:${b.offer.id}`}
+                                    <button type="button" onClick={() => awardItem(idx, b.offer.id)} disabled={awarding === `${idx}:${b.offer.id}` || crPending(b.offer)} title={crPending(b.offer) ? crPendingMsg() : undefined}
                                       className="min-h-11 text-sm px-4 rounded-xl font-bold disabled:opacity-50 whitespace-nowrap border border-[#0B2438] text-[#0B2438] bg-white hover:bg-[#0B2438]/5">
                                       {awarding === `${idx}:${b.offer.id}` ? '…' : L('Choose for this item', 'اس چیز کے لیے منتخب کریں', 'اختر لهذه المادة')}
                                     </button>
@@ -1978,6 +1996,8 @@ export default function RFQDetailPage() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-gray-900">{offer.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')}</span>
                         {taxBadge(offer)}
+                        {crPendingBadge(offer)}
+                        {crPendingNote(offer)}
                         {pastDealPill(offer)}
                         {offerBadges(offer).map(bd => (
                           <span key={bd.k} className="badge text-xs font-bold" style={bd.gold ? { background: '#D4A543', color: '#071827' } : { background: '#0B2438', color: '#fff' }}>{bd.label}</span>
@@ -2174,7 +2194,7 @@ export default function RFQDetailPage() {
 
                 {offer.status === 'pending' && canChoose && (
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => acceptOffer(offer.id)} disabled={!!acceptingId} aria-busy={acceptingId === offer.id}
+                    <button type="button" onClick={() => acceptOffer(offer.id)} disabled={!!acceptingId || crPending(offer)} title={crPending(offer) ? crPendingMsg() : undefined} aria-busy={acceptingId === offer.id}
                       className="flex-1 min-h-11 rounded-xl text-sm font-extrabold transition-colors disabled:opacity-60 disabled:cursor-not-allowed" style={{ background: '#D4A543', color: '#071827' }}>
                       {acceptingId === offer.id ? L('Choosing…', 'منتخب ہو رہی ہے…', 'جارٍ الاختيار…') : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض')}
                     </button>

@@ -1,7 +1,7 @@
 'use client'
-// «وثّق حسابك» (owner 2026-11-17): before anything else a seller verifies BOTH the mobile (SMS code)
-// and the email (6-digit code). A buyer only needs the mobile: the email step is optional for them
-// (migration 234, UX-012). While SMS is down (sms_is_down, migration 282) the email comes first for
+// «وثّق حسابك» (owner 2026-11-17): before anything else the account verifies the mobile (SMS code).
+// The email step is optional for every role: buyers since migration 234 (UX-012), sellers since 302
+// (owner 2026-11-28: a seller signs up with the phone code; a verified mobile is enough, see verifyRule.ts). While SMS is down (sms_is_down, migration 282) the email comes first for
 // every role and is enough to continue; the mobile follows later (round-6 UX-005). The middleware sends every protected page here until the account is
 // verified (migration 222 enforces it in the database too).
 // A gate, so never a dead end (UX-047): logo, language, sign-out, support, and a retry when loading fails.
@@ -56,7 +56,6 @@ function Verify() {
   }
   useEffect(() => { load() }, [])
 
-  const isBuyer = p?.role === 'contractor'
   const phoneOk = !!p?.phone_verified_at
   const canGo = p ? isAccountVerified(p, required) : false
   // SMS is down and the mobile is not verified: the email is the first step for every role (round-6 UX-005)
@@ -74,9 +73,7 @@ function Verify() {
           {/* while SMS is down the intro says the same thing as the steps below (round-7 UX-221) */}
           <p className="text-sm text-gray-600 mt-1">{emailFirst
             ? L('One step now: verify your email to continue.', 'ابھی ایک قدم: جاری رکھنے کے لیے اپنی ای میل کی تصدیق کریں۔', 'خطوة واحدة الآن: وثّق بريدك الإلكتروني لتتابع.')
-            : isBuyer
-            ? L('One quick step to protect your account and deals: your mobile number.', 'اکاؤنٹ اور سودوں کے تحفظ کے لیے ایک آسان قدم: موبائل نمبر۔', 'خطوة واحدة سريعة لحماية حسابك وصفقاتك: رقم جوالك.')
-            : L('Two quick steps to protect your account and deals: your mobile number and your email.', 'اکاؤنٹ اور سودوں کے تحفظ کے لیے دو آسان قدم: موبائل نمبر اور ای میل۔', 'خطوتان سريعتان لحماية حسابك وصفقاتك: رقم جوالك وبريدك الإلكتروني.')}</p>
+            : L('One quick step to protect your account and deals: your mobile number.', 'اکاؤنٹ اور سودوں کے تحفظ کے لیے ایک آسان قدم: موبائل نمبر۔', 'خطوة واحدة سريعة لحماية حسابك وصفقاتك: رقم جوالك.')}</p>
         </div>
 
         {state === 'loading' && (
@@ -108,9 +105,9 @@ function Verify() {
           const emailSec = (n: number) => (
             <section key="email" className={`rounded-2xl border p-4 ${p.email_verified_at ? 'border-emerald-200 bg-emerald-50/50' : 'border-gray-200 bg-white'}`}>
               <div className="font-bold text-[#0B2438] mb-2">
-                {n}. {L('Email', 'ای میل', 'البريد الإلكتروني')} {!emailFirst && (isBuyer || !required) && <span className="font-semibold text-gray-600">{optional}</span>} {p.email_verified_at && tick}
+                {n}. {L('Email', 'ای میل', 'البريد الإلكتروني')} {!emailFirst && <span className="font-semibold text-gray-600">{optional}</span>} {p.email_verified_at && tick}
               </div>
-              <EmailVerify currentEmail={email} verified={!!p.email_verified_at} locale={locale} optional={isBuyer && !emailFirst} onDone={() => load()} />
+              <EmailVerify currentEmail={email} verified={!!p.email_verified_at} locale={locale} optional={!emailFirst} onDone={() => load()} />
             </section>
           )
           return (<>
@@ -129,8 +126,7 @@ function Verify() {
               className="btn-primary btn-lg w-full">
               {canGo ? L('Continue', 'جاری رکھیں', 'متابعة')
                 : emailFirst ? L('Verify your email to continue', 'جاری رکھنے کے لیے ای میل تصدیق کریں', 'وثّق بريدك للمتابعة')
-                : isBuyer ? L('Verify your mobile to continue', 'جاری رکھنے کے لیے موبائل تصدیق کریں', 'وثّق جوالك للمتابعة')
-                : L('Finish both steps to continue', 'جاری رکھنے کے لیے دونوں قدم مکمل کریں', 'أكمل الخطوتين للمتابعة')}
+                : L('Verify your mobile to continue', 'جاری رکھنے کے لیے موبائل تصدیق کریں', 'وثّق جوالك للمتابعة')}
             </button>
           </>)
         })()}

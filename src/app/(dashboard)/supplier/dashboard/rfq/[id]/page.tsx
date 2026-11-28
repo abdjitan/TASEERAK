@@ -39,6 +39,7 @@ import { defaultsFromOffer, allowedPayTerm, OFFER_DEFAULTS_COLUMNS } from '@/lib
 import { compressImage } from '@/lib/compressImage'
 import { askConfirm } from '@/lib/askConfirm'
 import { lossSummary } from '@/lib/notifText'
+import SellSettingsSheet from '@/components/supplier/SellSettingsSheet'
 
 // migration 299: the offer carries computed loss details (rank / price band / reasons)
 const hasLossInfo = (o: any): boolean => !!o && (o.loss_rank != null || o.loss_gap_band != null || o.loss_cheaper != null || (Array.isArray(o.loss_reasons) && o.loss_reasons.length > 0))
@@ -82,6 +83,9 @@ export default function SupplierRFQPage() {
   const [success, setSuccess] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [error, setError] = useState('')
+  // P2-D: what fixes the last send error (301/303 hints): «إعدادات البيع» or the commercial registration
+  const [errFix, setErrFix] = useState<'' | 'sell' | 'cr'>('')
+  const [sellOpen, setSellOpen] = useState(false)
   // تقييم المورّد للمشتري (متبادل)
   const [cRating, setCRating] = useState(0)
   const [cComment, setCComment] = useState('')
@@ -936,7 +940,7 @@ export default function SupplierRFQPage() {
       } catch { /* the database still enforces the cap at award */ }
     }
     setSubmitting(true)
-    setError('')
+    setError(''); setErrFix('')
     try { // uploads, compression and the insert can throw on a dropped connection: always release the button
 
     const validAttrs = attributes.filter((a: any) => a.key && String(a.value || '').trim()).map((a: any) => ({ ...a, value: String(a.value).trim() }))
@@ -1042,6 +1046,21 @@ export default function SupplierRFQPage() {
       // round-6 UX-020: the request closed or its deadline passed while the form was open (trigger 046):
       // say so in plain words and reload, so the closed card (with «احفظ في أسعاري») replaces the form
       const im = insertError.message || ''
+      // 301 / 303: receiving paused, outside my delivery range, or the pre-CR offers used up
+      const ih = String((insertError as any).hint || '')
+      if (ih === 'RECEIVING_PAUSED' || ih === 'OUT_OF_SERVICE_RANGE' || ih === 'CR_REQUIRED') {
+        setError(ih === 'RECEIVING_PAUSED'
+          ? L('Receiving new requests is paused on your account. Resume it in «Selling settings» to price this request; your draft is saved.', 'آپ کے اکاؤنٹ پر نئی درخواستیں وصول کرنا رکا ہوا ہے۔ اس درخواست کی قیمت دینے کے لیے «فروخت کی ترتیبات» سے دوبارہ شروع کریں؛ آپ کا مسودہ محفوظ ہے۔', 'استقبال الطلبات الجديدة متوقف في حسابك. أعد تشغيله من «إعدادات البيع» لتسعّر هذا الطلب، ومسودتك محفوظة.')
+          : ih === 'OUT_OF_SERVICE_RANGE'
+          ? L('This request is outside the delivery range you set. Widen your range in «Selling settings» to price it; your draft is saved.', 'یہ درخواست آپ کی مقرر کردہ ڈیلیوری حد سے باہر ہے۔ قیمت دینے کے لیے «فروخت کی ترتیبات» سے حد بڑھائیں؛ آپ کا مسودہ محفوظ ہے۔', 'هذا الطلب خارج نطاق التوصيل الذي حدّدته. وسّع نطاقك من «إعدادات البيع» لتسعّره، ومسودتك محفوظة.')
+          : isMember
+          ? L('The company sent its 3 offers allowed before a commercial registration. The account owner must add it (Settings → Documents) to continue pricing.', 'کمپنی تجارتی رجسٹریشن سے پہلے کی اجازت شدہ 3 آفرز بھیج چکی ہے۔ قیمت جاری رکھنے کے لیے اکاؤنٹ کے مالک کو اسے شامل کرنا ہوگا (ترتیبات ← دستاویزات)۔', 'أرسلت الشركة العروض الثلاثة المسموح بها قبل السجل التجاري. يلزم أن يضيفه صاحب الحساب (الإعدادات ← المستندات) لمواصلة التسعير.')
+          : L('You sent 3 offers before adding your commercial registration. Add the unified national number of your business (Settings → Documents) to continue pricing; your draft is saved.', 'آپ تجارتی رجسٹریشن شامل کرنے سے پہلے 3 آفرز بھیج چکے ہیں۔ قیمت جاری رکھنے کے لیے اپنے ادارے کا متحدہ قومی نمبر شامل کریں (ترتیبات ← دستاویزات)؛ آپ کا مسودہ محفوظ ہے۔', 'أرسلت 3 عروض قبل إضافة سجلك التجاري. أضف الرقم الوطني الموحد لمنشأتك (الإعدادات ← المستندات) لتواصل التسعير، ومسودتك محفوظة.'))
+        setErrFix(ih === 'CR_REQUIRED' ? (isMember ? '' : 'cr') : 'sell')
+        setSubmitting(false)
+        setTimeout(() => document.getElementById('offer-error-top')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+        return
+      }
       if (im.includes('not open for offers') || im.includes('deadline has passed')) {
         setError(im.includes('deadline has passed')
           ? L('The pricing deadline for this request has passed.', 'اس درخواست کی قیمت دینے کی مہلت ختم ہو گئی ہے۔', 'انتهت مهلة التسعير لهذا الطلب.')
@@ -2215,7 +2234,11 @@ export default function SupplierRFQPage() {
                 <Glyph e="⏰" /> {L(`${formatTimeLeft(rfq.expires_at, locale)} left before pricing closes. Send your offer now.`, `قیمت دینے کی مہلت ختم ہونے میں ${formatTimeLeft(rfq.expires_at, locale)} باقی۔ ابھی اپنی آفر بھیجیں۔`, `يتبقّى ${formatTimeLeft(rfq.expires_at, locale)} على انتهاء مهلة التسعير، أرسل عرضك الآن.`)}
               </div>
             )}
-            {error && <div id="offer-error-top" role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm font-semibold rounded-xl p-3 mb-4 scroll-mt-24">{error}</div>}
+            {error && <div id="offer-error-top" role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm font-semibold rounded-xl p-3 mb-4 scroll-mt-24">{error}
+              {errFix === 'sell' && <div className="mt-2"><button type="button" onClick={() => setSellOpen(true)} className="inline-flex items-center min-h-[44px] px-4 rounded-xl bg-[#0B2438] text-white text-[13px] font-bold">{L('Open selling settings', 'فروخت کی ترتیبات کھولیں', 'افتح إعدادات البيع')}</button></div>}
+              {errFix === 'cr' && <div className="mt-2"><Link href="/settings?tab=docs" className="inline-flex items-center min-h-[44px] px-4 rounded-xl bg-[#0B2438] text-white text-[13px] font-bold">{L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link></div>}
+            </div>}
+            <SellSettingsSheet open={sellOpen} onClose={() => setSellOpen(false)} onSaved={() => { if (errFix === 'sell') { setError(''); setErrFix('') } }} />
             {draftRestored && (
               <div className="flex items-start justify-between gap-2 bg-[#0B2438]/5 border border-[#0B2438]/15 text-[#0B2438] text-[13px] font-semibold rounded-xl px-3 py-2 mb-4" aria-live="polite">
                 <span><Glyph e="📝" /> {L('Your draft was restored.', 'آپ کا مسودہ بحال کر دیا گیا۔', 'استُعيدت مسودتك.')}{reattach && <> {L('Attach the files again; they could not be restored.', 'فائلیں دوبارہ منسلک کریں؛ وہ بحال نہیں ہو سکیں۔', 'أعد إرفاق الملفات، فقد تعذّرت استعادتها.')}</>}</span>

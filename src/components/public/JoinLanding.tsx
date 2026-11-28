@@ -17,7 +17,7 @@ import { teamInviteHintText } from '@/lib/cr'
 // Invitation landing pages: /join/company (factories, distributors, trading companies, shops)
 // and /join/seller (pricing agents). They are ordinary public pages: the link only pre-selects the
 // account kind at signup, it does not make anything private.
-// UX-123: the button right under the title; sellers sign up and sign in by email (UX-053); the
+// UX-123: the button right under the title; sellers sign up with the phone code (/login?as=seller, 302); the
 // promise is the «موثّق» badge for everyone (a shop never gets the «verified companies» tier).
 
 export default function JoinLanding({ kind }: { kind: 'company' | 'independent' }) {
@@ -43,7 +43,8 @@ export default function JoinLanding({ kind }: { kind: 'company' | 'independent' 
   }, [])
 
   // UX-103: an invite link opens a seller-only sign-up (no buyer switch)
-  const href = `/register?role=supplier&kind=${kind}&only=1&email=1${carry ? '&' + carry : ''}`
+  // owner 2026-11-28 (migration 302): sellers sign up with the phone code; the kind is remembered above
+  const href = `/login?as=seller${carry ? '&' + carry : ''}`
   const company = kind === 'company'
   // round-5 UX-162: the button names the kind (a pricing agent is not called a «supplier»)
   const cta = company
@@ -87,7 +88,7 @@ export default function JoinLanding({ kind }: { kind: 'company' | 'independent' 
             {cta}
           </Link>
           <p className="text-sm text-ink-2 mt-3">
-            {L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?m=email" className="inline-flex items-center min-h-[44px] font-extrabold text-orange-dark hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link>
+            {L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?as=seller" className="inline-flex items-center min-h-[44px] font-extrabold text-orange-dark hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link>
           </p>
         </div>
 
@@ -117,7 +118,7 @@ export default function JoinLanding({ kind }: { kind: 'company' | 'independent' 
           <Link href={href} className="mt-4 flex items-center justify-center w-full sm:max-w-sm sm:mx-auto min-h-[52px] px-4 rounded-xl font-extrabold text-[#071827] text-base" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>
             {cta}
           </Link>
-          <p className="text-sm text-white/80 mt-3">{L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?m=email" className="inline-flex items-center min-h-[44px] font-extrabold text-[#F5C55B] hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link></p>
+          <p className="text-sm text-white/80 mt-3">{L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?as=seller" className="inline-flex items-center min-h-[44px] font-extrabold text-[#F5C55B] hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link></p>
         </div>
       </main>
       <PublicFooter />

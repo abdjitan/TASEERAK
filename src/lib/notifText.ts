@@ -466,6 +466,9 @@ function body(key: string, d: any, l: NotifLocale): string | null {
 function title(key: string, d: any, l: NotifLocale): string | null {
   if (key === 'new_rfq' && (d?.only_new === true || d?.only_new === 'true'))
     return { ar: 'أُضيفت مواد تناسبك إلى طلب تسعير', en: 'Materials that match what you sell were added to a request', ur: 'درخواست میں آپ کی فروخت سے مماثل اشیاء شامل کی گئیں' }[l]
+  // 301 fallback: a request sent outside the seller's usual range says so
+  if (key === 'new_rfq' && (d?.out_of_range === true || d?.out_of_range === 'true'))
+    return { ar: 'طلب تسعير خارج نطاقك المعتاد', en: 'A price request outside your usual range', ur: 'آپ کے معمول کے دائرے سے باہر قیمت کی درخواست' }[l]
   // P1-A: the city in the title when the server sends it («طلب تسعير جديد في الرياض»)
   if (key === 'new_rfq' && str(d?.city))
     return { ar: `طلب تسعير جديد في ${str(d?.city)}`, en: `New price request in ${str(d?.city)}`, ur: `${str(d?.city)} میں قیمت کی نئی درخواست` }[l]

@@ -1,9 +1,10 @@
 'use client'
 // «انضم كمورد» (owner 2026-11-21): the public, shareable supplier sign-up link /join. It never offers
 // a buyer sign-up. ?i=<code> tags an invite batch (e.g. wa1) so the admin sees opens and sign-ups
-// (migration 241); ?ref= (a user's own invite) passes through to the register page.
+// (migration 241); ?ref= (a user's own invite) passes through to the sign-up.
 // UX-123: the main button sits right under the title (WhatsApp's in-app browser shows little above
-// the fold); sellers always use the email sign-up and sign in by email (UX-053).
+// the fold). Sellers sign up with the phone code at /login?as=seller (owner 2026-11-28, migration 302:
+// a verified mobile is enough, the email is optional); the onboarding wizard asks the kind.
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -48,7 +49,7 @@ export function JoinSteps() {
 export default function JoinSupplier() {
   const { locale, dir } = useTranslation()
   const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
-  const [href, setHref] = useState('/register?role=supplier&only=1&email=1')
+  const [href, setHref] = useState('/login?as=seller')
   const [carry, setCarry] = useState('') // ?ref= passed on to the kind links (round-5 UX-162: straight to the sign-up form)
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export default function JoinSupplier() {
     const code = /^[a-z0-9_-]{1,24}$/.test(raw) ? raw : 'direct'
     try { localStorage.setItem(INVITE_CODE_KEY, code) } catch {}
     const ref = qs.get('ref')
-    if (ref) setHref('/register?role=supplier&only=1&email=1&ref=' + encodeURIComponent(ref))
+    if (ref) setHref('/login?as=seller&ref=' + encodeURIComponent(ref))
     const keep = new URLSearchParams()
     if (ref) keep.set('ref', ref)
     setCarry(keep.toString() ? '&' + keep.toString() : '')
@@ -84,7 +85,7 @@ export default function JoinSupplier() {
           <Link href={href} className="mt-5 flex items-center justify-center w-full sm:max-w-sm sm:mx-auto min-h-[52px] rounded-xl font-extrabold text-[#071827] text-base" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>
             {L('Create a free supplier account', 'مفت سپلائر اکاؤنٹ بنائیں', 'أنشئ حساب مورد مجاناً')}
           </Link>
-          <p className="text-sm text-ink-2 mt-3">{L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?m=email" className="inline-flex items-center min-h-[44px] font-extrabold text-orange-dark hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link></p>
+          <p className="text-sm text-ink-2 mt-3">{L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?as=seller" className="inline-flex items-center min-h-[44px] font-extrabold text-orange-dark hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link></p>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">
@@ -103,12 +104,12 @@ export default function JoinSupplier() {
             <div className="font-bold text-navy text-sm flex items-center gap-1.5"><SellerIcon name="building" /> {L('Company or shop', 'کمپنی یا دکان', 'شركة أو محل')}</div>
             <p className="text-[13px] text-ink-2 mt-1 leading-relaxed">{L('Your commercial registration (the unified number, 10 digits starting with 7). You can add your sales team later.', 'آپ کی تجارتی رجسٹریشن (متحدہ نمبر، 7 سے شروع 10 ہندسے)۔ سیلز ٹیم بعد میں شامل کر سکتے ہیں۔', 'سجلك التجاري (الرقم الوطني الموحد: 10 أرقام يبدأ بـ7)، ويمكنك إضافة فريق المبيعات لاحقاً.')}</p>
             <p className="text-[13px] text-ink-2 mt-1 leading-relaxed">{L('Is your business VAT-registered? Add your VAT number after signing up; once our team verifies it, your offers carry the badge «Issues a VAT invoice».', 'کیا آپ کا ادارہ VAT میں رجسٹرڈ ہے؟ رجسٹریشن کے بعد اپنا VAT نمبر شامل کریں؛ ہماری ٹیم کی تصدیق کے بعد آپ کی آفرز پر «VAT انوائس جاری کرتا ہے» کا نشان ظاہر ہوگا۔', 'منشأتك مسجّلة في ضريبة القيمة المضافة؟ أضف رقمك الضريبي بعد التسجيل، وبعد أن يتحقق فريقنا منه تظهر على عروضك شارة «يُصدر فاتورة ضريبية».')}</p>
-            <Link href={`/register?role=supplier&kind=company&only=1&email=1${carry}`} className="mt-2 inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border-2 border-[#0B2438]/30 bg-white hover:border-[#0B2438]">{L('Sign up as a company or shop', 'کمپنی یا دکان کے طور پر رجسٹر کریں', 'سجّل كشركة أو محل')}</Link>
+            <Link href={`/join/company${carry ? '?' + carry.slice(1) : ''}`} className="mt-2 inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border-2 border-[#0B2438]/30 bg-white hover:border-[#0B2438]">{L('Sign up as a company or shop', 'کمپنی یا دکان کے طور پر رجسٹر کریں', 'سجّل كشركة أو محل')}</Link>
           </div>
           <div className="bg-white rounded-2xl p-4 border border-line">
             <div className="font-bold text-navy text-sm flex items-center gap-1.5"><SellerIcon name="user" /> {L('Pricing agent', 'قیمت ایجنٹ', 'وسيط تسعير')}</div>
             <p className="text-[13px] text-ink-2 mt-1 leading-relaxed">{L('No registration needed. The deal is done with the source shop’s invoice in the buyer’s name, up to 15,000 SAR per deal at first.', 'رجسٹریشن کی ضرورت نہیں۔ سودا خریدار کے نام ماخذ دکان کی انوائس سے ہوتا ہے، شروع میں فی سودا 15,000 ریال تک۔', 'لا تحتاج سجلاً تجارياً. تتم الصفقة بفاتورة المحل المصدر باسم المشتري، وحدّك في البداية 15,000 ر.س للصفقة.')}</p>
-            <Link href={`/register?role=supplier&kind=independent&only=1&email=1${carry}`} className="mt-2 inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border-2 border-[#0B2438]/30 bg-white hover:border-[#0B2438]">{L('Sign up as a pricing agent', 'قیمت ایجنٹ کے طور پر رجسٹر کریں', 'سجّل كوسيط تسعير')}</Link>
+            <Link href={`/join/seller${carry ? '?' + carry.slice(1) : ''}`} className="mt-2 inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border-2 border-[#0B2438]/30 bg-white hover:border-[#0B2438]">{L('Sign up as a pricing agent', 'قیمت ایجنٹ کے طور پر رجسٹر کریں', 'سجّل كوسيط تسعير')}</Link>
           </div>
         </div>
         {/* round-5 UX-097: an employee joins through the owner's invitation, not with the company's CR */}
@@ -123,7 +124,7 @@ export default function JoinSupplier() {
           <Link href={href} className="mt-4 flex items-center justify-center w-full sm:max-w-sm sm:mx-auto min-h-[52px] rounded-xl font-extrabold text-[#071827] text-base" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>
             {L('Create a free supplier account', 'مفت سپلائر اکاؤنٹ بنائیں', 'أنشئ حساب مورد مجاناً')}
           </Link>
-          <p className="text-sm text-white/80 mt-3">{L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?m=email" className="inline-flex items-center min-h-[44px] font-extrabold text-[#F5C55B] hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link></p>
+          <p className="text-sm text-white/80 mt-3">{L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?as=seller" className="inline-flex items-center min-h-[44px] font-extrabold text-[#F5C55B] hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link></p>
         </div>
       </main>
       <PublicFooter />

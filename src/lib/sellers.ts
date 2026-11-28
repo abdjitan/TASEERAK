@@ -89,17 +89,15 @@ export const COMPANY_ACTIVITIES: { k: string; icon: string; ar: string; en: stri
   { k: 'distributor', icon: 'truck', ar: 'وكيل أو موزّع', en: 'Agent / distributor', ur: 'ایجنٹ / ڈسٹری بیوٹر' },
   { k: 'trading_company', icon: 'building', ar: 'شركة تجارية', en: 'Trading company', ur: 'تجارتی کمپنی' },
   { k: 'manufacturer', icon: 'factory', ar: 'مصنع', en: 'Factory / manufacturer', ur: 'فیکٹری' },
-]
-/** Activities added with the seller sign-up wizard (supplier study 1.5, migration 302_seller_signup). Kept out of
- *  COMPANY_ACTIVITIES (the admin and settings pickers) until that migration is applied: provider_type's check
- *  constraint and set_seller_kind reject them before it. Fold them into COMPANY_ACTIVITIES afterwards. */
-export const NEW_ACTIVITIES: { k: string; icon: string; ar: string; en: string; ur: string }[] = [
+  // added with the seller sign-up wizard (supplier study 1.5, migration 302_seller_signup, live)
   { k: 'workshop', icon: 'hammer', ar: 'ورشة أو حِرفي', en: 'Workshop or craftsman', ur: 'ورکشاپ یا کاریگر' },
   { k: 'online_store', icon: 'truck', ar: 'متجر إلكتروني أو مستودع', en: 'Online store or warehouse', ur: 'آن لائن اسٹور یا گودام' },
 ]
+/** The two activities added by 302 (now also in COMPANY_ACTIVITIES); kept for callers that list them apart. */
+export const NEW_ACTIVITIES = COMPANY_ACTIVITIES.filter(a => a.k === 'workshop' || a.k === 'online_store')
 export function sellerKindLabel(k: SellerKind, locale: Locale) { return pick(SELLER_KINDS[k], locale) }
 export function activityLabel(providerType: string | null | undefined, locale: Locale): string {
-  const a = COMPANY_ACTIVITIES.find(x => x.k === providerType) || NEW_ACTIVITIES.find(x => x.k === providerType) || (providerType === 'dealer' ? COMPANY_ACTIVITIES[0] : null)
+  const a = COMPANY_ACTIVITIES.find(x => x.k === providerType) || (providerType === 'dealer' ? COMPANY_ACTIVITIES[0] : null)
   return a ? pick(a, locale) : ''
 }
 

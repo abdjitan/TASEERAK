@@ -15,6 +15,7 @@ import DistrictField from '@/components/shared/DistrictField'
 import EnablePush from '@/components/shared/EnablePush'
 import SellerKindPicker from '@/components/shared/SellerKindPicker'
 import CityPicker from '@/components/shared/CityPicker'
+import { SellSettingsPanel } from '@/components/supplier/SellSettingsSheet'
 import Link from 'next/link'
 import { Check, Circle, LogOut, LifeBuoy, Eye, EyeOff } from 'lucide-react'
 import { CONTRACTOR_FEATURES, FEATURES } from '@/lib/features'
@@ -204,7 +205,7 @@ export default function SettingsPage() {
   // فتح تبويب محدّد عبر ?tab= (مثلاً من «أكمل التوثيق» في «أكمل ملفك» → ?tab=docs)
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get('tab')
-    if (p && ['profile', 'notifications', 'docs', 'password', 'language'].includes(p)) setTab(p)
+    if (p && ['profile', 'notifications', 'sell', 'docs', 'password', 'language'].includes(p)) setTab(p)
   }, [])
 
   // Profile fields
@@ -231,7 +232,6 @@ export default function SettingsPage() {
 
   // Classification
   const [supplierTier, setSupplierTier] = useState('shop')
-  const [minOrderValue, setMinOrderValue] = useState('')
   const [contractorGrade, setContractorGrade] = useState('')
 
   // رقم التواصل الرسمي للمورد (يظهر للمقاول بعد الترسية فقط)
@@ -293,7 +293,6 @@ export default function SettingsPage() {
         setEmailOn(p.email_notifications !== false)
         setWaOn(p.whatsapp_notifications !== false)
         setSupplierTier(p.supplier_tier || 'shop')
-        setMinOrderValue(p.min_order_value ? String(p.min_order_value) : '')
         setContractorGrade(p.contractor_grade || '')
         // رقم تواصل مختلف عن الواتساب فقط إذا كان مُخزّناً ومختلفاً عن رقم الجوال
         const cp = p.contact_phone || ''
@@ -430,7 +429,7 @@ export default function SettingsPage() {
       if (personal) updateData.full_name = companyAr.trim()
     }
     if (profile?.role === 'supplier' && !teamOf) {
-      updateData.min_order_value = minOrderValue ? parseFloat(minOrderValue) : 0
+      // the minimum order value moved to «إعدادات البيع» (save_seller_settings, migration 300)
       // إذا اختار رقم مختلف نخزّنه، وإلا نُفرّغه ليُستخدم رقم الجوال تلقائياً بعد الترسية
       if (useDiffContact) {
         const digits = toLatinDigits(contactPhone).replace(/[^\d+]/g, '')
@@ -670,7 +669,7 @@ export default function SettingsPage() {
   // documents are for selling businesses only (company / shop), not buyers or independents (UX-043)
   const showDocs = isSupplier && !independent && !teamMember
   // ?tab=docs for an account without documents opens the profile tab, with its tab selected (round-7 UX-167)
-  const activeTab = tab === 'docs' && !showDocs ? 'profile' : tab
+  const activeTab = (tab === 'docs' && !showDocs) || (tab === 'sell' && !isSupplier) ? 'profile' : tab
   const profileTitle = teamMember ? L('My details', 'میری تفصیلات', 'بياناتي')
     : isSupplier && independent ? L('Account details', 'اکاؤنٹ کی تفصیلات', 'بيانات الحساب')
     : isSupplier ? t.profileTab
@@ -689,13 +688,14 @@ export default function SettingsPage() {
     || region !== (profile?.region || '') || city !== (profile?.city || '') || (district || '') !== (profile?.district || '')
     || cleanVat(vatNumber) !== (profile?.vat_number || '')
     || (isSupplier && !teamMember && (
-      (minOrderValue || '') !== (profile?.min_order_value ? String(profile.min_order_value) : '')
-      || (useDiffContact ? toLatinDigits(contactPhone).replace(/[^\d+]/g, '') : '') !== savedContact))
+      (useDiffContact ? toLatinDigits(contactPhone).replace(/[^\d+]/g, '') : '') !== savedContact))
 
   const tabs = [
     { key: 'profile', icon: <Glyph e="👤" />, label: profileTitle },
     // notifications have their own tab (?tab=notifications), not the bottom of the profile (UX-099)
     { key: 'notifications', icon: <Glyph e="🔔" />, label: L('Notifications', 'اطلاعات', 'الإشعارات') },
+    // «إعدادات البيع» (P2-D, migration 300): receiving / delivery range / minimum order; team members read only
+    ...(isSupplier ? [{ key: 'sell', icon: <Glyph e="🚚" />, label: L('Selling settings', 'فروخت کی ترتیبات', 'إعدادات البيع') }] : []),
     ...(showDocs ? [{ key: 'docs', icon: <Glyph e="📄" />, label: t.docsTab }] : []),
     { key: 'password', icon: <Glyph e="🔒" />, label: phoneAccount ? L('Sign-in method', 'سائن اِن کا طریقہ', 'طريقة الدخول') : t.passwordTab },
     { key: 'language', icon: <Glyph e="🌐" />, label: t.langTab },
@@ -1075,15 +1075,8 @@ export default function SettingsPage() {
                       <div className="block text-xs font-bold text-gray-600 mb-2">{L('Supplier type (company or pricing agent)', 'سپلائر کی قسم (کمپنی یا قیمت ایجنٹ)', 'نوع المورد (شركة أو وسيط تسعير)')}</div>
                       <SellerKindPicker providerType={profile?.provider_type} supplierTier={supplierTier} locale={locale}
                         onChange={(pt: string, tr: string | null) => { setProfile({ ...profile, provider_type: pt, supplier_tier: tr }); setSupplierTier(tr || 'shop') }} />
-                      {!independent && (
-                        <>
-                          <label htmlFor="set-minorder" className="block text-xs font-bold text-gray-600 mb-1 mt-4">{L('Minimum order value (SAR)', 'کم از کم آرڈر کی قدر (ریال)', 'الحد الأدنى لقيمة الطلب (ر.س)')}</label>
-                          <input id="set-minorder" type="number" inputMode="decimal" value={minOrderValue} onChange={e => setMinOrderValue(e.target.value)}
-                            className="input-field" placeholder={L('0 = no minimum', '0 = کوئی حد نہیں', '0 = بدون حد أدنى')} min="0" aria-describedby="set-minorder-note" />
-                          {/* supplier study 2026-11-28 (6.1): saved, but routing does not use it yet; say so honestly until the owner decides */}
-                          <p id="set-minorder-note" className="text-xs text-gray-500 mt-1 leading-relaxed">{L('Coming soon: this value will apply to the requests you receive.', 'جلد: یہ قدر آپ کو ملنے والی درخواستوں پر لاگو ہو گی۔', 'قريباً: ستُطبَّق هذه القيمة على الطلبات التي تصلك.')}</p>
-                        </>
-                      )}
+                      {/* the minimum order value lives in «إعدادات البيع» now (soft rule, migrations 300/301) */}
+                      <button type="button" onClick={() => setTab('sell')} className="mt-3 inline-flex items-center min-h-[44px] text-[13px] font-bold text-[#8F6820] hover:underline">{L('Delivery range, minimum order and pausing: Selling settings', 'ڈیلیوری کی حد، کم از کم آرڈر اور وقفہ: فروخت کی ترتیبات', 'نطاق التوصيل وأقل قيمة طلب والإيقاف المؤقت: إعدادات البيع')}</button>
                     </div>
                   )}
 
@@ -1114,6 +1107,12 @@ export default function SettingsPage() {
 
             {/* Notifications tab: instant switches, kept out of the profile form so «Save» is not
                 mistaken for what saves them (UX-138, UX-099) */}
+            {activeTab === 'sell' && isSupplier && (
+              <div className="bg-white rounded-2xl p-4 sm:p-7 border border-gray-100 shadow-sm animate-fade-in" id="sell">
+                <SellSettingsPanel />
+              </div>
+            )}
+
             {tab === 'notifications' && (
               <div className="bg-white rounded-2xl p-4 sm:p-7 border border-gray-100 shadow-sm animate-fade-in">
                 <section className="space-y-5" aria-labelledby="set-notif-title">

@@ -29,8 +29,10 @@ import { clearAllLocalDrafts } from '@/lib/localDraft'
 import Glyph from '@/components/shared/Glyph'
 import { daysText, arMaterials, arCount, timeAgo } from '@/lib/text'
 import { askConfirm } from '@/lib/askConfirm'
-import { Check, ChevronDown, ChevronUp, Star, X, Inbox, Hourglass, Truck, Wallet, MapPin, Clock, Package, Pencil, Tag, UserPlus, Zap, Lightbulb, ShieldCheck, ArrowLeft, ArrowRight } from 'lucide-react'
+import { friendlyError } from '@/lib/friendlyError'
+import { Check, ChevronDown, ChevronUp, Star, X, Inbox, Hourglass, Truck, Wallet, MapPin, Clock, Package, Pencil, Tag, UserPlus, Zap, Lightbulb, ShieldCheck, ArrowLeft, ArrowRight, Pause, Play, Settings2 } from 'lucide-react'
 import { realtimeTopic } from '@/lib/realtimeTopic'
+import SellSettingsSheet, { fetchSellerSettings, saveSellerSettings, isPaused, pausedUntilText, pauseUntilFor, type SellerSettings } from '@/components/supplier/SellSettingsSheet'
 
 const txt = {
   ar: {
@@ -87,6 +89,16 @@ export default function SupplierDashboard() {
   const [isMember, setIsMember] = useState(false) // عضو في فريق شركة: يعمل باسمها
   // round-5 UX-007: a company or shop without a valid commercial registration cannot price (my_pricing_gate, 244)
   const [crRequired, setCrRequired] = useState(false)
+  // migration 303: a shop without a CR may send up to 3 offers first (my_pricing_gate().pre_cr_left; null = not concerned)
+  const [preCrLeft, setPreCrLeft] = useState<number | null>(null)
+  // «إعدادات البيع» (migrations 300/301): pause, delivery range, soft minimum order
+  const [sellSettings, setSellSettings] = useState<SellerSettings | null>(null)
+  const [sellOpen, setSellOpen] = useState(false)
+  const [pauseBusy, setPauseBusy] = useState(false)
+  const [pauseMenu, setPauseMenu] = useState(false)
+  useEffect(() => { fetchSellerSettings().then(x => { if (x) setSellSettings(x) }, () => {}) }, [])
+  // requests below the seller's minimum (rows flagged small by get_supplier_feed, 301): kept apart, never notified
+  const [smallRfqs, setSmallRfqs] = useState<any[]>([])
   // round-5 UX-219: a pricing agent's per-deal cap and progress (my_agent_deal_cap, 213/214)
   const [agentCap, setAgentCap] = useState<{ cap: any; deals: any } | null>(null)
   const [launchUntil, setLaunchUntil] = useState<any>(null)
@@ -217,7 +229,7 @@ export default function SupplierDashboard() {
       const cacheKey = 'sup_' + session.user.id
       const snap = readPageCache(cacheKey)
       if (snap) {
-        setProfile(snap.p); setIsMember(!!snap.isMember); setCrRequired(!!snap.crRequired); setLaunchUntil(snap.launchUntil ?? null); setPricesCount(snap.pricesCount ?? 0)
+        setProfile(snap.p); setIsMember(!!snap.isMember); setCrRequired(!!snap.crRequired); setPreCrLeft(typeof snap.preCrLeft === 'number' ? snap.preCrLeft : null); setSmallRfqs(snap.smallRfqs || []); setLaunchUntil(snap.launchUntil ?? null); setPricesCount(snap.pricesCount ?? 0)
         setMyOffers(snap.offers || []); setHasSectors(snap.hasSectors !== false); setHasSpecialties(snap.hasSpecialties !== false)
         if (Array.isArray(snap.savedNames)) setSavedNames(new Set(snap.savedNames))
         if (Array.isArray(snap.specs)) setMySpecList(snap.specs)
@@ -241,7 +253,9 @@ export default function SupplierDashboard() {
         setTeam({ me: session.user.id, company: actId, names })
       }).catch(() => {})
       // round-5 UX-007: the pricing gate (reads the company for a team member through acting_uid)
-      const gatePromise = Promise.resolve(supabase.rpc('my_pricing_gate')).then((r: any) => r?.data?.cr_required === true, () => false)
+      const gatePromise: Promise<{ req: boolean; left: number | null }> = Promise.resolve(supabase.rpc('my_pricing_gate')).then(
+        (r: any) => ({ req: r?.data?.cr_required === true, left: r?.data?.pre_cr_left == null ? null : Number(r.data.pre_cr_left) }),
+        () => ({ req: false, left: null }))
       // Speed: the database is far from our users (~1 s a request), so everything that only needs
       // the company id goes out at once instead of one after another (was 11 sequential requests).
       const [
@@ -269,8 +283,10 @@ export default function SupplierDashboard() {
       }
       // round-5 UX-051: one deal amount everywhere (awarded materials + confirmed extra charges, on the seller's VAT basis)
       const offers = (offersRaw || []).map((o: any) => o.status === 'accepted' ? { ...o, deal_total: dealTotal(o, awarded[o.id] ?? null) } : o)
-      const crReq = await gatePromise
+      const gate = await gatePromise
+      const crReq = gate.req
       setCrRequired(crReq)
+      setPreCrLeft(gate.left)
       if (p && sellerKindOf(p.provider_type) === 'independent') {
         Promise.resolve(supabase.rpc('my_agent_deal_cap')).then(({ data }: any) => { const row = Array.isArray(data) ? data[0] : data; if (row) setAgentCap({ cap: row.cap, deals: row.deals }) }, () => {})
       }
@@ -335,6 +351,8 @@ export default function SupplierDashboard() {
       // الفروع: المورد يخدم منطقته الرئيسية + كل مناطق فروعه
       const servedRegions = [p?.region, ...(myBranches || []).map((b: any) => b.region)].filter(Boolean)
       rfqs = rfqs.filter((r: any) => {
+        // a request the server recorded for me (rfq_recipients, incl. the out-of-range fallback) passed the server rules
+        if (r.received) return true
         if (r.verified_only && !isVerified) return false
         if (!tierAllowed(r.target_tiers, myTier)) return false
         if (r.nearby_only && servedRegions.length > 0 && !servedRegions.includes(r.region)) return false
@@ -347,7 +365,11 @@ export default function SupplierDashboard() {
       const dismissedIds = new Set((dismissals || []).map((d: any) => d.rfq_id))
       const visibleRfqs = (rfqs || []).filter((r: any) => !dismissedIds.has(r.id) && !isExpired(r.expires_at))
 
-      setOpenRfqs(visibleRfqs)
+      // 301: rows below my minimum order (small) go to «طلبات صغيرة», out of the main list and its counts
+      const smallList = visibleRfqs.filter((r: any) => r.small === true)
+      const mainList = visibleRfqs.filter((r: any) => r.small !== true)
+      setOpenRfqs(mainList)
+      setSmallRfqs(smallList)
       // round-8 UX-099: a withdrawn offer kept as a draft on this device and not sent again
       try {
         const w = new Set<string>()
@@ -359,7 +381,7 @@ export default function SupplierDashboard() {
       // إنذار: طلبات تنتهي مهلتها قريباً (خلال 12 ساعة) — حثّ المورد على التسعير
       // round-7 UX-150: only requests I have not priced yet
       const pricedIds = new Set((offers || []).map((o: any) => o.rfq_id))
-      const expiringSoon = visibleRfqs.filter((r: any) => { if (pricedIds.has(r.id)) return false; const u = deadlineUrgency(r.expires_at); return u === 'soon' || u === 'critical' })
+      const expiringSoon = mainList.filter((r: any) => { if (pricedIds.has(r.id)) return false; const u = deadlineUrgency(r.expires_at); return u === 'soon' || u === 'critical' })
       if (expiringSoon.length > 0 && !snap) {
         // round-8 UX-116: counted Arabic («طلبان»), never «2 طلبات»
         const ne = expiringSoon.length
@@ -369,8 +391,8 @@ export default function SupplierDashboard() {
       setLoading(false)
       if ((await actPromise) !== actId) { writePageCache(cacheKey, null); return load() }
       writePageCache(cacheKey, {
-        actId, isMember: actId !== session.user.id, crRequired: crReq, p, launchUntil: cfg?.launch_free_until || null, pricesCount: lpCount ?? 0,
-        offers: offers || [], hasSectors: mySectors.length > 0, hasSpecialties: mySpecialties.length > 0, openRfqs: visibleRfqs, savedNames: savedList,
+        actId, isMember: actId !== session.user.id, crRequired: crReq, preCrLeft: gate.left, smallRfqs: smallList, p, launchUntil: cfg?.launch_free_until || null, pricesCount: lpCount ?? 0,
+        offers: offers || [], hasSectors: mySectors.length > 0, hasSpecialties: mySpecialties.length > 0, openRfqs: mainList, savedNames: savedList,
         specs: mySpecialties, sectors: mySectors, branchCount: (myBranches || []).length,
       })
     } catch (e) {
@@ -692,6 +714,22 @@ export default function SupplierDashboard() {
   const contactOk = !!(user?.email_confirmed_at || user?.phone_confirmed_at)
   const ArrowFwd = dir === 'rtl' ? ArrowLeft : ArrowRight
   const scrollToList = () => document.getElementById('sup-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // P2-D: pause (an ISO date / 'infinity') or resume (null) from the hero
+  const setPause = async (until: string | null) => {
+    if (pauseBusy) return
+    setPauseBusy(true)
+    try {
+      const next = await saveSellerSettings({ paused_until: until })
+      setSellSettings(next); setPauseMenu(false)
+      toast.success(until
+        ? L('Paused. Requests you already received stay open to price.', 'روک دیا گیا۔ پہلے سے موصول درخواستوں کی قیمت اب بھی دی جا سکتی ہے۔', 'أُوقف الاستقبال. الطلبات التي وصلتك تبقى متاحة للتسعير.')
+        : L('Receiving requests again.', 'دوبارہ درخواستیں وصول ہو رہی ہیں۔', 'عاد استقبال الطلبات.'))
+    } catch (e: any) {
+      toast.error(e?.hint === 'OWNER_ONLY'
+        ? L('Only the account owner changes the selling settings.', 'فروخت کی ترتیبات صرف اکاؤنٹ کا مالک بدلتا ہے۔', 'يعدّل صاحب الحساب إعدادات البيع.')
+        : friendlyError(e?.message, L('Could not save. Try again.', 'محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'تعذّر الحفظ، حاول مرة أخرى.'), locale))
+    } finally { setPauseBusy(false) }
+  }
   const goRequests = () => { setTab('rfqs'); setRfqFilter('toprice'); scrollToList() }
   const goOffers = (f: 'all' | 'pending' | 'won' | 'lost' | 'reply') => { setTab('offers'); setOfferFilter(f); scrollToList() }
 
@@ -733,6 +771,8 @@ export default function SupplierDashboard() {
             ? (isIndep
               ? L('Complete your profile so buyers’ requests that match what you price reach you.', 'اپنی پروفائل مکمل کریں تاکہ آپ کی قیمت والی اشیاء سے مماثل درخواستیں آپ تک پہنچیں۔', 'أكمل ملفك لتصلك طلبات المشترين المطابقة لما تسعّره.')
               : L('Complete your profile so buyers’ requests that match what you sell reach you.', 'اپنی پروفائل مکمل کریں تاکہ آپ کی فروخت سے مماثل درخواستیں آپ تک پہنچیں۔', 'أكمل ملفك لتصلك طلبات المشترين المطابقة لما تبيعه.'))
+            : n === 0 && isPaused(sellSettings)
+              ? L('Receiving new requests is paused; resume it whenever you are ready.', 'نئی درخواستیں وصول کرنا رکا ہوا ہے؛ جب تیار ہوں دوبارہ شروع کریں۔', 'استقبال الطلبات الجديدة متوقف، وأعد تشغيله متى شئت.')
             : n > 0
               ? L(`You have ${n} new request${n === 1 ? '' : 's'} waiting for your price`, `${n} نئی درخواستیں آپ کی قیمت کی منتظر ہیں`, `لديك ${arCount(n, 'طلب واحد جديد ينتظر', 'طلبان جديدان ينتظران', 'طلبات جديدة تنتظر', 'طلباً جديداً ينتظر')} تسعيرك`)
               : openRfqs.length > 0
@@ -781,6 +821,38 @@ export default function SupplierDashboard() {
                           : null}
                     {myOffers.length > 0 && <button type="button" onClick={() => goOffers(replyCount ? 'reply' : 'all')} className={ghost}>{t.tabOffers}{replyCount > 0 && <span className="inline-grid place-items-center min-w-[1.4rem] h-[1.4rem] px-1 rounded-full text-[12px] font-extrabold bg-[#D4A543] text-[#071827]">{replyCount}</span>}</button>}
                   </div>
+                  {/* P2-D: receiving on / paused (migration 300) + «إعدادات البيع»; a team member sees the state only */}
+                  {sellSettings && (() => {
+                    const paused = isPaused(sellSettings)
+                    const canEdit = !!sellSettings.can_edit
+                    return (
+                      <div className="mt-4 rounded-2xl border border-white/15 bg-white/[0.06] p-3 flex flex-wrap items-center gap-2">
+                        <span className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full text-[13px] font-extrabold ${paused ? 'bg-[#D4A543] text-[#071827]' : 'bg-emerald-500/15 text-emerald-200'}`}>
+                          {paused ? <Pause className="w-4 h-4" aria-hidden /> : <Play className="w-4 h-4" aria-hidden />}
+                          {paused ? pausedUntilText(sellSettings, locale) : L('Receiving requests', 'درخواستیں وصول ہو رہی ہیں', 'أستقبل الطلبات')}
+                        </span>
+                        {canEdit && (paused
+                          ? <button type="button" disabled={pauseBusy} onClick={() => setPause(null)} className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-extrabold text-[#071827] disabled:opacity-60" style={goldBg}>
+                              <Play className="w-4 h-4" aria-hidden />{L('Resume', 'دوبارہ شروع کریں', 'أعد التشغيل')}
+                            </button>
+                          : <button type="button" disabled={pauseBusy} onClick={() => setPauseMenu(v => !v)} aria-expanded={pauseMenu} className={ghost}>
+                              <Pause className="w-4 h-4" aria-hidden />{L('Pause', 'وقفہ', 'إيقاف مؤقت')}
+                            </button>)}
+                        <button type="button" onClick={() => setSellOpen(true)} className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-sm font-bold text-white/90 hover:bg-white/10">
+                          <Settings2 className="w-4 h-4" aria-hidden />{L('Selling settings', 'فروخت کی ترتیبات', 'إعدادات البيع')}
+                        </button>
+                        {canEdit && !paused && pauseMenu && (
+                          <div className="basis-full flex flex-wrap items-center gap-2" role="group" aria-label={L('Pause new requests for', 'نئی درخواستیں روکیں', 'أوقف الطلبات الجديدة لمدة')}>
+                            <span className="text-[12.5px] text-white/80 font-semibold">{L('Pause new requests for', 'نئی درخواستیں روکیں', 'أوقف الطلبات الجديدة لمدة')}</span>
+                            {([['1d', L('A day', 'ایک دن', 'يوم')], ['3d', L('3 days', '3 دن', '3 أيام')], ['7d', L('A week', 'ایک ہفتہ', 'أسبوع')], ['infinity', L('Until I resume', 'دوبارہ شروع کرنے تک', 'حتى أعيد التشغيل')]] as ['1d' | '3d' | '7d' | 'infinity', string][]).map(([k, lab]) => (
+                              <button key={k} type="button" disabled={pauseBusy} onClick={() => setPause(pauseUntilFor(k))} className="min-h-[44px] px-4 rounded-full text-[13px] font-bold bg-white text-[#0B2438] hover:bg-[#FBF5E6] disabled:opacity-60">{lab}</button>
+                            ))}
+                          </div>
+                        )}
+                        {paused && <span className="basis-full text-[12.5px] text-white/75">{L('New requests do not reach you; those you already received stay open to price.', 'نئی درخواستیں آپ تک نہیں پہنچتیں؛ پہلے سے موصول درخواستوں کی قیمت دی جا سکتی ہے۔', 'لا تصلك طلبات جديدة، والطلبات التي وصلتك تبقى متاحة للتسعير.')}</span>}
+                      </div>
+                    )
+                  })()}
                 </div>
                 {/* the sections he sells (or the main ones), as the brand medallions */}
                 <div aria-hidden className="hidden sm:grid grid-cols-2 gap-2.5 shrink-0">
@@ -794,6 +866,21 @@ export default function SupplierDashboard() {
             </section>
           )
         })()}
+
+        <SellSettingsSheet open={sellOpen} onClose={() => setSellOpen(false)} initial={sellSettings}
+          onSaved={(x: SellerSettings) => { setSellSettings(x); if (user?.id) writePageCache('sup_' + user.id, null) }} />
+
+        {/* migration 303: a shop without a CR may send up to 3 offers first; a calm note, not a block */}
+        {!crRequired && preCrLeft != null && preCrLeft > 0 && (
+          <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 border border-[#0B2438]/15 bg-white text-[13px] text-[#0B2438] leading-relaxed">
+            <span className="flex items-start gap-2 min-w-0"><ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-[#8F6820]" aria-hidden />
+              <span>{isMember
+                ? L(`The company can send ${preCrLeft} more offer${preCrLeft === 1 ? '' : 's'} before the account owner adds the commercial registration.`, `اکاؤنٹ کے مالک کے تجارتی رجسٹریشن شامل کرنے سے پہلے کمپنی مزید ${preCrLeft} آفرز بھیج سکتی ہے۔`, `يمكن للشركة إرسال ${arCount(preCrLeft, 'عرض واحد', 'عرضين', 'عروض', 'عرضاً')} قبل أن يضيف صاحب الحساب السجل التجاري.`)
+                : L(`You can send ${preCrLeft} offer${preCrLeft === 1 ? '' : 's'} before adding your commercial registration. The buyer can choose your offer once it is added.`, `اپنی تجارتی رجسٹریشن شامل کرنے سے پہلے آپ ${preCrLeft} آفرز بھیج سکتے ہیں۔ رجسٹریشن شامل ہونے پر خریدار آپ کی آفر منتخب کر سکتا ہے۔`, `يمكنك إرسال ${arCount(preCrLeft, 'عرض واحد', 'عرضين', 'عروض', 'عرضاً')} قبل إضافة سجلك التجاري، ويستطيع المشتري اختيار عرضك بعد إضافته.`)}</span>
+            </span>
+            {!isMember && <Link href="/settings?tab=docs" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border border-[#0B2438]/25 hover:bg-[#0B2438]/5 whitespace-nowrap">{L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link>}
+          </div>
+        )}
 
         {isMember && (
           <div className="rounded-xl px-4 py-2.5 mb-4 text-sm border flex flex-wrap items-center justify-between gap-2" style={{ background: '#0B24380A', borderColor: '#0B243826', color: '#0B2438' }}>
@@ -947,7 +1034,8 @@ export default function SupplierDashboard() {
         </div>
 
         {tab === 'rfqs' && (() => {
-          const displayedRfqs = rfqFilter === 'expiring' ? expiringList
+          const displayedRfqs = rfqFilter === 'small' ? [...smallRfqs].sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+            : rfqFilter === 'expiring' ? expiringList
             : rfqFilter === 'toprice' ? sortedOpen.filter((r: any) => !offeredRfqIds.has(r.id))
             // round-4 UX-188: the highest estimated value first (requests without an estimate last)
             : rfqFilter === 'top' ? [...sortedOpen].filter((r: any) => !offeredRfqIds.has(r.id)).sort((a: any, b: any) => estimateOf(b) - estimateOf(a))
@@ -956,13 +1044,15 @@ export default function SupplierDashboard() {
           return (
           <div className="stagger">
             {/* فلاتر الطلبات — منها «تنتهي قريباً» */}
-            {openRfqs.length > 0 && (
+            {(openRfqs.length > 0 || smallRfqs.length > 0) && (
               <div className="flex gap-2 mb-3 flex-wrap">
                 {[
                   { key: 'toprice', label: `${L('Not priced yet', 'ابھی قیمت نہیں دی', 'لم تُسعَّر بعد')} (${toPrice.length})` },
                   { key: 'expiring', label: `${L('Ending soon', 'جلد ختم ہونے والی', 'تنتهي قريباً')} (${expiringList.length})` },
                   ...(anyEstimate ? [{ key: 'top', label: L('Highest value', 'سب سے زیادہ مالیت', 'الأعلى قيمة') }] : []),
                   { key: 'all', label: `${L('All', 'سب', 'الكل')} (${openRfqs.length})` },
+                  // 301: below my minimum order (soft rule): no notification, kept out of the lists above
+                  ...(smallRfqs.length > 0 ? [{ key: 'small', label: `${L('Small requests', 'چھوٹی درخواستیں', 'طلبات صغيرة')} (${smallRfqs.length})` }] : []),
                 ].map((f: any) => (
                   <button key={f.key} type="button" onClick={() => setRfqFilter(f.key)} aria-pressed={rfqFilter === f.key}
                     className={`min-h-[40px] px-3.5 rounded-full text-[13px] font-bold transition-all border ${rfqFilter === f.key ? 'text-white border-transparent' : 'bg-white text-gray-600 border-gray-200'}`}
@@ -972,8 +1062,16 @@ export default function SupplierDashboard() {
                 ))}
               </div>
             )}
+            {rfqFilter === 'small' && smallRfqs.length > 0 && (
+              <p className="mb-3 flex flex-wrap items-center gap-x-2 rounded-xl border border-[#0B2438]/10 bg-[#0B2438]/[0.03] px-3 py-2 text-[13px] text-[#0B2438] leading-relaxed">
+                <span>{Number(sellSettings?.min_order_value) > 0
+                  ? L(`Requests estimated below your minimum order (${Number(sellSettings?.min_order_value).toLocaleString('en-US')} SAR). You are not notified about them; you can still price them.`, `آپ کے کم از کم آرڈر (${Number(sellSettings?.min_order_value).toLocaleString('en-US')} ریال) سے کم تخمینے والی درخواستیں۔ ان کی اطلاع نہیں آتی؛ آپ پھر بھی قیمت دے سکتے ہیں۔`, `طلبات قيمتها التقديرية أقل من حدّك الأدنى (${Number(sellSettings?.min_order_value).toLocaleString('en-US')} ر.س). لا يصلك إشعار بها، ويمكنك تسعيرها إن شئت.`)
+                  : L('Requests estimated below your minimum order. You are not notified about them; you can still price them.', 'آپ کے کم از کم آرڈر سے کم تخمینے والی درخواستیں۔ ان کی اطلاع نہیں آتی؛ آپ پھر بھی قیمت دے سکتے ہیں۔', 'طلبات قيمتها التقديرية أقل من حدّك الأدنى. لا يصلك إشعار بها، ويمكنك تسعيرها إن شئت.')}</span>
+                <button type="button" onClick={() => setSellOpen(true)} className="inline-flex items-center min-h-[44px] font-bold text-[#8F6820] underline">{L('Change the minimum', 'کم از کم بدلیں', 'غيّر الحد الأدنى')}</button>
+              </p>
+            )}
             {loadFailed && <LoadError onRetry={() => { load() }} className="mb-4" message={displayedRfqs.length ? staleMsg : undefined} />}
-            {loadFailed && displayedRfqs.length === 0 ? null : displayedRfqs.length === 0 && openRfqs.length === 0 && rfqFilter !== 'expiring' ? (
+            {loadFailed && displayedRfqs.length === 0 ? null : displayedRfqs.length === 0 && openRfqs.length === 0 && rfqFilter !== 'expiring' && rfqFilter !== 'small' ? (
               /* owner 2026-11-27: no requests yet is a purposeful page, not white space */
               (() => {
                 const ill: string[] = sellSections.length ? sellSections.slice(0, 5).map(s => s.key) : ['building', 'finishing', 'electrical', 'plumbing', 'tools']
@@ -1062,6 +1160,9 @@ export default function SupplierDashboard() {
                               {km != null && <>{dot}<span>{L(`~${km} km`, `~${km} کلومیٹر`, `نحو ${km} كم`)}</span></>}
                               {rfq.expires_at && <>{dot}<span className="inline-flex items-center gap-1 px-1.5 rounded-full font-bold" style={{ background: st.bg, color: st.fg }}><Clock className="w-3.5 h-3.5 shrink-0" aria-hidden />{L(`${formatTimeLeft(rfq.expires_at, 'en')} left`, `${formatTimeLeft(rfq.expires_at, 'ur')} باقی`, `ينتهي بعد ${formatTimeLeft(rfq.expires_at, 'ar', { case: 'gen' })}`)}</span></>}
                               {totalItems > 1 && <>{dot}<span className="inline-flex items-center gap-1"><Package className="w-3.5 h-3.5 shrink-0" aria-hidden />{L(`${myN} for you`, `${myN} آپ کے لیے`, `${arMaterials(myN)} لك`)}</span></>}
+                              {/* 301: nobody covers it inside their range, so it reached the nearest sellers as a fallback */}
+                              {rfq.out_of_range === true && <span className="inline-flex items-center gap-1 px-1.5 rounded-full font-bold bg-[#FBF5E6] text-[#8F6820]"><Truck className="w-3.5 h-3.5 shrink-0" aria-hidden />{L('Outside your usual range', 'آپ کی معمول کی حد سے باہر', 'خارج نطاقك المعتاد')}</span>}
+                              {rfq.small === true && <span className="inline-flex items-center gap-1 px-1.5 rounded-full font-bold bg-gray-100 text-gray-600">{L('Small request', 'چھوٹی درخواست', 'طلب صغير')}</span>}
                             </div>
                             {!offered && withdrawnIds.has(rfq.id) && <div className="mt-1 text-[12px] font-bold text-[#8F6820]">{L('You have a withdrawn offer not sent yet; finish sending it', 'آپ کی ایک واپس لی گئی آفر ابھی نہیں بھیجی گئی؛ بھیجنا مکمل کریں', 'لديك عرض مسحوب لم يُرسل بعد، أكمل الإرسال')}</div>}
                           </div>
