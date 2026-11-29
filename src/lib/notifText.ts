@@ -28,6 +28,7 @@
 //   reason       why (deal_closed, material_rejected)        until        also the suspension end (account_banned)
 //   rank / of    lost offer's rank among comparable offers   gap_band     '0-5'|'5-10'|'10-20'|'20+' % above the chosen
 //   reasons      buyer's award reasons (lost)                cheaper      true = the lost offer was cheaper
+//   status / to  seller_kind: 'approved'|'rejected'|'set' / 'independent'|'company'; note = the admin's note (Arabic)
 
 export type NotifLocale = 'ar' | 'en' | 'ur'
 export type NotifLike = { type?: string | null; title?: string | null; body?: string | null; data?: any }
@@ -195,6 +196,8 @@ const TITLES: Record<string, Tri> = {
   award: { ar: 'اختار المشتري عرضك', en: 'The buyer chose your offer', ur: 'خریدار نے آپ کی آفر منتخب کی' },
   lost: { ar: 'لم يُختر عرضك هذه المرة', en: 'Your offer was not chosen this time', ur: 'اس بار آپ کی آفر منتخب نہیں ہوئی' },
   not_selected: { ar: 'لم يُختر عرضك هذه المرة', en: 'Your offer was not chosen this time', ur: 'اس بار آپ کی آفر منتخب نہیں ہوئی' },
+  // migration 308 (review #8): the buyer declined the offer and has chosen no other yet
+  declined: { ar: 'لم يقبل المشتري عرضك', en: 'The buyer did not accept your offer', ur: 'خریدار نے آپ کی آفر قبول نہیں کی' },
   rfq_cancelled: { ar: 'أُلغي طلب التسعير', en: 'The price request was cancelled', ur: 'قیمت کی درخواست منسوخ ہو گئی' },
   extras_confirm: { ar: 'أكّد رسوم التوصيل للمواد التي فزت بها', en: 'Confirm delivery fees for the materials you won', ur: 'جیتی ہوئی اشیاء کی ڈیلیوری فیس کی تصدیق کریں' },
   extras_confirmed: { ar: 'أكّد المورد رسوم التوصيل', en: 'The supplier confirmed the delivery fees', ur: 'سپلائر نے ڈیلیوری فیس کی تصدیق کر دی' },
@@ -235,7 +238,8 @@ export function notifKey(n: NotifLike): string {
 }
 const OLD_TITLES: Record<string, string> = {
   'اختار المشتري عرضك': 'award',
-  'لم يُقبل عرضك': 'not_selected',
+  // 'لم يُقبل عرضك' is not mapped (review #8): before 308 it was also the title of a plain decline,
+  // whose stored body wrongly said another supplier was chosen; the stored text is shown as is.
   'لم يُختر عرضك': 'not_selected',
   'لم يُختر عرضك هذه المرة': 'not_selected',
   'أُلغي طلب التسعير': 'rfq_cancelled',
@@ -332,6 +336,31 @@ function body(key: string, d: any, l: NotifLocale): string | null {
         ? pick({ ar: `${ls.rankLine} في ${L}.`, en: `${ls.rankLine} on ${L}.`, ur: `${L} میں ${ls.rankLine}۔` })
         : pick({ ar: `اختار المشتري عرضاً آخر في ${L}.`, en: `The buyer chose another offer on ${L}.`, ur: `خریدار نے ${L} میں دوسری آفر منتخب کی۔` })
       return ls.reasonLine ? `${head} ${ls.reasonLine}` : head
+    }
+    case 'declined':
+      if (!L) return null
+      return pick({
+        ar: `لم يقبل المشتري عرضك على ${L}، ولم يختر عرضاً آخر بعد.`,
+        en: `The buyer did not accept your offer on ${L}, and has not chosen another offer yet.`,
+        ur: `خریدار نے ${L} پر آپ کی آفر قبول نہیں کی، اور ابھی کوئی دوسری آفر منتخب نہیں کی۔`,
+      })
+    case 'seller_kind': {
+      // migrations 305/309: the admin decided a kind request ('approved'|'rejected') or set the kind ('set')
+      const status = str(d?.status), to = str(d?.to)
+      const note = (str(d?.note) || '').replace(/[\s.。۔!؟?،,;:]+$/u, '')
+      const tail = note ? ` ${note}.` : ''
+      if (status === 'rejected') return pick({ ar: 'يبقى نوع حسابك كما هو.', en: 'Your account type stays as it is.', ur: 'آپ کے اکاؤنٹ کی قسم وہی رہے گی۔' }) + tail
+      if ((status === 'approved' || status === 'set') && (to === 'independent' || to === 'company')) {
+        const kind = to === 'independent'
+          ? { ar: 'وسيط تسعير', en: 'a price agent', ur: 'پرائس ایجنٹ' }
+          : { ar: 'محل أو شركة', en: 'a shop or company', ur: 'دکان یا کمپنی' }
+        return pick({
+          ar: `أصبح حسابك حساب ${kind.ar}.`,
+          en: `Your account is now ${kind.en} account.`,
+          ur: `آپ کا اکاؤنٹ اب ${kind.ur} کا اکاؤنٹ ہے۔`,
+        }) + tail
+      }
+      return null
     }
     case 'rfq_cancelled':
       if (!L) return null
@@ -472,6 +501,13 @@ function title(key: string, d: any, l: NotifLocale): string | null {
   // P1-A: the city in the title when the server sends it («طلب تسعير جديد في الرياض»)
   if (key === 'new_rfq' && str(d?.city))
     return { ar: `طلب تسعير جديد في ${str(d?.city)}`, en: `New price request in ${str(d?.city)}`, ur: `${str(d?.city)} میں قیمت کی نئی درخواست` }[l]
+  if (key === 'seller_kind') {
+    const status = str(d?.status)
+    if (status === 'approved') return { ar: 'تمت الموافقة على تغيير نوع حسابك', en: 'Your account type change was approved', ur: 'آپ کے اکاؤنٹ کی قسم کی تبدیلی منظور ہو گئی' }[l]
+    if (status === 'rejected') return { ar: 'لم تتم الموافقة على تغيير نوع حسابك', en: 'Your account type change was not approved', ur: 'آپ کے اکاؤنٹ کی قسم کی تبدیلی منظور نہیں ہوئی' }[l]
+    if (status === 'set') return { ar: 'غيّر فريق تسعيرك نوع حسابك', en: 'The Taseerak team changed your account type', ur: 'تسعیرک ٹیم نے آپ کے اکاؤنٹ کی قسم بدل دی' }[l]
+    return null
+  }
   if (key === 'payment_confirmed' && str(d?.by) === 'supplier')
     return { ar: 'سجّل المورد استلام المبلغ', en: 'The supplier recorded receiving the payment', ur: 'سپلائر نے رقم کی وصولی درج کی' }[l]
   if (key === 'team_question' || key === 'new_message') {
@@ -527,6 +563,14 @@ function observer(key: string, type: string, d: any, l: NotifLocale): { title: s
         body: L
           ? pick({ ar: `اختار المشتري مورداً آخر في ${L}. افتح الطلب لترى الفرق عن السعر المختار.`, en: `The buyer chose another supplier for ${L}. Open the request to compare with the chosen price.`, ur: `خریدار نے ${L} کے لیے دوسرا سپلائر منتخب کیا۔ منتخب قیمت سے موازنہ کے لیے درخواست کھولیں۔` })
           : pick({ ar: 'اختار المشتري مورداً آخر في أحد طلبات الشركة.', en: 'The buyer chose another supplier on one of the company’s requests.', ur: 'خریدار نے کمپنی کی ایک درخواست پر دوسرا سپلائر منتخب کیا۔' }),
+      }
+    case 'declined':
+      // migration 308 (review #8): declined, no other offer chosen yet
+      return {
+        title: pick({ ar: 'لم يقبل المشتري عرض الشركة', en: 'The buyer did not accept the company’s offer', ur: 'خریدار نے کمپنی کی آفر قبول نہیں کی' }),
+        body: L
+          ? pick({ ar: `لم يقبل المشتري عرض الشركة على ${L}، ولم يختر عرضاً آخر بعد.`, en: `The buyer did not accept the company’s offer on ${L}, and has not chosen another offer yet.`, ur: `خریدار نے ${L} پر کمپنی کی آفر قبول نہیں کی، اور ابھی کوئی دوسری آفر منتخب نہیں کی۔` })
+          : pick({ ar: 'لم يقبل المشتري أحد عروض الشركة، ولم يختر عرضاً آخر بعد.', en: 'The buyer did not accept one of the company’s offers, and has not chosen another offer yet.', ur: 'خریدار نے کمپنی کی ایک آفر قبول نہیں کی، اور ابھی کوئی دوسری آفر منتخب نہیں کی۔' }),
       }
     case 'price_expiring_supplier':
       return {

@@ -65,13 +65,16 @@ export default function AdminAccountsPage() {
   const nameOf = (r: any) => r.company_name_ar || r.full_name || r.company_name_en || L('No name', 'بے نام', 'بدون اسم')
   const isIndependent = (r: any) => r.role === 'supplier' && ['individual', 'broker', 'price_agent'].includes(r.provider_type)
   const kindLabel = (r: any) => r.role === 'admin' ? L('Admin', 'ایڈمن', 'إدارة')
-    : r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشترٍ')
+    : r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشتري')
     : isIndependent(r) ? L('Pricing agent', 'قیمت ایجنٹ', 'وسيط تسعير')
     : r.role === 'supplier' ? L('Supplier', 'سپلائر', 'مورّد') : (r.role || '—')
   const kindClass = (r: any) => r.role === 'admin' ? 'bg-[#071827] text-[#F5C55B]'
     : r.role === 'contractor' ? 'bg-[#0B2438]/10 text-[#0B2438]'
     : isIndependent(r) ? 'bg-[#D4A543]/15 text-[#9D7425]' : 'bg-[#0F6E56]/10 text-[#0F6E56]'
   const status = (r: any): { t: string; c: string } => {
+    // a closed account (closed_at, migration 309; or the deleted.invalid address) is not «suspended» (review #2)
+    if (r.closed_at || /@deleted\.invalid$/i.test(String(r.email || '')))
+      return { t: L('Closed for good', 'مستقل طور پر بند', 'مغلق نهائياً'), c: 'bg-gray-200 text-gray-800' }
     if (r.is_active === false || (r.banned_until && new Date(r.banned_until).getTime() > Date.now()))
       return { t: L('Suspended', 'معطل', 'موقوف'), c: 'bg-red-100 text-red-700' }
     if (r.verification_status === 'verified') return { t: L('Verified', 'تصدیق شدہ', 'موثّق'), c: 'bg-emerald-100 text-emerald-700' }

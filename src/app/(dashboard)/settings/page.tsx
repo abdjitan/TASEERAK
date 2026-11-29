@@ -54,6 +54,7 @@ const txt = {
     role: 'نوع الحساب', contractor: 'مشتري', supplier: 'مورد',
     verStatus: 'حالة التحقق', pending: 'قيد المراجعة', verified: 'موثّق', rejected: 'التوثيق غير مقبول',
     docsTitle: 'المستندات الرسمية', docsSub: 'رقم السجل التجاري مطلوب للتسعير، أما رفع الشهادة فاختياري للحصول على شارة «موثّق».',
+    docsSubSoon: 'أضف رقم السجل التجاري، فسيُطلب للتسعير قريباً. أما رفع الشهادة فاختياري للحصول على شارة «موثّق».',
     licenseLabel: 'الرخصة البلدية أو رخصة النشاط (اختياري)', crLabel: 'شهادة السجل التجاري (اختياري، لشارة «موثّق»)',
     uploadDoc: 'اضغط لرفع الملف', docHint: 'ملف PDF أو صورة، بحجم 15 ميجابايت على الأكثر',
     uploadBtn: 'رفع المستندات', uploaded: '✓ تم رفع المستندات بنجاح',
@@ -78,6 +79,7 @@ const txt = {
     role: 'Account Type', contractor: 'Buyer', supplier: 'Supplier',
     verStatus: 'Verification Status', pending: 'Pending', verified: 'Verified', rejected: 'Verification not accepted',
     docsTitle: 'Official Documents', docsSub: 'The commercial registration number is required to price; uploading the certificate is optional, for the «Verified» badge.',
+    docsSubSoon: 'Add your commercial registration number: it will soon be required to price. Uploading the certificate is optional, for the «Verified» badge.',
     licenseLabel: 'Municipal or activity licence (optional)', crLabel: 'Commercial registration certificate (optional, for the «Verified» badge)',
     uploadDoc: 'Click to upload file', docHint: 'PDF or image, up to 15 MB',
     uploadBtn: 'Upload Documents', uploaded: '✓ Documents uploaded successfully',
@@ -102,6 +104,7 @@ const txt = {
     role: 'اکاؤنٹ کی قسم', contractor: 'خریدار', supplier: 'سپلائر',
     verStatus: 'تصدیق کی حیثیت', pending: 'زیر التواء', verified: 'تصدیق شدہ', rejected: 'تصدیق قبول نہیں ہوئی',
     docsTitle: 'سرکاری دستاویزات', docsSub: 'قیمت دینے کے لیے تجارتی رجسٹریشن نمبر ضروری ہے؛ سرٹیفکیٹ اپلوڈ کرنا اختیاری ہے، «تصدیق شدہ» بیج کے لیے۔',
+    docsSubSoon: 'اپنا تجارتی رجسٹریشن نمبر شامل کریں، یہ جلد قیمت دینے کے لیے ضروری ہوگا۔ سرٹیفکیٹ اپلوڈ کرنا اختیاری ہے، «تصدیق شدہ» بیج کے لیے۔',
     licenseLabel: 'بلدیہ یا سرگرمی کا لائسنس (اختیاری)', crLabel: 'تجارتی رجسٹریشن سرٹیفکیٹ (اختیاری، «تصدیق شدہ» بیج کے لیے)',
     uploadDoc: 'فائل اپلوڈ کرنے کے لیے کلک کریں', docHint: 'PDF یا تصویر، زیادہ سے زیادہ 15 MB',
     uploadBtn: 'دستاویزات اپلوڈ کریں', uploaded: '✓ دستاویزات کامیابی سے اپلوڈ',
@@ -198,6 +201,8 @@ export default function SettingsPage() {
   const [profile, setProfile] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState('profile')
+  // CR soft launch (migration 305): the Documents copy follows my_pricing_gate().enforce, as the dashboard does
+  const [crEnforced, setCrEnforced] = useState(false)
   const [emailOn, setEmailOn] = useState(true)
   const [emailBusy, setEmailBusy] = useState(false)
   const [waOn, setWaOn] = useState(true)
@@ -300,8 +305,10 @@ export default function SettingsPage() {
         else { setUseDiffContact(false); setContactPhone('') }
       }
       try {
-        const [{ data: req }, { data: acting }] = await Promise.all([supabase.rpc('phone_verify_required'), supabase.rpc('acting_uid')])
+        const [{ data: req }, { data: acting }, gate] = await Promise.all([supabase.rpc('phone_verify_required'), supabase.rpc('acting_uid'),
+          p?.role === 'supplier' ? Promise.resolve(supabase.rpc('my_pricing_gate')).then((r: any) => r, () => ({ data: null })) : Promise.resolve({ data: null })])
         setPhoneRequired(req === true)
+        setCrEnforced((gate as any)?.data?.enforce === true)
         if (p?.role === 'supplier' && acting && acting !== session.user.id) {
           const { data: co } = await supabase.from('profiles_public').select('company_name_ar').eq('id', acting).maybeSingle()
           setTeamOf({ id: String(acting), name: (co as any)?.company_name_ar || '' })
@@ -1309,9 +1316,10 @@ export default function SettingsPage() {
             {tab === 'docs' && showDocs && (
               <div className="bg-white rounded-2xl p-4 sm:p-7 border border-gray-100 shadow-sm animate-fade-in">
                 <h2 className="text-lg font-bold mb-1" style={{ color: '#0B2438' }}>{t.docsTitle}</h2>
-                <p className="text-sm text-gray-600 mb-4">{t.docsSub}</p>
-                {/* The CR NUMBER is required to price (companies and shops); only the certificate upload,
-                    for the «Verified» badge, is optional (round-5 UX-006). «Later» only once the number is saved. */}
+                <p className="text-sm text-gray-600 mb-4">{crEnforced ? t.docsSub : t.docsSubSoon}</p>
+                {/* The CR NUMBER is required to price (companies and shops) only while notify_config.cr_enforce is on;
+                    during the soft launch it is «soon required» (305). The certificate upload, for the «Verified»
+                    badge, is always optional (round-5 UX-006). «Later» only once the number is saved. */}
                 <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl p-4 mb-6 bg-[#F5F7FA] border border-gray-200">
                   <p className="text-sm text-gray-800 leading-relaxed flex-1 min-w-[220px]"><Glyph e="🛡" /> {L('Once verified, buyers see a «Verified» badge next to your offers, which raises their trust and your chances of winning requests.', 'تصدیق کے بعد خریدار آپ کی آفرز کے ساتھ «تصدیق شدہ» بیج دیکھتے ہیں، جس سے ان کا اعتماد اور آپ کے درخواستیں جیتنے کے امکانات بڑھتے ہیں۔', 'بعد التوثيق تظهر شارة «موثّق» بجانب عروضك لدى المشترين، مما يرفع موثوقيتك وفرصك في الفوز بالطلبات.')}{supplierTier !== 'shop' && ' ' + L('Verified companies also appear under «Verified companies and factories».', 'تصدیق شدہ کمپنیاں «تصدیق شدہ کمپنیاں اور فیکٹریاں» کے حصے میں بھی دکھائی دیتی ہیں۔', 'وتظهر الشركات الموثّقة كذلك ضمن «شركات ومصانع موثّقة».')}</p>
                   {/* «لاحقاً» stays on this page: it goes back to the profile tab instead of leaving (UX-160) */}

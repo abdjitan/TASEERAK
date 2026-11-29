@@ -91,21 +91,36 @@ export const COMPANY_ACTIVITIES: { k: string; icon: string; ar: string; en: stri
   { k: 'manufacturer', icon: 'factory', ar: 'مصنع', en: 'Factory / manufacturer', ur: 'فیکٹری' },
   // workshop / online_store exist in the DB (302) but are NOT offered: workshops are not a feature yet (owner 2026-11-29)
 ]
-/** The two activities added by 302 (now also in COMPANY_ACTIVITIES); kept for callers that list them apart. */
+/** Activities saved before 2026-11-29 that are no longer offered (302 window, old 'dealer'): still a company
+ *  account with a known activity, shown with these labels and never forced to re-pick. */
+const LEGACY_ACTIVITIES: Record<string, T3> = {
+  dealer: { ar: 'محل مواد بناء', en: 'Building-materials shop', ur: 'تعمیراتی سامان کی دکان' },
+  workshop: { ar: 'ورشة', en: 'Workshop', ur: 'ورکشاپ' },
+  online_store: { ar: 'متجر إلكتروني', en: 'Online store', ur: 'آن لائن اسٹور' },
+}
+/** Kept for callers that listed the 302 activities apart (none are offered now). */
 export const NEW_ACTIVITIES: typeof COMPANY_ACTIVITIES = []
 export function sellerKindLabel(k: SellerKind, locale: Locale) { return pick(SELLER_KINDS[k], locale) }
 export function activityLabel(providerType: string | null | undefined, locale: Locale): string {
-  const a = COMPANY_ACTIVITIES.find(x => x.k === providerType) || (providerType === 'dealer' ? COMPANY_ACTIVITIES[0] : null)
-  return a ? pick(a, locale) : ''
+  const a = COMPANY_ACTIVITIES.find(x => x.k === providerType)
+  if (a) return pick(a, locale)
+  const l = providerType ? LEGACY_ACTIVITIES[providerType] : undefined
+  return l ? pick(l, locale) : ''
+}
+/** A company account whose main activity is known (one of the four offered, or a legacy one). The bare
+ *  'company' (email sign-up before the activity is chosen) is not. */
+export function hasCompanyActivity(providerType: string | null | undefined): boolean {
+  const p = providerType || ''
+  return COMPANY_ACTIVITIES.some(x => x.k === p) || Object.prototype.hasOwnProperty.call(LEGACY_ACTIVITIES, p)
 }
 
 // ── «ما وضعك؟» (seller sign-up wizard, screen 1; owner 2026-11-28, supplier study §3 B) ───────────
 // People's words, not account types. Each situation maps to a kind + activity for set_seller_kind.
-// Shared with the mobile app.
-export type SellerSituation = 'shop' | 'employee' | 'workshop' | 'online' | 'agent' | 'company'
+// Shared with the mobile app. Owner 2026-11-29: three choices only (no workshop, no online store).
+export type SellerSituation = 'shop' | 'employee' | 'agent'
 export const SELLER_SITUATIONS: { k: SellerSituation; icon: string; ar: string; en: string; ur: string; sub: T3 }[] = [
-  // owner 2026-11-29: three choices only — the difference that changes the rules is shop/company vs agent
-  { k: 'shop', icon: 'store', ar: 'عندي محل أو شركة', en: 'I have a shop or a company', ur: 'میری دکان یا کمپنی ہے',
+  // the difference that changes the rules is shop/company vs agent; the shop card offers the activity in one tap
+  { k: 'shop', icon: 'store', ar: 'لدي محل أو شركة', en: 'I have a shop or a company', ur: 'میری دکان یا کمپنی ہے',
     sub: { ar: 'محل أدوات صحية أو كهرباء أو دهانات أو مواد بناء، أو شركة أو وكيل أو مصنع', en: 'A plumbing, electrical, paint or building-materials shop, or a company, agent or factory', ur: 'سینیٹری، بجلی، پینٹ یا تعمیراتی سامان کی دکان، یا کمپنی، ایجنٹ یا فیکٹری' } },
   { k: 'employee', icon: 'user', ar: 'أعمل في محل', en: 'I work in a shop', ur: 'میں کسی دکان میں کام کرتا ہوں',
     sub: { ar: 'موظف مبيعات أو مسؤول في محل أو شركة', en: 'A salesperson or manager in a shop or company', ur: 'کسی دکان یا کمپنی میں سیلز یا منیجر' } },
@@ -117,20 +132,31 @@ export function situationOf(providerType: string | null | undefined): SellerSitu
   const p = providerType || ''
   if (!p) return ''
   if (['individual', 'broker', 'price_agent'].includes(p)) return 'agent'
-  return 'shop' // retail_shop, dealer, the bare 'company'
+  return 'shop' // any company-kind value: the four activities, legacy dealer/workshop/online_store, the bare 'company'
 }
-/** What set_seller_kind receives for a situation (an employee who continues on his own opens a shop account;
- *  'company' takes the chosen bigger activity). */
-export function kindForSituation(s: SellerSituation, companyActivity?: string | null): { kind: SellerKind; activity: string | null } {
-  if (s === 'agent') return { kind: 'independent', activity: null }
-  if (s === 'company') return { kind: 'company', activity: companyActivity || 'trading_company' }
-  // «عندي محل أو شركة»: a company that already chose its activity (trading company, distributor, factory) keeps it
-  return { kind: 'company', activity: companyActivity || 'retail_shop' }
+/** What set_seller_kind receives for a situation, or null when nothing changes (no call needed).
+ *  «لدي محل أو شركة» / «أعمل في محل»: the activity tapped on the shop card wins; with none tapped, an existing
+ *  company account keeps its saved provider_type (a distributor, factory or legacy value is never rewritten to
+ *  a shop, which would drop its tier), and only a brand-new seller defaults to retail_shop. */
+export function kindForSituation(s: SellerSituation, chosenActivity?: string | null, currentProviderType?: string | null): { kind: SellerKind; activity: string | null } | null {
+  const cur = currentProviderType || ''
+  if (s === 'agent') return cur && sellerKindOf(cur) === 'independent' ? null : { kind: 'independent', activity: null }
+  const isCompany = !!cur && sellerKindOf(cur) === 'company'
+  if (chosenActivity) return isCompany && cur === chosenActivity ? null : { kind: 'company', activity: chosenActivity }
+  if (isCompany) return null
+  return { kind: 'company', activity: 'retail_shop' }
 }
-/** A physical place buyers can visit or collect from: the map pin matters (an online store ships, an agent
- *  has no place). */
+/** A physical place buyers can visit or collect from: the map pin matters (an agent has no place). */
 export function situationNeedsPin(s: SellerSituation | ''): boolean {
-  return s === 'shop' || s === 'employee' || s === 'workshop' || s === 'company'
+  return s === 'shop' || s === 'employee'
+}
+/** One location rule for the wizard and the seller home (#14): routing needs region + city. A pricing agent has
+ *  no place, so the city is enough; a shop or company also needs where it is (map pin, or the district /
+ *  national short address saved before the pin existed). */
+export function sellerLocationDone(p: { provider_type?: string | null; region?: string | null; city?: string | null; district?: string | null; latitude?: number | null; national_short_address?: string | null } | null | undefined): boolean {
+  if (!p || !p.region || !p.city) return false
+  if (sellerKindOf(p.provider_type) === 'independent' && !!p.provider_type) return true
+  return p.latitude != null || !!p.district || !!p.national_short_address
 }
 
 // ── Quote source & availability ────────────────────────────────────────────────────────────────

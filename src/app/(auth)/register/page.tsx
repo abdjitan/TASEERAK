@@ -83,7 +83,7 @@ const TR = {
     verifyNext: 'بعد الدخول ستكمل بياناتك (الموقع، وما تبيعه، والتوثيق) بخطوات سهلة.', verifyNextBuyer: 'بعد الدخول نسألك عن عنوان التوصيل فقط.',
     junk: 'لم تجد الرسالة؟ افحص مجلد البريد غير الهام (Junk أو Spam).',
     supBrandH: 'تصلك طلبات المواد التي تبيعها.', supBrandP: 'سعّر طلبات المشترين في منطقتك من جوالك، وتابع صفقاتك من العرض إلى التسليم.',
-    sl1: 'طلبات مطابقة لتخصصك ومنطقتك فقط', sl2: 'تسعير سريع لكل مادة مع عرض واحد', sl3: 'مجاني خلال الإطلاق، بلا عمولة ولا اشتراك',
+    sl1: 'طلبات مطابقة لما تبيعه في منطقتك فقط', sl2: 'تسعير سريع لكل مادة مع عرض واحد', sl3: 'مجاني خلال الإطلاق، بلا عمولة ولا اشتراك',
     goSignIn: 'الذهاب لتسجيل الدخول', home: 'الرئيسية',
   },
   en: {
@@ -110,7 +110,7 @@ const TR = {
     verifyNext: 'After signing in you will complete your details (location, what you sell, verification) in easy steps.', verifyNextBuyer: 'After signing in we only ask for your delivery address.',
     junk: 'No email? Check your Junk or Spam folder.',
     supBrandH: 'Requests for the materials you sell reach you.', supBrandP: 'Price buyers’ requests in your region from your phone and follow your deals from offer to delivery.',
-    sl1: 'Only requests that match your specialty and region', sl2: 'Quick pricing, one offer for all materials', sl3: 'Free during launch, no commission and no subscription',
+    sl1: 'Only requests for what you sell, in your region', sl2: 'Quick pricing, one offer for all materials', sl3: 'Free during launch, no commission and no subscription',
     goSignIn: 'Go to sign in', home: 'Home',
   },
   ur: {
@@ -137,7 +137,7 @@ const TR = {
     verifyNext: 'سائن اِن کے بعد آپ اپنی تفصیلات (مقام، آپ کیا بیچتے ہیں، تصدیق) آسان مراحل میں مکمل کریں گے۔', verifyNextBuyer: 'سائن اِن کے بعد ہم صرف آپ کا ڈیلیوری پتہ پوچھیں گے۔',
     junk: 'ای میل نہیں ملی؟ Junk یا Spam فولڈر دیکھیں۔',
     supBrandH: 'جو سامان آپ بیچتے ہیں اس کی درخواستیں آپ تک پہنچتی ہیں۔', supBrandP: 'اپنے علاقے کے خریداروں کی درخواستوں کی قیمت فون سے دیں اور سودے آفر سے ڈیلیوری تک دیکھیں۔',
-    sl1: 'صرف آپ کے تخصص اور علاقے کی درخواستیں', sl2: 'تمام مال کے لیے ایک آفر، تیز قیمت', sl3: 'لانچ کے دوران مفت، نہ کمیشن نہ سبسکرپشن',
+    sl1: 'صرف اسی کی درخواستیں جو آپ بیچتے ہیں، آپ کے علاقے میں', sl2: 'تمام مال کے لیے ایک آفر، تیز قیمت', sl3: 'لانچ کے دوران مفت، نہ کمیشن نہ سبسکرپشن',
     goSignIn: 'سائن ان پر جائیں', home: 'مرکزی صفحہ',
   },
 }
@@ -151,6 +151,8 @@ export default function RegisterPage() {
   // ?role=supplier or ?kind= makes it a supplier signup. A switch row near the bottom flips it.
   const [selectedType, setSelectedType] = useState<'contractor' | 'supplier'>('contractor')
   const [sellerKind, setSellerKind] = useState<'company' | 'independent' | null>(null)
+  // #13: the page to land on after sign-up, carried on the «faster with your mobile» link to /login
+  const [nextQs, setNextQs] = useState('')
   const [sellerOnly, setSellerOnly] = useState(false) // /join (supplier invite link): no buyer switch (owner 2026-11-21)
   // UX-027: a company employee invited by link (/register?team=<token>): no kind step, no CR, no business name
   const [teamToken, setTeamToken] = useState('')
@@ -212,8 +214,18 @@ export default function RegisterPage() {
       // Phone + WhatsApp OTP is the main way in; this email form stays for ?email=1.
       // ?next= (same-origin path): where to land after sign-up + onboarding, e.g. a landing section card
       rememberPostSignupNext(new URLSearchParams(window.location.search).get('next'))
-      if (PHONE_OTP_ENABLED && new URLSearchParams(window.location.search).get('email') !== '1') { window.location.replace('/login'); return }
+      if (PHONE_OTP_ENABLED && new URLSearchParams(window.location.search).get('email') !== '1') {
+        // #39: a seller link (?role=supplier / ?kind=) stays a seller link on /login (as=seller), and next / ref travel too
+        const src = new URLSearchParams(window.location.search)
+        const dst = new URLSearchParams()
+        if (src.get('role') === 'supplier' || src.get('as') === 'seller' || src.get('kind')) dst.set('as', 'seller')
+        const nx = src.get('next'); if (nx) dst.set('next', nx)
+        const rf = src.get('ref'); if (rf) dst.set('ref', rf)
+        const q = dst.toString()
+        window.location.replace(q ? '/login?' + q : '/login'); return
+      }
       const qs = new URLSearchParams(window.location.search)
+      { const nx = qs.get('next'); if (nx && nx.startsWith('/') && !nx.startsWith('//')) setNextQs('&next=' + encodeURIComponent(nx)) }
       const k = qs.get('kind')
       if (qs.get('only') === '1') setSellerOnly(true)
       const tt = qs.get('team') || ''
@@ -421,7 +433,7 @@ export default function RegisterPage() {
             {/* owner 2026-11-28 (supplier study P2-A): the mobile number is the main way in for buyers AND sellers;
                 this email form stays as the secondary path (a team member joins by the invitation instead) */}
             {BUYER_PHONE_LOGIN && firebaseReady() && !teamToken && (
-              <a href={selectedType === 'supplier' ? '/login?m=phone&as=seller' : '/login?m=phone'} className="flex items-center min-h-[44px] rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/10 px-3 py-2.5 text-sm font-bold text-[#071827]">
+              <a href={(selectedType === 'supplier' ? '/login?m=phone&as=seller' : '/login?m=phone') + nextQs} className="flex items-center min-h-[44px] rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/10 px-3 py-2.5 text-sm font-bold text-[#071827]">
                 {selectedType === 'supplier'
                   ? (locale === 'en' ? 'Faster: sign up with your mobile number only (no email, no password) →' : locale === 'ur' ? 'تیز تر: صرف موبائل نمبر سے رجسٹر کریں (بغیر ای میل اور پاسورڈ) ←' : 'أسرع: سجّل برقم جوالك فقط (بلا بريد ولا كلمة مرور) ←')
                   : (locale === 'en' ? 'Faster: sign up with your mobile number only (no password) →' : locale === 'ur' ? 'تیز تر: صرف موبائل نمبر سے رجسٹر کریں (بغیر پاسورڈ) ←' : 'أسرع: سجّل برقم جوالك فقط (بدون كلمة مرور) ←')}
@@ -495,8 +507,9 @@ export default function RegisterPage() {
               {crCheckFailed && !crErr && !crTaken && (
                 <div role="status" className="text-[13px] mt-1 rounded-lg border border-[#D4A543]/50 bg-[#D4A543]/10 p-2.5 text-[#071827]">
                   <p>{crCheckFailedText}</p>
-                  <a href={`mailto:${OPERATOR.email}?subject=${encodeURIComponent(locale === 'en' ? 'Commercial registration check at sign-up' : locale === 'ur' ? 'رجسٹریشن کے وقت تجارتی رجسٹریشن کی تصدیق' : 'التحقق من السجل التجاري عند التسجيل')}&body=${encodeURIComponent((locale === 'en' ? 'Commercial registration: ' : locale === 'ur' ? 'تجارتی رجسٹریشن: ' : 'رقم السجل التجاري: ') + normalizeCrInput(cr))}`}
-                    className="mt-1 inline-flex items-center min-h-[44px] font-bold underline text-[#8F6820]">{locale === 'en' ? 'Email support about the registration' : locale === 'ur' ? 'رجسٹریشن کے بارے میں سپورٹ کو ای میل کریں' : 'راسل الدعم بشأن السجل'}</a>
+                  {/* #56: the public contact page, not mailto (does nothing on a phone with no mail app) */}
+                  <a href="/contact?topic=problem"
+                    className="mt-1 inline-flex items-center min-h-[44px] font-bold underline text-[#8F6820]">{locale === 'en' ? 'Contact support about the registration' : locale === 'ur' ? 'رجسٹریشن کے بارے میں سپورٹ سے رابطہ کریں' : 'تواصل مع الدعم بشأن السجل'}</a>
                 </div>
               )}
               {/* UX-040: one text everywhere; the visitor e-mails support with the CR (the address is shown to copy) */}
@@ -591,7 +604,7 @@ export default function RegisterPage() {
 
             {/* company accounts with several procurement staff are set up with us, not here */}
             {selectedType === 'contractor' && <p className="mt-5 pt-4 border-t border-line text-xs text-gray-500 text-center">
-              {t.corpQ} <a href="mailto:info@taseerak.com?subject=%D8%AD%D8%B3%D8%A7%D8%A8%20%D8%B4%D8%B1%D9%83%D8%A9" className="inline-flex items-center min-h-[44px] font-bold hover:underline" style={{ color: '#8F6820' }}>{t.corpA}</a>
+              {t.corpQ} <a href="/contact?topic=partnership" className="inline-flex items-center min-h-[44px] font-bold hover:underline" style={{ color: '#8F6820' }}>{t.corpA}</a>
             </p>}
           </div>
         </div>

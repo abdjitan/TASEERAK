@@ -9,13 +9,14 @@ const pick = (l: string, en: string, ur: string, ar: string) => (l === 'en' ? en
 export const AWARD_REASON_KEYS = ['price', 'delivery', 'quality', 'design', 'rating', 'specs', 'other'] as const
 
 /** The chips and their title for askConfirm({ chips, chipsTitle, onChips }). */
-export function awardReasonChips(locale: Loc | string): { chips: { key: string; label: string }[]; chipsTitle: string } {
+// review 2026-11-29 #11: on a pickup request (rfq.delivery_required === false) the 'delivery' key reads «أسرع تجهيز».
+export function awardReasonChips(locale: Loc | string, opts?: { pickup?: boolean }): { chips: { key: string; label: string }[]; chipsTitle: string } {
   const l = String(locale)
   return {
     chipsTitle: pick(l, 'Why did you choose this offer? (optional, helps suppliers improve)', 'آپ نے یہ آفر کیوں منتخب کی؟ (اختیاری، سپلائرز کو بہتر ہونے میں مدد دیتا ہے)', 'لماذا اخترت هذا العرض؟ (اختياري، يساعد الموردين على التحسّن)'),
     chips: [
       { key: 'price', label: pick(l, 'Lowest price', 'سب سے کم قیمت', 'السعر الأقل') },
-      { key: 'delivery', label: pick(l, 'Fastest delivery', 'تیز ترین ڈیلیوری', 'أسرع توصيل') },
+      { key: 'delivery', label: opts?.pickup ? pick(l, 'Ready soonest', 'سب سے جلد تیار', 'أسرع تجهيز') : pick(l, 'Fastest delivery', 'تیز ترین ڈیلیوری', 'أسرع توصيل') },
       { key: 'quality', label: pick(l, 'Quality or brand', 'معیار یا برانڈ', 'الجودة أو الماركة') },
       { key: 'design', label: pick(l, 'Design', 'ڈیزائن', 'التصميم') },
       { key: 'rating', label: pick(l, 'Supplier rating', 'سپلائر کی ریٹنگ', 'تقييم المورد') },

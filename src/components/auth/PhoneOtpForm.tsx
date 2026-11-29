@@ -12,7 +12,7 @@ import BuyerTypeCards from '@/components/auth/BuyerTypeCards'
 // Phone entry for everyone (owner 2026-11-17, sellers since 2026-11-28 / supplier study P2-A): one form
 // for sign-in and sign-up. A Google SMS code (Firebase phone auth) proves the number;
 // /api/auth/phone-session signs the account in, or — when the number has no account yet — shows two big
-// cards («أبيع / أصنع / أركّب» · «أشتري»), asks for the name and creates a seller or buyer account.
+// cards («أبيع» · «أشتري»), asks for the name and creates a seller or buyer account.
 // A seller then goes through the 3-screen /onboarding wizard. The email + password path stays secondary.
 const TX = {
   ar: {
@@ -24,7 +24,7 @@ const TX = {
     rate: 'محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.', sendFail: 'تعذّر إرسال الرمز. تأكد من الرقم ثم أعد المحاولة.',
     smsDown: 'تعذّر إرسال رمز الجوال الآن. ادخل ببريدك الإلكتروني، أو أنشئ حساباً بالبريد.', smsOff: 'خدمة الرسائل النصية متوقفة مؤقتاً، فلا يصل رمز الجوال الآن. ادخل ببريدك الإلكتروني، أو أنشئ حساباً بالبريد.', smsDownCreate: 'أنشئ حساباً بالبريد', smsDownLogin: 'لديك حساب؟ ادخل ببريدك', smsDownNote: 'إن لم تعيّن كلمة مرور فاختر «نسيت كلمة المرور» واكتب بريدك.', newAcctHint: 'يُنشئ حساباً جديداً منفصلاً عن حسابك الحالي.', phoneOnly: 'سجّلت برقم الجوال فقط؟ راسلنا لنربط بريدك بحسابك ونعيدك إلى طلباتك.', phoneOnlyBtn: 'راسل الدعم',
     newTitle: 'أهلاً بك في تسعيرك', newSub: 'هذا الرقم جديد. اكتب اسمك لإنشاء حساب مشتري.', newSubSeller: 'هذا الرقم جديد. اكتب اسمك لإنشاء حساب بائع، ثم نسألك ثلاثة أسئلة قصيرة عن نشاطك.', name: 'الاسم', nameSeller: 'اسمك',
-    roleTitle: 'كيف ستستخدم تسعيرك؟', roleSub: 'هذا الرقم جديد. اختر ما يناسبك:', sell: 'أبيع / أصنع / أركّب', sellSub: 'محل، أو ورشة وحِرفي، أو مصنع، أو متجر إلكتروني، أو تجلب الأسعار من السوق. تصلك طلبات المشترين فتسعّرها.', buy: 'أشتري', buySub: 'لبيتك أو لمشروعك أو لشركتك. اطلب الأسعار وقارن العروض.', changeRole: 'تغيير', create: 'إنشاء الحساب والدخول',
+    roleTitle: 'كيف ستستخدم تسعيرك؟', roleSub: 'هذا الرقم جديد. اختر ما يناسبك:', sell: 'أبيع', sellSub: 'لديك محل أو شركة، أو تعمل في محل، أو تجلب الأسعار من السوق. تصلك طلبات المشترين فتسعّرها.', buy: 'أشتري', buySub: 'لبيتك أو لمشروعك أو لشركتك. اطلب الأسعار وقارن العروض.', changeRole: 'تغيير', create: 'إنشاء الحساب والدخول',
     terms1: 'أوافق على', terms: 'الشروط والأحكام', and: 'و', privacy: 'سياسة الخصوصية', badName: 'اكتب اسمك.', needTerms: 'وافق على الشروط وسياسة الخصوصية للمتابعة.',
     useEmail: 'هذا الحساب يدخل بالبريد الإلكتروني وكلمة المرور.', failed: 'تعذّر الدخول. حاول مرة أخرى.',
   },
@@ -37,7 +37,7 @@ const TX = {
     rate: 'Too many attempts. Wait a little and try again.', sendFail: 'Could not send the code. Check the number and try again.',
     smsDown: 'We cannot send the mobile code right now. Sign in with your email, or create an account with email.', smsOff: 'The text message service is temporarily down, so mobile codes cannot arrive now. Sign in with your email, or create an account with email.', smsDownCreate: 'Create an account with email', smsDownLogin: 'Have an account? Sign in with your email', smsDownNote: 'If you have not set a password, choose «Forgot password» and type your email.', newAcctHint: 'This creates a new account, separate from your current one.', phoneOnly: 'Signed up with your mobile number only? Message us and we will link your email to your account and bring you back to your requests.', phoneOnlyBtn: 'Contact support',
     newTitle: 'Welcome to Taseerak', newSub: 'This number is new. Write your name to create a buyer account.', newSubSeller: 'This number is new. Write your name to create a seller account; then we ask three short questions about your business.', name: 'Name', nameSeller: 'Your name',
-    roleTitle: 'How will you use Taseerak?', roleSub: 'This number is new. Choose what fits you:', sell: 'I sell / make / install', sellSub: 'A shop, a workshop or craftsman, a factory, an online store, or you bring prices from the market. Buyers’ requests reach you and you price them.', buy: 'I buy', buySub: 'For your home, your project or your company. Request prices and compare the offers.', changeRole: 'Change', create: 'Create account and continue',
+    roleTitle: 'How will you use Taseerak?', roleSub: 'This number is new. Choose what fits you:', sell: 'I sell', sellSub: 'You have a shop or a company, you work in a shop, or you bring prices from the market. Buyers’ requests reach you and you price them.', buy: 'I buy', buySub: 'For your home, your project or your company. Request prices and compare the offers.', changeRole: 'Change', create: 'Create account and continue',
     terms1: 'I agree to the', terms: 'Terms', and: 'and', privacy: 'Privacy Policy', badName: 'Write your name.', needTerms: 'Accept the Terms and Privacy Policy to continue.',
     useEmail: 'This account signs in with email and password.', failed: 'Could not sign in. Try again.',
   },
@@ -50,7 +50,7 @@ const TX = {
     rate: 'بہت زیادہ کوششیں۔ تھوڑا انتظار کریں، پھر دوبارہ کوشش کریں۔', sendFail: 'کوڈ نہیں بھیجا جا سکا۔ نمبر چیک کر کے دوبارہ کوشش کریں۔',
     smsDown: 'ابھی موبائل کوڈ نہیں بھیجا جا سکتا۔ اپنی ای میل سے سائن اِن کریں، یا ای میل سے اکاؤنٹ بنائیں۔', smsOff: 'ٹیکسٹ میسج سروس عارضی طور پر بند ہے، اس لیے ابھی موبائل کوڈ نہیں آ سکتا۔ اپنی ای میل سے سائن اِن کریں، یا ای میل سے اکاؤنٹ بنائیں۔', smsDownCreate: 'ای میل سے اکاؤنٹ بنائیں', smsDownLogin: 'اکاؤنٹ ہے؟ اپنی ای میل سے سائن اِن کریں', smsDownNote: 'اگر آپ نے پاسورڈ نہیں بنایا تو «پاسورڈ بھول گئے» منتخب کریں اور اپنی ای میل لکھیں۔', newAcctHint: 'یہ آپ کے موجودہ اکاؤنٹ سے الگ ایک نیا اکاؤنٹ بناتا ہے۔', phoneOnly: 'صرف موبائل نمبر سے رجسٹر کیا تھا؟ ہمیں پیغام بھیجیں، ہم آپ کی ای میل آپ کے اکاؤنٹ سے جوڑ کر آپ کو آپ کی درخواستوں تک واپس لے آئیں گے۔', phoneOnlyBtn: 'سپورٹ سے رابطہ کریں',
     newTitle: 'تسعیرک میں خوش آمدید', newSub: 'یہ نمبر نیا ہے۔ خریدار اکاؤنٹ بنانے کے لیے اپنا نام لکھیں۔', newSubSeller: 'یہ نمبر نیا ہے۔ فروخت کنندہ اکاؤنٹ بنانے کے لیے اپنا نام لکھیں؛ پھر ہم آپ کے کاروبار کے بارے میں تین مختصر سوال پوچھیں گے۔', name: 'نام', nameSeller: 'آپ کا نام',
-    roleTitle: 'آپ تسعیرک کیسے استعمال کریں گے؟', roleSub: 'یہ نمبر نیا ہے۔ جو آپ کے لیے موزوں ہو منتخب کریں:', sell: 'میں بیچتا / بناتا / لگاتا ہوں', sellSub: 'دکان، ورکشاپ یا کاریگر، فیکٹری، آن لائن اسٹور، یا آپ مارکیٹ سے قیمتیں لاتے ہیں۔ خریداروں کی درخواستیں آپ تک پہنچتی ہیں اور آپ قیمت دیتے ہیں۔', buy: 'میں خریدتا ہوں', buySub: 'اپنے گھر، پروجیکٹ یا کمپنی کے لیے۔ قیمتیں منگوائیں اور آفرز کا موازنہ کریں۔', changeRole: 'تبدیل کریں', create: 'اکاؤنٹ بنائیں اور جاری رکھیں',
+    roleTitle: 'آپ تسعیرک کیسے استعمال کریں گے؟', roleSub: 'یہ نمبر نیا ہے۔ جو آپ کے لیے موزوں ہو منتخب کریں:', sell: 'میں بیچتا ہوں', sellSub: 'آپ کی دکان یا کمپنی ہے، آپ کسی دکان میں کام کرتے ہیں، یا آپ مارکیٹ سے قیمتیں لاتے ہیں۔ خریداروں کی درخواستیں آپ تک پہنچتی ہیں اور آپ قیمت دیتے ہیں۔', buy: 'میں خریدتا ہوں', buySub: 'اپنے گھر، پروجیکٹ یا کمپنی کے لیے۔ قیمتیں منگوائیں اور آفرز کا موازنہ کریں۔', changeRole: 'تبدیل کریں', create: 'اکاؤنٹ بنائیں اور جاری رکھیں',
     terms1: 'میں متفق ہوں', terms: 'شرائط', and: 'اور', privacy: 'رازداری کی پالیسی', badName: 'اپنا نام لکھیں۔', needTerms: 'جاری رکھنے کے لیے شرائط اور رازداری کی پالیسی قبول کریں۔',
     useEmail: 'یہ اکاؤنٹ ای میل اور پاسورڈ سے سائن اِن کرتا ہے۔', failed: 'سائن اِن نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
   },
@@ -70,7 +70,7 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
   const { locale } = useTranslation()
   const t = (TX as any)[locale] || TX.ar
   const [step, setStep] = useState<PhoneOtpStep>('phone')
-  // the new number's account: seller («أبيع / أصنع / أركّب») or buyer («أشتري»), chosen on the role cards
+  // the new number's account: seller («أبيع») or buyer («أشتري»), chosen on the role cards
   const [role, setRole] = useState<'seller' | 'buyer' | ''>(defaultRole || (defaultBuyerType ? 'buyer' : ''))
   const [phone, setPhone] = useState('')
   const [e164, setE164] = useState('')
@@ -307,7 +307,7 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
         <button type="submit" disabled={loading} className="btn-orange w-full btn-lg">{loading ? t.creating : t.create}</button>
         {/* a shop owner about to become a buyer switches to a seller account on the spot (round-6 UX-016, owner 2026-11-28) */}
         {!seller && <p className="text-center text-[13px] text-ink-2">
-          {locale === 'en' ? 'Do you sell, make or install?' : locale === 'ur' ? 'کیا آپ بیچتے، بناتے یا لگاتے ہیں؟' : 'تبيع أو تصنع أو تركّب؟'}{' '}
+          {locale === 'en' ? 'Do you sell materials or price them?' : locale === 'ur' ? 'کیا آپ سامان بیچتے ہیں یا اس کی قیمت دیتے ہیں؟' : 'تبيع مواد أو تسعّرها؟'}{' '}
           <button type="button" onClick={() => { setRole('seller'); setError('') }} className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{locale === 'en' ? 'Create a seller account' : locale === 'ur' ? 'فروخت کنندہ اکاؤنٹ بنائیں' : 'أنشئ حساب بائع'}</button>
         </p>}
       </form>

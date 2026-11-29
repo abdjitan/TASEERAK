@@ -310,9 +310,28 @@ export default function OrderDetailPage() {
   // المواد المسعّرة بند-بند. عند الترسية بند-بند نعرض فقط مواد هذا المورد المُرساة عليه،
   // وإلا كل بنود العرض (طلب متعدّد المواد) — تُعرض كأسطر في أمر الشراء والفاتورة.
   const hasAwards = Array.isArray(awards) && awards.length > 0
+  const offerLines: any[] = Array.isArray(offer.item_prices) ? offer.item_prices : []
+  const lineOf = (idx: any) => offerLines.find((e: any) => e.item_index === idx)
+  const reqItem = (idx: any) => (Array.isArray(rfq?.items) && idx != null ? rfq.items[idx] : null)
+  // review 2026-11-29 #4: the quantity is always in the BUYER's unit; the seller's pricing unit (price_unit,
+  // or an older line that stored it in `unit`) is shown next to the unit price, never multiplied by it
+  const unitsOf = (line: any, rIt: any, storedUnit: any) => {
+    const buyerUnit = rIt?.unit || storedUnit || ''
+    const pu = line?.price_unit || (storedUnit && rIt?.unit && storedUnit !== rIt.unit ? storedUnit : '')
+    return { unit: buyerUnit, priceUnit: pu && pu !== buyerUnit ? pu : null }
+  }
+  // review #33: every line shows what the buyer asked for and what the seller offered, whichever way it was chosen
   const ipRaw = hasAwards
-    ? awards.map((a: any) => ({ product_name: a.item_key, sector: rfq?.items?.[a.item_index]?.sector, quantity: a.quantity, unit: a.unit, unit_price: a.unit_price, total: a.total, specification: rfq?.items?.[a.item_index]?.specification, warranty: (Array.isArray(offer.item_prices) ? offer.item_prices : []).find((e: any) => e.item_index === a.item_index)?.warranty, install: installTotalOf((Array.isArray(offer.item_prices) ? offer.item_prices : []).find((e: any) => e.item_index === a.item_index)) }))
-    : (Array.isArray(offer.item_prices) ? offer.item_prices : [])
+    ? awards.map((a: any) => {
+        const e = lineOf(a.item_index), rIt = reqItem(a.item_index)
+        return { product_name: a.item_key, sector: rIt?.sector, quantity: a.quantity, ...unitsOf(e, rIt, a.unit), unit_price: a.unit_price, total: a.total,
+          reqSpec: rIt?.specification || null, offSpec: e?.specification || null, notes: e?.notes || null, warranty: e?.warranty || null,
+          attachment_url: e?.attachment_url || null, attachment_name: e?.attachment_name || null, install: installTotalOf(e) }
+      })
+    : offerLines.map((it: any, i: number) => {
+        const rIt = reqItem(it.item_index ?? i) || (offerLines.length === 1 ? { unit: rfq.unit, specification: rfq.specification } : null)
+        return { ...it, ...unitsOf(it, rIt, it.unit), reqSpec: rIt?.specification || null, offSpec: it.specification || null }
+      })
   // a partial award's delivery/other charges wait for the supplier's confirmation (191): not billed yet
   const extrasPending = !!offer.extras_pending
   const allExtras = Array.isArray(offer.extra_charges) ? offer.extra_charges : []
@@ -334,10 +353,10 @@ export default function OrderDetailPage() {
   const rows: any[] = (ipRaw.length > 0
     ? ipRaw.flatMap((it: any) => {
         const inst = Math.min(Number(it.total) || 0, it.install != null ? Number(it.install) || 0 : installTotalOf(it))
-        const row = { product_name: it.product_name, warranty: it.warranty || null, sector: it.sector, specification: it.specification, notes: it.notes, attachment_url: it.attachment_url, attachment_name: it.attachment_name, quantity: it.quantity, unit: it.unit, unitNet: Number(it.unit_price) > 0 ? toNet(it.unit_price) : null, net: toNet((Number(it.total) || 0) - inst) }
+        const row = { product_name: it.product_name, warranty: it.warranty || null, sector: it.sector, reqSpec: it.reqSpec, offSpec: it.offSpec, notes: it.notes, attachment_url: it.attachment_url, attachment_name: it.attachment_name, quantity: it.quantity, unit: it.unit, priceUnit: it.priceUnit || null, unitNet: Number(it.unit_price) > 0 ? toNet(it.unit_price) : null, net: toNet((Number(it.total) || 0) - inst) }
         return inst > 0 ? [row, { product_name: it.product_name, installOf: it.product_name, sector: it.sector, quantity: '', unit: '', unitNet: null, net: toNet(inst) }] : [row]
       })
-    : [{ product_name: rfq.product_name, sector: rfq.sector, specification: rfq.specification, quantity: rfq.quantity, unit: rfq.unit, unitNet: offer.unit_price ? toNet(offer.unit_price) : null, net: toNet(Math.max(0, (Number(offer.total_price) || 0) - extrasSum)) }])
+    : [{ product_name: rfq.product_name, sector: rfq.sector, reqSpec: rfq.specification, quantity: rfq.quantity, unit: rfq.unit, unitNet: offer.unit_price ? toNet(offer.unit_price) : null, net: toNet(Math.max(0, (Number(offer.total_price) || 0) - extrasSum)) }])
   for (const e of _ex) rows.push({ product_name: e.label || L('Extra charges', 'اضافی چارجز', 'رسوم إضافية'), sector: null, quantity: '', unit: '', unitNet: null, net: toNet(e.amount), isExtra: true })
   const dealNet = rows.reduce((s: number, r: any) => s + (Number(r.net) || 0), 0)
   const dealVat = vatBreak ? dealNet * 0.15 : 0
@@ -379,6 +398,22 @@ export default function OrderDetailPage() {
   const rowName = (it: any) => it.installOf ? `${L('Installation', 'تنصیب', 'تركيب')}: ${pname(it.installOf)}` : it.isExtra ? it.product_name : pname(it.product_name)
   // round-6 UX-099: quantities with thousands separators
   const qtyText = (it: any) => it.quantity === '' || it.quantity == null ? '—' : `${Number.isFinite(Number(it.quantity)) ? Number(it.quantity).toLocaleString('en-US', { maximumFractionDigits: 3 }) : it.quantity} ${getUnitLabelLong(it.unit, locale)}`
+  // review #4: a unit price in the seller's own unit names that unit («50 ر.س / كرتون»)
+  const unitPriceText = (it: any) => `${money(shown(it.unitNet))}${it.priceUnit ? ` / ${getUnitLabelLong(it.priceUnit, locale)}` : ''}`
+  // review #33: requested and offered specs; one line when they are the same or only one exists
+  const specLines = (it: any) => {
+    const req = String(it.reqSpec || '').trim(), off = String(it.offSpec || '').trim(), note = String(it.notes || '').trim()
+    const out: { k: string; label: string; text: string }[] = []
+    if (req && off && req !== off) {
+      out.push({ k: 'req', label: L('Requested:', 'مطلوب:', 'المطلوب:'), text: req })
+      out.push({ k: 'off', label: L('Offered:', 'پیش کردہ:', 'المعروض:'), text: off })
+    } else if (req || off) out.push({ k: 'spec', label: '', text: req || off })
+    if (note && note !== req && note !== off) out.push({ k: 'note', label: '', text: note })
+    return out
+  }
+  const specBlock = (it: any) => specLines(it).map((x) => (
+    <div key={x.k} className="text-xs text-gray-500 mt-0.5">{x.label ? <span className="font-semibold text-gray-600">{x.label} </span> : null}<AutoTr text={x.text} locale={locale} /></div>
+  ))
 
   // the seller's invoice, named by who the seller is (UX-025)
   const independent = isIndependentOffer(offer)
@@ -647,7 +682,7 @@ export default function OrderDetailPage() {
                     <td className="py-4 text-sm text-gray-500">{idx + 1}</td>
                     <td className="py-4">
                       <div className="font-semibold text-gray-900" dir="auto"><AutoTr text={rowName(it)} locale={locale} /></div>
-                      {(it.specification || it.notes) && <div className="text-xs text-gray-500 mt-0.5"><AutoTr text={it.specification || it.notes} locale={locale} /></div>}
+                      {specBlock(it)}
                       {it.warranty && <div className="text-xs text-gray-600 mt-0.5"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} <AutoTr text={it.warranty} locale={locale} /></div>}
                       {it.attachment_url && (
                         <a href={fileHref(it.attachment_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 min-h-[44px] text-xs text-[#8F6820] hover:underline print:hidden"><Glyph e="📎" /> {it.attachment_name || L('Specs file', 'اسپیسیفکیشن فائل', 'ملف المواصفات')}</a>
@@ -655,7 +690,7 @@ export default function OrderDetailPage() {
                     </td>
                     {showSector && <td className="py-4 text-sm text-gray-600">{it.sector ? ((locale !== 'ar' && SECTOR_I18N[locale]?.[it.sector]) || (SECTOR_LABELS as any)[it.sector] || it.sector) : '—'}</td>}
                     <td className="py-4 text-sm text-gray-600">{qtyText(it)}</td>
-                    <td className="py-4 text-sm text-gray-600">{Number(it.unitNet) > 0 ? money(shown(it.unitNet)) : '—'}</td>
+                    <td className="py-4 text-sm text-gray-600">{Number(it.unitNet) > 0 ? unitPriceText(it) : '—'}</td>
                     <td className="py-4 font-bold text-gray-900">{money(shown(it.net))}</td>
                   </tr>
                 ))}
@@ -667,10 +702,10 @@ export default function OrderDetailPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-semibold text-gray-900" dir="auto"><AutoTr text={rowName(it)} locale={locale} /></div>
-                      {(it.specification || it.notes) && <div className="text-xs text-gray-500 mt-0.5"><AutoTr text={it.specification || it.notes} locale={locale} /></div>}
+                      {specBlock(it)}
                       {it.warranty && <div className="text-xs text-gray-600 mt-0.5"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} <AutoTr text={it.warranty} locale={locale} /></div>}
                       <div className="text-sm text-gray-600 mt-0.5">
-                        {qtyText(it)}{Number(it.unitNet) > 0 ? ` × ${money(shown(it.unitNet))}` : ''}
+                        {qtyText(it)}{Number(it.unitNet) > 0 ? (it.priceUnit ? ` · ${unitPriceText(it)}` : ` × ${money(shown(it.unitNet))}`) : ''}
                       </div>
                       {it.attachment_url && (
                         <a href={fileHref(it.attachment_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 min-h-[44px] text-xs text-[#8F6820] hover:underline"><Glyph e="📎" /> {it.attachment_name || L('Specs file', 'اسپیسیفکیشن فائل', 'ملف المواصفات')}</a>

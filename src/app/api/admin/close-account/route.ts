@@ -13,6 +13,10 @@ export async function POST(req: Request) {
   const { userId } = await req.json().catch(() => ({}))
   if (typeof userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(userId) || userId === user.id) return NextResponse.json({ error: 'bad_request' }, { status: 400 })
 
+  // Never close an admin account from here (review #25; migration 309 refuses it in the RPC too).
+  const { data: target } = await createAdminSupabaseClient().from('profiles').select('role').eq('id', userId).maybeSingle()
+  if ((target as any)?.role === 'admin') return NextResponse.json({ error: 'admin_target' }, { status: 403 })
+
   const { error } = await supabase.rpc('admin_close_account', { p_user: userId })
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
 

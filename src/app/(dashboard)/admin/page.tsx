@@ -54,6 +54,8 @@ export default function AdminPanel() {
   const [projects, setProjects] = useState<any[]>([])
   const [projectItems, setProjectItems] = useState<any[]>([])
   const [emails, setEmails] = useState<any>({}) // { [userId]: { email, phone, last_sign_in_at, ... } }
+  // a closed account (profiles.closed_at, migration 309; or the deleted.invalid sign-in address) stays closed (review #2)
+  const isClosedAccount = (u: any) => !!u?.closed_at || /@deleted\.invalid$/i.test(String(emails[u?.id]?.email || ''))
   const [support, setSupport] = useState<any[]>([]) // all support_messages (admin reads all)
   const [objections, setObjections] = useState<any[]>([]) // cr_objections (fake-account reports)
   const [changeReqs, setChangeReqs] = useState<any[]>([]) // profile_change_requests (name/classification)
@@ -292,7 +294,7 @@ export default function AdminPanel() {
   function exportCSV() {
     const rows = filtered.map((u: any) => ({
       الاسم: u.company_name_ar || '', 'الاسم (EN)': u.company_name_en || '',
-      النوع: u.role === 'contractor' ? 'مشتري' : 'مورد',
+      النوع: u.role === 'contractor' ? 'مشتري' : u.role === 'admin' ? 'إدارة' : 'مورد',
       البريد: emails[u.id]?.email || '', الجوال: u.phone || '',
       المنطقة: u.region || '', المدينة: u.city || '',
       'السجل التجاري': u.commercial_registration || '', 'الرقم الضريبي': u.vat_number || '',
@@ -1288,7 +1290,7 @@ export default function AdminPanel() {
                       {u.company_name_en && <div className="text-xs text-gray-400">{u.company_name_en}</div>}
                       <div className="flex items-center gap-3 mt-1 flex-wrap">
                         <span className={`badge text-xs ${u.role === 'contractor' ? 'badge-navy' : 'badge-gray'}`}>
-                          {u.role === 'contractor' ? 'مشتري' : 'مورد'}
+                          {u.role === 'contractor' ? 'مشتري' : u.role === 'admin' ? 'إدارة' : 'مورد'}
                         </span>
                         {u.role === 'contractor' && u.contractor_grade && (
                           <span className="badge text-xs bg-[#0B2438]/10 text-[#0B2438]">درجة {u.contractor_grade}</span>
@@ -1352,7 +1354,8 @@ export default function AdminPanel() {
                         {u.rating_count > 0 && <span><Glyph e="⭐" /> {Number(u.rating_avg).toFixed(1)} ({u.rating_count} تقييم)</span>}
                         {u.cr_expiry_date && <span><Glyph e="📅" /> انتهاء السجل: {dt(u.cr_expiry_date)}</span>}
                         {u.commercial_registration && <span dir="ltr"><Glyph e="📋" /> CR: {u.commercial_registration}</span>}
-                        {u.is_active === false && <span className="text-red-700 font-semibold"><Glyph e="⛔" /> حساب غير نشط</span>}
+                        {isClosedAccount(u) ? <span className="text-gray-700 font-semibold">مغلق نهائياً</span>
+                          : u.is_active === false && <span className="text-red-700 font-semibold"><Glyph e="⛔" /> حساب غير نشط</span>}
                         {suspendedUntil(u) && <span className="text-red-700 font-semibold"><Glyph e="⛔" /> موقوف حتى {dt(suspendedUntil(u))}</span>}
                       </div>
                       {u.cr_url && !String(u.cr_url).startsWith('http') && u.verification_status !== 'verified' && (
@@ -1414,39 +1417,32 @@ export default function AdminPanel() {
                     {u.role === 'supplier' && (
                       <select
                         value={u.provider_type || 'company'}
+                        disabled={isClosedAccount(u)}
                         onChange={async (e) => {
                           const v = e.target.value
-                          if (!(await askConfirm('تغيير نوع حساب هذا البائع؟ تتغيّر فئته وما يظهر له تبعاً لذلك.', { okLabel: 'تغيير النوع' }))) return
+                          if (!(await askConfirm('تغيير نوع حساب هذا البائع؟ تتغيّر فئته وما يظهر له تبعاً لذلك، ويُبلَّغ بالتغيير.', { okLabel: 'تغيير النوع' }))) return
                           const supabase = createClient()
-                          const { error } = await supabase.from('profiles').update({ provider_type: v }).eq('id', u.id)
+                          // review #29: through admin_set_seller_kind (migration 309: audit log, notice to the seller,
+                          // a pending kind request is closed), never a direct provider_type update
+                          const independent = v === 'individual'
+                          const { error } = await supabase.rpc('admin_set_seller_kind', {
+                            p_user: u.id, p_kind: independent ? 'independent' : 'company', p_activity: independent || v === 'company' ? null : v, p_note: null,
+                          })
                           setMsg(error ? 'تعذّر تغيير النوع: ' + error.message : '✓ تم تغيير نوع الحساب'); setTimeout(() => setMsg(''), 4000)
                           await loadData()
                         }}
                         title="نوع الحساب (الفئة تُحسب تلقائياً من النوع والتوثيق)"
-                        className="text-xs border border-[#0B2438]/20 text-[#0B2438] bg-[#0B2438]/5 rounded-lg px-2 py-1.5 cursor-pointer">
+                        className="text-xs border border-[#0B2438]/20 text-[#0B2438] bg-[#0B2438]/5 rounded-lg px-2 py-1.5 cursor-pointer disabled:opacity-50">
+                        {/* review #46: an old value (broker, price_agent, workshop, online_store, dealer) shows as itself */}
+                        {u.provider_type && u.provider_type !== 'individual' && u.provider_type !== 'company' && !COMPANY_ACTIVITIES.some(a => a.k === u.provider_type) &&
+                          <option value={u.provider_type} disabled>{u.provider_type} (نوع قديم)</option>}
                         <option value="individual">وسيط تسعير (فرد)</option>
                         <option value="company">شركة (النشاط غير محدد)</option>
                         {COMPANY_ACTIVITIES.map(a => <option key={a.k} value={a.k}>{a.ar}</option>)}
                       </select>
                     )}
 
-                    {/* Subscription plan — manual activation (until a payment gateway is wired) */}
-                    {FEATURES.subscription && u.role === 'supplier' && (
-                      <select
-                        value={u.subscription_plan || 'free'}
-                        onChange={async (e) => {
-                          const months = e.target.value === 'free' ? 0 : Number(prompt('عدد أشهر الاشتراك؟', '1') || '1')
-                          const supabase = createClient()
-                          await supabase.rpc('admin_set_subscription', { p_user_id: u.id, p_plan: e.target.value, p_months: months })
-                          await loadData()
-                        }}
-                        title={u.subscription_expires_at ? `حتى ${new Date(u.subscription_expires_at).toLocaleDateString('ar-SA-u-ca-gregory-nu-latn')}` : ''}
-                        className="text-xs border border-amber-200 text-amber-700 bg-amber-50 rounded-lg px-2 py-1.5 cursor-pointer">
-                        <option value="free">مجاني</option>
-                        <option value="professional">احترافي</option>
-                        <option value="premium">بريميوم</option>
-                      </select>
-                    )}
+                    {/* review #49: the manual subscription select was removed (admin_set_subscription does not exist) */}
 
                     {/* Contractor Grade Selector */}
                     {u.role === 'contractor' && u.verification_status === 'verified' && (
@@ -1484,12 +1480,12 @@ export default function AdminPanel() {
                         ✕ رفض
                       </button>
                     )}
-                    {/* Admin: change this account's password */}
-                    <button type="button"
+                    {/* Admin: change this account's password (never on a closed or admin account, review #2) */}
+                    {!isClosedAccount(u) && u.role !== 'admin' && <button type="button"
                       onClick={() => { setPwModal({ id: u.id, name: u.company_name_ar, email: emails[u.id]?.email }); setPwValue(''); setPwConfirm(''); setPwMsg('') }}
                       className="text-xs px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition-all">
                       <Glyph e="🔑" /> كلمة المرور
-                    </button>
+                    </button>}
                   </div>
                 </div>
 

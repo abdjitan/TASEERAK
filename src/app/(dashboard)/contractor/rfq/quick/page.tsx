@@ -32,6 +32,8 @@ import { isInstallable } from '@/lib/installation'
 import { qtyQuestion } from '@/lib/qtyQuestion'
 import { useEnsureVerified } from '@/components/shared/VerifyGate'
 import { askConfirm } from '@/lib/askConfirm'
+import { BUYER_PHONE_LOGIN } from '@/lib/features'
+import { firebaseReady } from '@/lib/firebaseConfig'
 import { canUseProjects } from '@/lib/plans'
 import QuantityCalc, { calcSupported } from '@/components/buyer/QuantityCalc'
 import { nearestSaCity } from '@/lib/saCityCoords'
@@ -570,13 +572,19 @@ export default function QuickRequestPage() {
   // any device. Files still on this device are not uploaded here; attachments of an earlier request (links) are kept.
   // a visitor: the list stays on this device; the account is created at the moment of sending (round-4 UX-056)
   async function askToSignUp() {
-    const ok = await askConfirm(L('Create your account with your mobile number to send the request. You will not lose your list.', 'درخواست بھیجنے کے لیے اپنے موبائل نمبر سے اکاؤنٹ بنائیں۔ آپ کی فہرست محفوظ رہے گی۔', 'أنشئ حسابك برقم جوالك لإرسال الطلب، ولن تفقد قائمتك.'))
+    // #13: the phone sign-in on /login (BUYER_PHONE_LOGIN), with guest=1 so login says the list is kept; the
+    // email form only when the phone sign-in is off, and then the copy does not promise a mobile number
+    const viaPhone = BUYER_PHONE_LOGIN && firebaseReady()
+    const ok = await askConfirm(viaPhone
+      ? L('Create your account with your mobile number to send the request. You will not lose your list.', 'درخواست بھیجنے کے لیے اپنے موبائل نمبر سے اکاؤنٹ بنائیں۔ آپ کی فہرست محفوظ رہے گی۔', 'أنشئ حسابك برقم جوالك لإرسال الطلب، ولن تفقد قائمتك.')
+      : L('Create your free account to send the request. You will not lose your list.', 'درخواست بھیجنے کے لیے اپنا مفت اکاؤنٹ بنائیں۔ آپ کی فہرست محفوظ رہے گی۔', 'أنشئ حسابك المجاني لإرسال الطلب، ولن تفقد قائمتك.'))
     if (!ok) return
     saveLocalDraft(GUEST_KEY, {
       text, lines, region, city, hours, needDays, notes, pickup, geo, address,
       photos: photos.map(p => ({ id: p.id, name: p.file.name, type: p.file.type, status: p.status, share: p.share, confidence: p.confidence, localName: p.localName })),
     })
-    window.location.href = '/register?next=' + encodeURIComponent('/contractor/rfq/quick')
+    const next = encodeURIComponent('/contractor/rfq/quick?guest=1')
+    window.location.href = viaPhone ? '/login?m=phone&next=' + next : '/register?next=' + next
   }
 
   async function saveDraft(template: boolean) {

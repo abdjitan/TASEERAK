@@ -13,7 +13,7 @@ export default function ResetLinkButton({ userId }: { userId: string }) {
     const r = await fetch('/api/admin/reset-link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId }) })
     const j = await r.json().catch(() => ({}))
     setBusy(false)
-    if (!r.ok || !j?.link) { setMsg(j?.error === 'no_email' ? 'لا يوجد بريد إلكتروني لهذا الحساب، فهو يدخل برقم الجوال ولا يحتاج كلمة مرور.' : 'تعذّر إنشاء الرابط: ' + (j?.error || r.status)); return }
+    if (!r.ok || !j?.link) { setMsg(j?.error === 'no_email' ? 'لا يوجد بريد إلكتروني لهذا الحساب، فهو يدخل برقم الجوال ولا يحتاج كلمة مرور.' : j?.error === 'closed' ? 'الحساب مغلق نهائياً.' : j?.error === 'admin_target' ? 'لا يُنشأ رابط لحساب إدارة.' : 'تعذّر إنشاء الرابط: ' + (j?.error || r.status)); return }
     setLink(j.link)
   }
   async function copy() { try { await navigator.clipboard.writeText(link); setCopied(true) } catch { setCopied(false) } }

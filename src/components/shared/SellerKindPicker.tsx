@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { SELLER_KINDS, COMPANY_ACTIVITIES, sellerKindOf, tierLabel, type SellerKind } from '@/lib/sellers'
+import { SELLER_KINDS, COMPANY_ACTIVITIES, sellerKindOf, tierLabel, hasCompanyActivity, activityLabel, type SellerKind } from '@/lib/sellers'
 import SellerIcon from '@/components/shared/SellerIcon'
 import { askConfirm } from '@/lib/askConfirm'
 import KindChangeRequest, { KindRequestStatus, useLatestKindRequest } from '@/components/shared/KindChangeRequest'
@@ -116,7 +116,9 @@ export default function SellerKindPicker({ providerType, supplierTier, locale, o
         <div>
           <p id="skp-activity" className="text-xs font-bold text-gray-600 mb-1.5">{L('What is your main activity?', 'آپ کی بنیادی سرگرمی کیا ہے؟', 'ما نشاطك الرئيسي؟')} *</p>
           {/* UX-038: the star is enforced: the generic «company» has no activity yet */}
-          {!COMPANY_ACTIVITIES.some(a => a.k === ptype) && <p className="text-[12px] font-semibold text-[#8F6820] mb-1.5">{L('Required: choose one to finish your profile.', 'ضروری: پروفائل مکمل کرنے کے لیے ایک منتخب کریں۔', 'مطلوب: اختر نشاطاً لإكمال ملفك.')}</p>}
+          {/* #23: a legacy activity (dealer, workshop, online store) is known: shown as saved, not «required» */}
+          {!COMPANY_ACTIVITIES.some(a => a.k === ptype) && hasCompanyActivity(ptype) && <p className="text-[12px] text-gray-600 mb-1.5">{L('Saved now: ', 'ابھی محفوظ: ', 'المحفوظ حالياً: ')}<b className="text-navy">{activityLabel(ptype, locale)}</b></p>}
+          {!hasCompanyActivity(ptype) && <p className="text-[12px] font-semibold text-[#8F6820] mb-1.5">{L('Required: choose one to finish your profile.', 'ضروری: پروفائل مکمل کرنے کے لیے ایک منتخب کریں۔', 'مطلوب: اختر نشاطاً لإكمال ملفك.')}</p>}
           <div className="flex flex-wrap gap-2" role="group" aria-labelledby="skp-activity">
             {COMPANY_ACTIVITIES.map(a => {
               const on = ptype === a.k

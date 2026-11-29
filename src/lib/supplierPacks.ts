@@ -121,7 +121,7 @@ export const SUPPLIER_PACKS: SupplierPack[] = [
     specialties: { civil: ['turf', 'irrigation', 'fountains', 'hardscape', 'planters', 'fencing', 'drainage', 'playground'] },
   },
   {
-    id: 'furniture', icon: '🛋', ar: 'أثاث وورش نجارة', en: 'Furniture & joinery workshops', ur: 'فرنیچر اور بڑھئی ورکشاپ',
+    id: 'furniture', icon: '🛋', ar: 'أثاث ونجارة', en: 'Furniture & joinery', ur: 'فرنیچر اور بڑھئی کا سامان',
     hint: { ar: 'أثاث حسب الطلب، مطابخ، خزائن، تنجيد، ستائر', en: 'Custom furniture, kitchens, wardrobes, upholstery, curtains', ur: 'آرڈر پر فرنیچر، کچن، الماریاں، پردے' },
     specialties: {
       architectural: ['custom_furniture', 'fitted_furniture', 'millwork', 'curtains', 'wood_doors'],
@@ -283,7 +283,7 @@ export const SHOP_TYPES: ShopType[] = [
     specialties: packSpecs('general_building'),
   },
   {
-    id: 'carpentry', line: 'sofa', ar: 'ورشة نجارة وأثاث', en: 'Carpentry & furniture workshop', ur: 'بڑھئی اور فرنیچر ورکشاپ',
+    id: 'carpentry', line: 'sofa', ar: 'أثاث وأبواب خشب', en: 'Furniture & wood doors', ur: 'فرنیچر اور لکڑی کے دروازے', // goods, not a workshop (#43; workshops are not a feature)
     hint: { ar: 'أثاث حسب الطلب، خزائن، أبواب خشب، ستائر', en: 'Custom furniture, wardrobes, wood doors, curtains', ur: 'آرڈر پر فرنیچر، الماریاں، لکڑی کے دروازے' },
     specialties: packSpecs('furniture'),
   },

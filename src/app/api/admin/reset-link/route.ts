@@ -16,9 +16,15 @@ export async function POST(req: Request) {
   if (typeof userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(userId)) return NextResponse.json({ error: 'bad_request' }, { status: 400 })
 
   const admin = createAdminSupabaseClient()
+  // Never on an admin account (review #25) nor on a closed one (review #2: profiles.closed_at, migration 309,
+  // or the deleted.invalid address of accounts closed before it).
+  const { data: p } = await admin.from('profiles').select('*').eq('id', userId).maybeSingle()
+  if ((p as any)?.role === 'admin') return NextResponse.json({ error: 'admin_target' }, { status: 403 })
   const { data: u, error: uErr } = await admin.auth.admin.getUserById(userId)
   const email = u?.user?.email
-  if (uErr || !email) return NextResponse.json({ error: 'no_email' }, { status: 400 })
+  if ((p as any)?.closed_at || /@deleted.invalid$/i.test(email || '')) return NextResponse.json({ error: 'closed' }, { status: 403 })
+  // A phone sign-up's placeholder address (@phone.taseerak.com) has no mailbox: same as no e-mail (review #26).
+  if (uErr || !email || /@phone.taseerak.com$/i.test(email)) return NextResponse.json({ error: 'no_email' }, { status: 400 })
 
   const { data, error } = await admin.auth.admin.generateLink({ type: 'recovery', email })
   const hashed = (data as any)?.properties?.hashed_token

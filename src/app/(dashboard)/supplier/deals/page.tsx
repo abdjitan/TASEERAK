@@ -37,7 +37,8 @@ function supplierNextAction(d: any, locale: string): string | null {
   if (d.payment_status === 'paid' && !d.payment_confirmed_at) return L('Confirm the payment', 'رقم ملنے کی تصدیق کریں', 'أكّد استلام المبلغ')
   // the deal page opens «تأكيد التسليم» only once supplier_invoice_url is set (DealProtection), so test that field
   if (!d.supplier_invoice_url && !d.supplier_delivered_at && !d.received_at) return L('Upload the invoice', 'انوائس اپ لوڈ کریں', 'ارفع الفاتورة')
-  if (!d.supplier_delivered_at) return L('Confirm delivery', 'ڈیلیوری کی تصدیق کریں', 'أكّد التسليم')
+  // a pickup deal (rfqs.delivery_required === false): the seller confirms the order is ready, not a delivery (review #10)
+  if (!d.supplier_delivered_at) return d.rfq?.delivery_required === false ? L('Confirm the order is ready', 'آرڈر تیار ہونے کی تصدیق کریں', 'أكّد تجهيز الطلب') : L('Confirm delivery', 'ڈیلیوری کی تصدیق کریں', 'أكّد التسليم')
   return L('Open the deal', 'ڈیل کھولیں', 'افتح الصفقة')
 }
 const statementNo = (d: any) => (d?.invoice_number || '').replace(/^INV-/, 'ST-') || (d?.id ? `ST-${String(d.id).slice(0, 8).toUpperCase()}` : '')
@@ -73,7 +74,7 @@ export default function SupplierDealsPage() {
       Promise.resolve(supabase.from('profiles').select('supplier_tier, provider_type').eq('id', actId).maybeSingle()).then(({ data: sp }: any) => { if (sp) setSellerInfo(sp) }, () => {})
       const { data, error } = await supabase
         .from('offers')
-        .select('*, rfq:rfqs(id, product_name, ref_no, items, created_at, contractor:profiles!contractor_id(company_name_ar, full_name))')
+        .select('*, rfq:rfqs(id, product_name, ref_no, items, created_at, delivery_required, contractor:profiles!contractor_id(company_name_ar, full_name))')
         .eq('supplier_id', actId)
         .eq('status', 'accepted')
         .order('accepted_at', { ascending: false })
@@ -142,7 +143,7 @@ export default function SupplierDealsPage() {
   const dloc = locale === 'en' ? 'en-GB' : locale === 'ur' ? 'ur-PK-u-nu-latn' : 'ar-SA-u-ca-gregory-nu-latn'
 
   return (
-    <AppShell title={L('My offers and deals', 'میری آفرز اور ڈیلز', 'عروضي وصفقاتي')} nav={getNav('supplier', locale, '/supplier/deals', { providerType: isMember ? null : sellerInfo?.provider_type })} dir={dir}>
+    <AppShell title={L('My offers and deals', 'میری آفرز اور ڈیلز', 'عروضي وصفقاتي')} nav={getNav('supplier', locale, '/supplier/deals')} dir={dir}>
       <div className="max-w-4xl mx-auto">
         <h1 className="sr-only">{L('My offers and deals', 'میری آفرز اور ڈیلز', 'عروضي وصفقاتي')}</h1>
         {/* «عروضي وصفقاتي» (owner 2026-10-17, same as the app): offers waiting for the buyer live on the home list */}
@@ -229,9 +230,9 @@ export default function SupplierDealsPage() {
                       {isMember ? memberLabel(d) : st.label}
                     </div>
                     {late ? (
-                      <div className="mt-1 inline-flex items-center gap-1 text-[12px] font-bold text-warn-text bg-warn-bg border border-warn-border rounded-full px-2 py-0.5"><Glyph e="⚠" /> {L('Past the delivery date', 'ڈیلیوری کی تاریخ گزر گئی', 'متأخر عن موعد التوصيل')}{due ? ` · ${due.toLocaleDateString(dloc, { day: 'numeric', month: 'long', timeZone: 'Asia/Riyadh' })}` : ''}</div>
+                      <div className="mt-1 inline-flex items-center gap-1 text-[12px] font-bold text-warn-text bg-warn-bg border border-warn-border rounded-full px-2 py-0.5"><Glyph e="⚠" /> {d.rfq?.delivery_required === false ? L('Past the ready-for-pickup date', 'وصولی کے لیے تیاری کی تاریخ گزر گئی', 'متأخر عن موعد تجهيز الطلب') : L('Past the delivery date', 'ڈیلیوری کی تاریخ گزر گئی', 'متأخر عن موعد التوصيل')}{due ? ` · ${due.toLocaleDateString(dloc, { day: 'numeric', month: 'long', timeZone: 'Asia/Riyadh' })}` : ''}</div>
                     ) : due && !d.supplier_delivered_at && !d.received_at ? (
-                      <div className="mt-1 text-[12px] text-gray-600">{L('Delivery date:', 'ڈیلیوری کی تاریخ:', 'موعد التوصيل:')} {due.toLocaleDateString(dloc, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Riyadh' })}</div>
+                      <div className="mt-1 text-[12px] text-gray-600">{d.rfq?.delivery_required === false ? L('Ready for pickup by:', 'وصولی کے لیے تیاری کی تاریخ:', 'موعد تجهيز الطلب للاستلام:') : L('Delivery date:', 'ڈیلیوری کی تاریخ:', 'موعد التوصيل:')} {due.toLocaleDateString(dloc, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Riyadh' })}</div>
                     ) : null}
                     {/* round-5 UX-178: the statement number as the deal page prints it */}
                     <div className="text-[12px] text-gray-500 mt-0.5">{L('Statement no.:', 'بیان نمبر:', 'رقم البيان:')} <span className="font-mono" dir="ltr">{statementNo(d)}</span></div>

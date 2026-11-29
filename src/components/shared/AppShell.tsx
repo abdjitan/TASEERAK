@@ -12,7 +12,7 @@ import { useTranslation } from '@/i18n'
 import { clearAllLocalDrafts } from '@/lib/localDraft'
 import NavIcon from '@/components/shared/NavIcon'
 import Glyph from '@/components/shared/Glyph'
-import { storedSellerKind } from '@/lib/sellers'
+import { storedSellerKind, sellerKindOf, rememberSellerKind } from '@/lib/sellers'
 import { claimPendingRef } from '@/lib/referral'
 import { realtimeTopic } from '@/lib/realtimeTopic'
 import PhoneVerifyBanner from '@/components/shared/PhoneVerifyBanner'
@@ -37,17 +37,25 @@ const unreadCache = { uid: '', n: 0, at: 0 }
 const lastSeenTouch = { at: 0 }
 // Shell state read from this device (folded sidebar, seller kind, buyer type), kept for the whole visit
 // so a page change does not make the sidebar jump or the menu items flash (UX-098). ready = read once.
-const shellCache: { ready: boolean; collapsed: boolean; kind: string | null; buyerType: string | null; typeSynced?: boolean; card?: ShellCard | null } = { ready: false, collapsed: false, kind: null, buyerType: null }
+const shellCache: { ready: boolean; collapsed: boolean; kind: string | null; buyerType: string | null; typeSynced?: boolean; card?: ShellCard | null; seller?: SellerShell | null; sellerAt?: number } = { ready: false, collapsed: false, kind: null, buyerType: null }
+// The seller's provider_type, read once per visit from the profile of acting_uid() and kept per device (with the
+// account id), so every supplier page shows the same menu (review 2026-11-29 #17): a single shop
+// (provider_type 'retail_shop') has no «فروع الشركة» / «فريق العمل», an independent seller reads «ما أسعّره».
+// member = a company team member (acting for the company): the generic menu.
+type SellerShell = { uid: string; pt: string | null; member: boolean }
+const SELLER_KEY = 'tsk_shell_seller1'
 // The user card (name, meta line, verified) is remembered across pages: most pages do not pass it,
 // and the card used to vanish on them (round-4 UX-146). Kept per device for the next visit too.
 type ShellCard = { company: string; meta?: string; verified?: boolean; uid?: string }
 const CARD_KEY = 'tsk_shell_card2' // v2: tied to the account (uid), so another account's name never shows (owner 2026-11-28)
 /** Forget the remembered user card (on sign-out, so the next account on this device never sees it). */
-export function clearShellCard() { shellCache.card = null; try { localStorage.removeItem(CARD_KEY) } catch {} }
+export function clearShellCard() { shellCache.card = null; shellCache.seller = null; shellCache.sellerAt = 0; try { localStorage.removeItem(CARD_KEY); localStorage.removeItem(SELLER_KEY) } catch {} }
 
 // mobile: رتبة العنصر في شريط التنقّل السفلي (١–٤) — العناصر بلا رتبة تبقى في «المزيد»
 // only: 'company' = hidden for an independent seller; 'business' = hidden for a home buyer («لبيتي»).
-export type ShellNavItem = { href: string; label: string; icon: ReactNode; active?: boolean; section?: string; badge?: number | string; mobile?: number; mobileLabel?: string; only?: 'company' | 'business' }
+// notSingleShop: hidden for a single shop (provider_type 'retail_shop'), except on that page itself.
+// independentLabel: the label an independent seller reads instead (e.g. «ما أسعّره» for «ما أبيعه»).
+export type ShellNavItem = { href: string; label: string; icon: ReactNode; active?: boolean; section?: string; badge?: number | string; mobile?: number; mobileLabel?: string; only?: 'company' | 'business'; notSingleShop?: boolean; independentLabel?: string }
 
 // Shared dashboard shell — navy gradient sidebar (244px) + frosted topbar +
 // off-canvas drawer on mobile. Pages pass their own nav items + header actions.
@@ -121,7 +129,22 @@ export default function AppShell({
     const full = pathname + (typeof window !== 'undefined' ? window.location.search : '')
     createClient().rpc('mark_notifications_read_for_url', { p_path: pathname, p_full: full }).then(() => {}, () => {})
   }, [pathname])
-  const nav = navIn.filter(n => !(n.only && !typeReady) && !(n.only === 'company' && kind === 'independent') && !(n.only === 'business' && buyerType === 'individual'))
+  // the seller profile (see SellerShell): from the visit cache, else from this device after mount
+  const [seller, setSeller] = useState<SellerShell | null>(shellCache.seller || null)
+  useEffect(() => {
+    if (shellCache.seller) return
+    try { const v = JSON.parse(localStorage.getItem(SELLER_KEY) || 'null'); if (v && typeof v.uid === 'string') { shellCache.seller = v; setSeller(v) } } catch {}
+  }, [])
+  const ownSeller = seller && !seller.member ? seller : null
+  const sellerPt = ownSeller?.pt || ''
+  const independent = sellerPt ? sellerKindOf(sellerPt) === 'independent' : kind === 'independent'
+  const singleShop = sellerPt === 'retail_shop'
+  // single-shop items wait until the seller is known, so they never flash in and out (UX-098)
+  const sellerKnown = !!seller
+  const nav = navIn
+    .filter(n => !(n.only && !typeReady) && !(n.only === 'company' && independent) && !(n.only === 'business' && buyerType === 'individual'))
+    .filter(n => !n.notSingleShop || n.active || (sellerKnown && !singleShop))
+    .map(({ notSingleShop, independentLabel, ...n }) => (independent && independentLabel ? { ...n, label: independentLabel } : n))
   // Remember which menu this device shows, so PageLoader can draw the same frame on shared pages
   // (messages, settings…) while their data loads. Key = ROLE_HINT_KEY in PageLoader.
   const roleHint = navIn.some(n => n.href.startsWith('/admin')) ? 'admin'
@@ -174,6 +197,23 @@ export default function AppShell({
     createClient().auth.getSession().then(({ data: { session } }) => { if (!gone) setSessionUid(session?.user?.id) }, () => {})
     return () => { gone = true }
   }, [userId])
+  // the seller's provider_type (acting_uid's profile), re-read at most every 2 minutes so a kind change shows soon
+  useEffect(() => {
+    if (!sessionUid || roleHint !== 'supplier') return
+    if (shellCache.seller && shellCache.seller.uid !== sessionUid) { shellCache.seller = null; setSeller(null); try { localStorage.removeItem(SELLER_KEY) } catch {} }
+    if (shellCache.seller && shellCache.sellerAt && Date.now() - shellCache.sellerAt < 120000) return
+    shellCache.sellerAt = Date.now()
+    const sb = createClient()
+    Promise.resolve(sb.rpc('acting_uid')).then(async ({ data: act }: any) => {
+      const actId: string = (act as any) || sessionUid
+      const { data: p }: any = await sb.from('profiles').select('provider_type').eq('id', actId).maybeSingle()
+      if (!p) { shellCache.sellerAt = 0; return }
+      const v: SellerShell = { uid: sessionUid, pt: p.provider_type || null, member: actId !== sessionUid }
+      shellCache.seller = v; setSeller(v)
+      try { localStorage.setItem(SELLER_KEY, JSON.stringify(v)) } catch {}
+      if (!v.member && v.pt) { const k = sellerKindOf(v.pt); if (k !== storedSellerKind()) { rememberSellerKind(k); shellCache.kind = k; setKind(k) } }
+    }).catch(() => { shellCache.sellerAt = 0 })
+  }, [sessionUid, roleHint, pathname])
   // The home/business mode lived only in this device's storage: a deal link opened on a new device
   // showed «RFQ-1045» and business warnings to a home buyer. Read buyer_type from the profile once per
   // session on buyer pages and remember it (UX-068).

@@ -1,5 +1,5 @@
 // حالة الصفقة بعد القبول — مرحلة موحّدة تُعرض للمقاول في قائمة العروض وصفحة التفاصيل.
-// المراحل الأربع: 1) قبول العرض · 2) تسليم المورد · 3) استلام المقاول · 4) الدفع.
+// المراحل الأربع: 1) قبول العرض · 2) تسليم المورد (أو تجهيز الطلب للاستلام) · 3) استلام المقاول · 4) الدفع.
 // المصدر: حقول جدول offers (accepted_at, supplier_delivered_at, received_at, payment_status, payment_confirmed_at, dispute_status).
 
 export type DealStage = {
@@ -74,10 +74,27 @@ const LABELS: Record<string, { buyer: [string, string, string]; supplier: [strin
   advance_due: { buyer: ['بانتظار دفعتك المقدّمة، ثم يسلّم المورد', 'Waiting for your advance payment, then the supplier delivers', 'آپ کی پیشگی ادائیگی کا انتظار، پھر سپلائر سامان دے گا'], supplier: ['بانتظار دفعة المشتري المقدّمة، ثم تسلّم البضاعة', 'Waiting for the buyer’s advance payment, then you deliver', 'خریدار کی پیشگی ادائیگی کا انتظار، پھر آپ سامان دیں'] },
   closed: { buyer: ['أُلغيت الصفقة', 'Deal cancelled', 'ڈیل منسوخ'], supplier: ['أُلغيت الصفقة', 'Deal cancelled', 'ڈیل منسوخ'] },
 }
-function lbl(k: string, who: Who, locale: string) { const t = LABELS[k][who]; return locale === 'en' ? t[1] : locale === 'ur' ? t[2] : t[0] }
+// review 2026-11-29 #11: a pickup request (rfq.delivery_required === false) has no delivery: the supplier gets the
+// order ready and the buyer collects it, the same words as the deal steps (DealProtection).
+const LABELS_PICKUP: Record<string, { buyer: [string, string, string]; supplier: [string, string, string] }> = {
+  delivered: { buyer: ['جهّز المورد الطلب — استلمه وأكّد الاستلام', 'The supplier has the order ready — collect it and confirm', 'سپلائر نے آرڈر تیار کر دیا — وصول کریں اور تصدیق کریں'], supplier: ['جهّزتَ الطلب للاستلام — بانتظار استلام المشتري وتأكيده', 'The order is ready for pickup — waiting for the buyer to collect and confirm', 'آپ نے آرڈر تیار کر دیا — خریدار کے وصول کرنے اور تصدیق کا انتظار'] },
+  accepted: { buyer: ['تمّ اختيار العرض — بانتظار تجهيز المورد للطلب', 'Offer chosen — waiting for the supplier to get the order ready', 'آفر منتخب ہو گئی — سپلائر کے آرڈر تیار کرنے کا انتظار'], supplier: ['اختارك المشتري: ارفع الفاتورة، ثم جهّز الطلب للاستلام', 'The buyer chose you: upload the invoice, then get the order ready for pickup', 'خریدار نے آپ کو منتخب کیا: انوائس اپ لوڈ کریں، پھر آرڈر وصولی کے لیے تیار کریں'] },
+  advance_due: { buyer: ['بانتظار دفعتك المقدّمة، ثم يجهّز المورد الطلب', 'Waiting for your advance payment, then the supplier gets the order ready', 'آپ کی پیشگی ادائیگی کا انتظار، پھر سپلائر آرڈر تیار کرے گا'], supplier: ['بانتظار دفعة المشتري المقدّمة، ثم تجهّز الطلب للاستلام', 'Waiting for the buyer’s advance payment, then you get the order ready', 'خریدار کی پیشگی ادائیگی کا انتظار، پھر آپ آرڈر تیار کریں'] },
+}
+const SHORT_PICKUP: Record<string, { buyer: [string, string, string]; supplier: [string, string, string] }> = {
+  delivered: { buyer: ['استلم الطلب وأكّد', 'Collect and confirm', 'وصول کریں اور تصدیق کریں'], supplier: ['بانتظار استلام المشتري', 'Waiting for the buyer to collect', 'خریدار کے وصول کرنے کا انتظار'] },
+  accepted: { buyer: ['بانتظار تجهيز المورد', 'Waiting for the order to be ready', 'آرڈر تیار ہونے کا انتظار'], supplier: ['جهّز الطلب للاستلام', 'Get the order ready', 'آرڈر تیار کریں'] },
+}
+/** A pickup deal: the caller's flag, or rfq.delivery_required === false when the offer row carries it (joined rfq). */
+export function isPickupDeal(offer: any): boolean {
+  return offer?.pickup === true || offer?.delivery_required === false || offer?.rfq?.delivery_required === false || offer?.rfqs?.delivery_required === false
+}
+let PICK_CTX = false // set for the duration of one dealStage call
+function lbl(k: string, who: Who, locale: string) { const t = (PICK_CTX && LABELS_PICKUP[k]) ? LABELS_PICKUP[k][who] : LABELS[k][who]; return locale === 'en' ? t[1] : locale === 'ur' ? t[2] : t[0] }
 
 // The supplier already uploaded its invoice and has not delivered yet (UX-033): the next step is delivery.
 const SUPPLIER_INVOICED: [string, string, string] = ['رفعتَ الفاتورة — أكّد التسليم عند إيصال البضاعة', 'You uploaded the invoice — confirm delivery when the goods arrive', 'آپ نے انوائس اپ لوڈ کر دی — سامان پہنچانے پر ڈیلیوری کی تصدیق کریں']
+const SUPPLIER_INVOICED_PICKUP: [string, string, string] = ['رفعتَ الفاتورة — أكّد عندما يصبح الطلب جاهزاً للاستلام', 'You uploaded the invoice — confirm when the order is ready for pickup', 'آپ نے انوائس اپ لوڈ کر دی — آرڈر وصولی کے لیے تیار ہونے پر تصدیق کریں']
 
 // Short badges per stage (UX-054), the same words on the web and in the app.
 const SHORT: Record<string, { buyer: [string, string, string]; supplier: [string, string, string] }> = {
@@ -90,10 +107,16 @@ const SHORT: Record<string, { buyer: [string, string, string]; supplier: [string
   advance_due: { buyer: ['ادفع الدفعة المقدّمة', 'Pay the advance', 'پیشگی ادائیگی کریں'], supplier: ['بانتظار الدفعة المقدّمة', 'Waiting for the advance', 'پیشگی ادائیگی کا انتظار'] },
   closed: { buyer: ['أُلغيت الصفقة', 'Deal cancelled', 'ڈیل منسوخ'], supplier: ['أُلغيت الصفقة', 'Deal cancelled', 'ڈیل منسوخ'] },
 }
-function sh(k: string, who: Who, locale: string) { const t = SHORT[k][who]; return locale === 'en' ? t[1] : locale === 'ur' ? t[2] : t[0] }
+function sh(k: string, who: Who, locale: string) { const t = (PICK_CTX && SHORT_PICKUP[k]) ? SHORT_PICKUP[k][who] : SHORT[k][who]; return locale === 'en' ? t[1] : locale === 'ur' ? t[2] : t[0] }
 const pick = (t: [string, string, string], locale: string) => (locale === 'en' ? t[1] : locale === 'ur' ? t[2] : t[0])
 
-export function dealStage(offer: any, who: Who = 'buyer', locale: string = 'ar'): DealStage {
+export function dealStage(offer: any, who: Who = 'buyer', locale: string = 'ar', opts?: { pickup?: boolean }): DealStage {
+  const prev = PICK_CTX
+  PICK_CTX = opts?.pickup ?? isPickupDeal(offer)
+  try { return stageOf(offer, who, locale) } finally { PICK_CTX = prev }
+}
+
+function stageOf(offer: any, who: Who, locale: string): DealStage {
   // closed by an admin decision (round-4 UX-088; needs offers.deal_closed_at from the server)
   if (offer?.deal_closed_at)
     return { step: 0, key: 'closed', label: lbl('closed', who, locale), short: sh('closed', who, locale), emoji: 'ℹ', done: false, tone: '#6B7280' }
@@ -134,7 +157,7 @@ export function dealStage(offer: any, who: Who = 'buyer', locale: string = 'ar')
     return { step: 2, key: 'delivered', label: lbl('delivered', who, locale), short: sh('delivered', who, locale), emoji: '📦', done: false, tone: '#D4A543' }
 
   // the supplier uploaded its invoice already: its next step is delivery (UX-033; same key and step)
-  const label = who === 'supplier' && (offer?.supplier_invoice_url || offer?.invoice_url) ? pick(SUPPLIER_INVOICED, locale) : lbl('accepted', who, locale)
+  const label = who === 'supplier' && (offer?.supplier_invoice_url || offer?.invoice_url) ? pick(PICK_CTX ? SUPPLIER_INVOICED_PICKUP : SUPPLIER_INVOICED, locale) : lbl('accepted', who, locale)
   return { step: 1, key: 'accepted', label, short: sh('accepted', who, locale), emoji: '🚚', done: false, tone: '#D4A543' }
 }
 
@@ -215,16 +238,22 @@ export function buyerDisputeChip(locale: string = 'ar'): string {
 
 // ── round-8 UX-032: the stage in the third person for a company team member (the account owner invoices,
 // delivers and confirms payment), one wording on the web and in the app.
-export function memberDealLabel(d: any, locale: string = 'ar'): string {
-  const st = dealStage(d, 'supplier', locale)
+export function memberDealLabel(d: any, locale: string = 'ar', opts?: { pickup?: boolean }): string {
+  const pk = opts?.pickup ?? isPickupDeal(d)
+  const st = dealStage(d, 'supplier', locale, { pickup: pk })
   if (st.key === 'disputed' || st.key === 'closed' || st.done) return st.label
+  if (st.key === 'advance_due' && pk) return pick(['بانتظار دفعة المشتري المقدّمة، ثم يجهّز صاحب الحساب الطلب للاستلام', 'Waiting for the buyer’s advance payment, then the account owner gets the order ready', 'خریدار کی پیشگی ادائیگی کا انتظار، پھر اکاؤنٹ کا مالک آرڈر تیار کرے گا'], locale)
   if (st.key === 'advance_due') return pick(['بانتظار دفعة المشتري المقدّمة، ثم يسلّم صاحب الحساب البضاعة', 'Waiting for the buyer’s advance payment, then the account owner delivers', 'خریدار کی پیشگی ادائیگی کا انتظار، پھر اکاؤنٹ کا مالک سامان دے گا'], locale)
   if (st.key === 'paid') return pick(['دفع المشتري، وبانتظار تأكيد صاحب الحساب لاستلام المبلغ', 'The buyer paid; waiting for the account owner to confirm the payment', 'خریدار نے ادائیگی کر دی؛ اکاؤنٹ کے مالک کی تصدیق کا انتظار'], locale)
   if (st.key === 'received') return pick(['استلم المشتري البضاعة، وبانتظار الدفع', 'The buyer received the goods; waiting for payment', 'خریدار کو سامان مل گیا؛ ادائیگی کا انتظار'], locale)
+  if (st.key === 'delivered' && pk) return pick(['جهّز صاحب الحساب الطلب للاستلام، وبانتظار استلام المشتري وتأكيده', 'The account owner has the order ready for pickup; waiting for the buyer to collect and confirm', 'اکاؤنٹ کے مالک نے آرڈر وصولی کے لیے تیار کر دیا؛ خریدار کے وصول کرنے اور تصدیق کا انتظار'], locale)
   if (st.key === 'delivered') return pick(['أكّد صاحب الحساب التسليم، وبانتظار تأكيد المشتري', 'The account owner confirmed delivery; waiting for the buyer to confirm', 'اکاؤنٹ کے مالک نے ڈیلیوری کی تصدیق کر دی؛ خریدار کی تصدیق کا انتظار'], locale)
+  if (deliveryLate(d) && pk) return pick(['تجاوز موعد تجهيز الطلب المتّفق عليه، ويتابعه صاحب الحساب.', 'The agreed ready date has passed; the account owner is following it up.', 'طے شدہ تیاری کی تاریخ گزر گئی، اکاؤنٹ کا مالک اسے دیکھ رہا ہے۔'], locale)
   if (deliveryLate(d)) return pick(['تجاوز موعد التوصيل المتّفق عليه، ويتابعه صاحب الحساب.', 'The agreed delivery date has passed; the account owner is following it up.', 'طے شدہ ڈیلیوری کی تاریخ گزر گئی، اکاؤنٹ کا مالک اسے دیکھ رہا ہے۔'], locale)
   return (d?.invoice_url || d?.supplier_invoice_url)
-    ? pick(['رفع صاحب الحساب الفاتورة، وبانتظار التسليم', 'The account owner uploaded the invoice; waiting for delivery', 'اکاؤنٹ کے مالک نے انوائس اپ لوڈ کر دی؛ ڈیلیوری کا انتظار'], locale)
+    ? (pk
+      ? pick(['رفع صاحب الحساب الفاتورة، وبانتظار تجهيز الطلب للاستلام', 'The account owner uploaded the invoice; waiting for the order to be ready for pickup', 'اکاؤنٹ کے مالک نے انوائس اپ لوڈ کر دی؛ آرڈر کی تیاری کا انتظار'], locale)
+      : pick(['رفع صاحب الحساب الفاتورة، وبانتظار التسليم', 'The account owner uploaded the invoice; waiting for delivery', 'اکاؤنٹ کے مالک نے انوائس اپ لوڈ کر دی؛ ڈیلیوری کا انتظار'], locale))
     : pick(['اختار المشتري الشركة، وبانتظار رفع صاحب الحساب للفاتورة', 'The buyer chose the company; waiting for the account owner to upload the invoice', 'خریدار نے کمپنی کو منتخب کیا؛ اکاؤنٹ کے مالک کی انوائس کا انتظار'], locale)
 }
 /** The one sentence a team member reads above the deals (UX-032). */

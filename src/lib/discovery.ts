@@ -328,5 +328,6 @@ export const INVITE_COOLDOWN_DAYS = 30
 
 export function inviteText(city: string | null | undefined, pack: string | null | undefined, origin: string) {
   const what = pack ? packLabel(pack) : 'مواد البناء'
-  return `السلام عليكم، معك فريق تسعيرك 👋\nفي مقاولين وأصحاب مشاريع بـ${city || 'منطقتك'} عم يطلبوا أسعار ${what} يومياً.\nسجّل محلك مجاناً ووصلك الطلبات القريبة منك، وسعّر من جوالك بدقيقة:\n${origin}/register?role=supplier\nوإذا ما بدك رسائل منا، ردّ بكلمة "إيقاف".`
+  // MSA, no emoji (#57): the first message a prospective supplier gets matches the voice of every screen after it
+  return `السلام عليكم، معك فريق تسعيرك.\nيطلب مقاولون وأصحاب مشاريع في ${city || 'منطقتك'} أسعار ${what} يومياً.\nسجّل محلك مجاناً لتصلك الطلبات القريبة منك، وسعّر من جوالك في دقيقة:\n${origin}/register?role=supplier\nوإن لم ترغب في تلقي رسائلنا، فأرسل كلمة «إيقاف».`
 }

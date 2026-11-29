@@ -567,6 +567,49 @@ begin
   if n = 0 and n2 = 0 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL loser sees the winner (299) offers=' || n || ' notices=' || n2; end if;
   if (r->>'sent')::int >= 1 and (r->>'lost')::int >= 1 and r ? 'top_reasons' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL my_win_stats=' || coalesce(r::text, 'null'); end if;
 
+  -- 308 (#8): an offer the buyer declines before choosing any other gets the honest 'declined' notice;
+  -- (#24) after the award it still gets its rank / band / reasons and the lost notice, once
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into rfqs (contractor_id, sector, product_name, sectors, items, quantity, unit, region, city, expires_at, status)
+  values (buyer, 'civil', 'أسمنت', array['civil'],
+          '[{"sector":"civil","product_name":"أسمنت","sub_category":"cement","quantity":10,"unit":"كيس"}]'::jsonb,
+          10, 'كيس', 'الرياض', 'الرياض', now() + interval '2 days', 'open')
+  returning id into v_rfq;
+  perform set_config('request.jwt.claims', json_build_object('sub', company, 'role', 'authenticated')::text, true);
+  insert into offers (rfq_id, supplier_id, total_price, source_type, vat_included, item_prices)
+  values (v_rfq, company, 300, 'own_stock', true, '[{"item_index":0,"product_name":"أسمنت","quantity":10,"unit":"كيس","unit_price":30,"total":300}]'::jsonb)
+  returning id into v_lw;
+  perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+  insert into offers (rfq_id, supplier_id, total_price, source_type, vat_included, item_prices)
+  values (v_rfq, sup, 330, 'shop', true, '[{"item_index":0,"product_name":"أسمنت","quantity":10,"unit":"كيس","unit_price":33,"total":330}]'::jsonb)
+  returning id into v_ll;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  update offers set status = 'rejected' where id = v_ll;
+  reset role;
+  select count(*) into n from notifications where user_id = sup and type = 'offer_rejected' and data->>'offer_id' = v_ll::text
+     and data->>'kind' = 'declined' and title = 'لم يقبل المشتري عرضك' and body like '%ولم يختر عرضاً آخر بعد.'
+     and body not like '%مورداً آخر%';
+  select count(*) into n2 from offers where id = v_ll and status = 'rejected' and loss_of is null and loss_noticed_at is null;
+  if n = 1 and n2 = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL declined notice (308 #8) n=' || n || ' unstamped=' || n2; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.set_award_reasons(v_rfq, array['delivery'], null);
+  perform public.accept_offer(v_lw);
+  reset role;
+  select count(*) into n from offers where id = v_ll and status = 'rejected' and loss_rank = 2 and loss_of = 2
+     and loss_gap_band = '5-10' and loss_reasons @> array['delivery'] and loss_noticed_at is not null;
+  select count(*) into n2 from notifications where user_id = sup and type = 'offer_rejected' and data->>'offer_id' = v_ll::text
+     and data->>'kind' = 'lost' and data->>'rank' = '2' and data->>'gap_band' = '5-10';
+  if n = 1 and n2 = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL prior-declined loss (308 #24) stats=' || n || ' lost=' || n2; end if;
+  -- the supplier can't stamp or clear the marker himself
+  perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin update offers set loss_noticed_at = null, loss_rank = 1 where id = v_ll; exception when others then null; end;
+  reset role;
+  select count(*) into n from offers where id = v_ll and loss_noticed_at is not null and loss_rank = 2;
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL loss marker writable (308)'; end if;
+
   -- 192: retention — a request that ended without a deal 70 days ago is deleted (offers, chat) and
   -- archived anonymously; a request with a deal is kept
   reset role;
@@ -827,6 +870,78 @@ begin
   if (select provider_type from profiles where id = sup) = 'individual'
      and (select status from seller_kind_requests where id = v_kr) = 'approved' and n = 1 then ok := ok + 1;
   else bad := bad + 1; log := log || ' FAIL kind request approve=' || coalesce(r::text, 'null') || ' notified=' || n || ' (305)'; end if;
+  -- 309 (#35): the decision notice uses the UI label and carries status/to for the en/ur templates
+  select count(*) into n from notifications where user_id = sup and data->>'request_id' = v_kr::text
+     and body like '%وسيط تسعير%' and data->>'status' = 'approved' and data->>'to' = 'independent';
+  if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL kind decision notice labels (309 #35)'; end if;
+
+  -- 310 (#23): workshop / online_store are not activities any more
+  perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  t := null;
+  begin
+    perform public.set_seller_kind('company', 'workshop');
+  exception when others then t := sqlerrm;
+  end;
+  -- 309 (#29): a non-admin can't set a seller's kind
+  begin
+    perform public.admin_set_seller_kind(sup, 'company', null, null);
+    t := t || ' admin_set_seller_kind allowed';
+  exception when others then null;
+  end;
+  reset role;
+  if t = 'bad_activity' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL workshop activity / kind guard: ' || coalesce(t, 'allowed') || ' (310/309)'; end if;
+  -- 309 (#29): the admin sets the kind: audited, the seller told, a pending request closed
+  perform set_config('app.bypass_locks', 'on', true);
+  insert into seller_kind_requests (supplier_id, from_kind, to_provider_type, reason)
+  values (sup, 'independent', 'retail_shop', 'اختبار طلب معلّق') returning id into v_kr;
+  perform set_config('app.bypass_locks', 'off', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  set local role authenticated;
+  r := public.admin_set_seller_kind(sup, 'company', null, 'تصحيح من الإدارة');
+  reset role;
+  select count(*) into n from notifications where user_id = sup and data->>'kind' = 'seller_kind' and data->>'status' = 'set'
+     and data->>'to' = 'company' and body like 'أصبح حسابك حساب محل أو شركة.%';
+  select count(*) into n2 from audit_logs where action = 'admin_set_seller_kind' and entity_id = sup and actor_id = v_admin;
+  if (select provider_type from profiles where id = sup) = 'retail_shop' and n = 1 and n2 = 1
+     and (select status from seller_kind_requests where id = v_kr) = 'approved' then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL admin_set_seller_kind=' || coalesce(r::text, 'null') || ' notice=' || n || ' audit=' || n2 || ' (309 #29)'; end if;
+  -- 309 (#48): the launch switches are audited
+  perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  set local role authenticated;
+  perform public.admin_set_cr_enforce(false);
+  perform public.admin_set_sms_down(false);
+  reset role;
+  select count(*) into n from audit_logs where actor_id = v_admin and action in ('admin_set_cr_enforce', 'admin_set_sms_down')
+     and created_at >= now() - interval '1 minute';
+  if n >= 2 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL launch switches not audited (309 #48)'; end if;
+
+  -- 309 (#25): admin_close_account refuses an admin account; (#2) closing stamps closed_at
+  select role::text into t from profiles where id = emp;
+  perform set_config('app.bypass_locks', 'on', true);
+  update profiles set role = 'admin' where id = emp;
+  perform set_config('app.bypass_locks', 'off', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  set local role authenticated;
+  r := null;
+  begin
+    perform public.admin_close_account(emp);
+    r := '"closed"'::jsonb;
+  exception when others then r := to_jsonb(sqlerrm);
+  end;
+  reset role;
+  perform set_config('app.bypass_locks', 'on', true);
+  execute format('update profiles set role = %L where id = %L', t, emp);
+  perform set_config('app.bypass_locks', 'off', true);
+  if r = to_jsonb('admin_target'::text) and (select closed_at from profiles where id = emp) is null then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL admin account closed: ' || coalesce(r::text, 'null') || ' (309 #25)'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  set local role authenticated;
+  perform public.admin_close_account(emp);
+  reset role;
+  select count(*) into n from audit_logs where action = 'admin_close_account' and entity_id = emp;
+  if (select closed_at from profiles where id = emp) is not null and n = 1 then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL closed_at/audit on close (309 #2)'; end if;
 
   raise exception 'E2E: % passed, % failed |%', ok, bad, log;
 end $$;

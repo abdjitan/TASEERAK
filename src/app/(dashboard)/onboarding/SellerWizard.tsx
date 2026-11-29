@@ -1,9 +1,10 @@
 'use client'
 
 // Seller onboarding as a 3-screen wizard (owner 2026-11-28, supplier study §3 B / P2-B):
-//   1. «ما وضعك؟»  — shop · works in a shop · workshop · online store · pricing agent (→ set_seller_kind)
-//   2. «أين محلك؟» — «استخدم موقعي» fills the city, district and pin in one tap (pin optional for an online
-//                     store and a pricing agent)
+//   1. «ما وضعك؟»  — shop or company (+ its activity in one tap) · works in a shop · pricing agent
+//                     (→ set_seller_kind, only when the kind or activity really changes)
+//   2. «أين محلك؟» — «استخدم موقعي» fills the city, district and pin in one tap (pin optional for a pricing
+//                     agent: one rule with the seller home, sellerLocationDone in lib/sellers)
 //   3. «ماذا تبيع؟» — the shared SellWhatPicker
 // Each screen saves on «التالي», so a seller who leaves comes back to the first unfinished screen.
 // No CR, VAT or email here: they move to the «قوِّ ملفك» card later (settings). The CR is not needed to
@@ -26,8 +27,8 @@ import { districtsFor } from '@/lib/districts'
 import { normalizeText } from '@/lib/normalize'
 import { SECTOR_LABELS } from '@/types'
 import {
-  SELLER_SITUATIONS, COMPANY_ACTIVITIES, situationOf, kindForSituation, situationNeedsPin, sectorsFor,
-  rememberSellerKind, type SellerSituation,
+  SELLER_SITUATIONS, situationOf, kindForSituation, situationNeedsPin, sectorsFor, sellerKindOf,
+  rememberSellerKind, activityLabel, sellerLocationDone, type SellerSituation,
 } from '@/lib/sellers'
 import { Check, ChevronLeft, ChevronRight, MapPin, LocateFixed } from 'lucide-react'
 
@@ -43,7 +44,14 @@ export type SellerWizardInitial = {
   excluded: string[]
 }
 
-const BIG_ACTIVITIES = ['trading_company', 'distributor', 'manufacturer']
+// the one-tap activity under «لدي محل أو شركة» (#1): short words, same keys as COMPANY_ACTIVITIES
+const ACTIVITY_CHIPS: { k: string; icon: string; ar: string; en: string; ur: string }[] = [
+  { k: 'retail_shop', icon: 'store', ar: 'محل', en: 'Shop', ur: 'دکان' },
+  { k: 'trading_company', icon: 'building', ar: 'شركة تجارية', en: 'Trading company', ur: 'تجارتی کمپنی' },
+  { k: 'distributor', icon: 'truck', ar: 'وكيل وموزّع', en: 'Agent & distributor', ur: 'ایجنٹ اور ڈسٹری بیوٹر' },
+  { k: 'manufacturer', icon: 'factory', ar: 'مصنع', en: 'Factory', ur: 'فیکٹری' },
+]
+const isChip = (p: string) => ACTIVITY_CHIPS.some(a => a.k === p)
 
 export default function SellerWizard({ uid, initial }: { uid: string; initial: SellerWizardInitial }) {
   const { locale, dir } = useTranslation()
@@ -53,7 +61,12 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
 
   const [providerType, setProviderType] = useState(initial.providerType || '')
   const [sit, setSit] = useState<SellerSituation | ''>(situationOf(initial.providerType))
-  const [coAct, setCoAct] = useState(BIG_ACTIVITIES.includes(initial.providerType) ? initial.providerType : '')
+  // the activity tapped on the shop card: a saved activity starts selected, a brand-new seller starts on «محل»,
+  // and a legacy value (bare company, dealer, workshop, online_store) stays untouched until he taps a chip
+  const [coAct, setCoAct] = useState(() => {
+    const p = initial.providerType || ''
+    return isChip(p) ? p : p ? '' : 'retail_shop'
+  })
   const [bizName, setBizName] = useState(initial.bizName || '')
   const [region, setRegion] = useState(initial.region || '')
   const [city, setCity] = useState(initial.city || '')
@@ -63,10 +76,10 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
   const [specialties, setSpecialties] = useState<string[]>(initial.specialties || [])
   const [excluded, setExcluded] = useState<string[]>(initial.excluded || [])
   // the first unfinished screen (a returning seller resumes where he left)
-  const [step, setStep] = useState<0 | 1 | 2>(() => !situationOf(initial.providerType) ? 0 : !(initial.region && initial.city) ? 1 : (initial.specialties || []).length === 0 ? 2 : 0)
+  const [step, setStep] = useState<0 | 1 | 2>(() => !situationOf(initial.providerType) ? 0
+    : !sellerLocationDone({ provider_type: initial.providerType, region: initial.region, city: initial.city, district: initial.district, latitude: initial.lat }) ? 1 : (initial.specialties || []).length === 0 ? 2 : 0)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const [kindLocked, setKindLocked] = useState(false)
   // 305: after the first offer a switch independent ⇄ company is a request to the admin (KIND_NEEDS_APPROVAL)
   const [kindReqTo, setKindReqTo] = useState<'independent' | 'company' | null>(null)
   const [locBusy, setLocBusy] = useState(false)
@@ -84,32 +97,22 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
 
   // ── screen 1: the situation → kind + activity ───────────────────────────────────────────────
   async function saveSituation() {
-    setErr(''); setKindLocked(false); setKindReqTo(null)
+    setErr(''); setKindReqTo(null)
     if (!sit) { fail(L('Choose what describes you.', 'منتخب کریں کہ آپ پر کیا صادق آتا ہے۔', 'اختر ما يصف وضعك.')); return }
-    if (sit === 'company' && !coAct) { fail(L('Choose your activity: trading company, agent or distributor, or factory.', 'اپنی سرگرمی منتخب کریں: تجارتی کمپنی، ایجنٹ یا ڈسٹری بیوٹر، یا فیکٹری۔', 'اختر نشاطك: شركة تجارية، أو وكيل وموزّع، أو مصنع.')); return }
-    const { kind, activity } = kindForSituation(sit, coAct)
-    const target = kind === 'independent' ? 'individual' : (activity || 'company')
+    // null = the saved kind and activity already match: set_seller_kind is not called at all (#1)
+    const change = kindForSituation(sit, sit === 'shop' ? coAct : null, providerType)
+    const kind = change ? change.kind : sellerKindOf(providerType)
     setBusy(true)
     try {
-      if (providerType !== target) {
-        let { data, error } = await supabase.rpc('set_seller_kind', { p_kind: kind, p_activity: activity })
-        // before migration 302_seller_signup the new activities (workshop / online_store) are refused: keep the
-        // seller moving as a generic company; the activity can be set again later
-        if (error && /bad_activity/i.test(error.message || '')) {
-          ({ data, error } = await supabase.rpc('set_seller_kind', { p_kind: kind, p_activity: null }))
-        }
+      if (change) {
+        const { data, error } = await supabase.rpc('set_seller_kind', { p_kind: change.kind, p_activity: change.activity })
+        // 305: after the first offer a switch shop ⇄ agent is a request to the admin
         if (error && (error as any).hint === 'KIND_NEEDS_APPROVAL') {
-          setKindReqTo(kind)
+          setKindReqTo(change.kind)
           setBusy(false); return
         }
-        if (error) {
-          if ((error as any).hint === 'KIND_LOCKED' || /KIND_LOCKED|لا يمكن تغيير نوع الحساب/.test(error.message || '')) {
-            setKindLocked(true)
-            fail(L('Your account type can no longer be changed here. Contact support to change it.', 'آپ کے اکاؤنٹ کی قسم اب یہاں نہیں بدلی جا سکتی۔ بدلنے کے لیے سپورٹ سے رابطہ کریں۔', 'لم يعد ممكناً تغيير نوع حسابك من هنا. تواصل مع الدعم لتغييره.'))
-          } else netFail()
-          setBusy(false); return
-        }
-        setProviderType(String(data || target))
+        if (error) { netFail(); setBusy(false); return }
+        setProviderType(String(data || (change.kind === 'independent' ? 'individual' : change.activity || 'company')))
       }
       rememberSellerKind(kind)
       const name = bizName.trim()
@@ -205,21 +208,23 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
   }
 
   // ── copy that follows the situation ─────────────────────────────────────────────────────────
-  const bizLabel = sit === 'workshop' ? L('Workshop name', 'ورکشاپ کا نام', 'اسم الورشة')
-    : sit === 'online' ? L('Store name', 'اسٹور کا نام', 'اسم المتجر')
-    : sit === 'company' ? L('Company name', 'کمپنی کا نام', 'اسم الشركة')
-    : L('Shop name', 'دکان کا نام', 'اسم المحل')
+  // the activity in force: the tapped chip, else the saved one
+  const actNow = sit === 'shop' ? (coAct || providerType) : ''
+  const isCo = actNow === 'trading_company' || actNow === 'distributor' || actNow === 'manufacturer'
+  const bizLabel = isCo ? L('Company name', 'کمپنی کا نام', 'اسم الشركة') : L('Shop name', 'دکان کا نام', 'اسم المحل')
   const locTitle = agent ? L('Which city do you work in?', 'آپ کس شہر میں کام کرتے ہیں؟', 'في أي مدينة تعمل؟')
-    : sit === 'online' ? L('Which city do you ship from?', 'آپ کس شہر سے بھیجتے ہیں؟', 'من أي مدينة تشحن؟')
-    : sit === 'workshop' ? L('Where is your workshop?', 'آپ کی ورکشاپ کہاں ہے؟', 'أين ورشتك؟')
+    : isCo ? L('Where is your company?', 'آپ کی کمپنی کہاں ہے؟', 'أين مقر شركتك؟')
     : L('Where is your shop?', 'آپ کی دکان کہاں ہے؟', 'أين محلك؟')
+  // a saved activity that is no longer offered (workshop, online store, dealer, bare company): kept as it is
+  const legacyName = sit === 'shop' && !coAct && !!providerType && sellerKindOf(providerType) === 'company' && !isChip(providerType)
+    ? activityLabel(providerType, locale) : ''
   const titles = [
     L('What describes you?', 'آپ کی صورتحال کیا ہے؟', 'ما وضعك؟'),
     locTitle,
     agent ? L('What do you price?', 'آپ کس چیز کی قیمت دیتے ہیں؟', 'ماذا تسعّر؟') : L('What do you sell?', 'آپ کیا بیچتے ہیں؟', 'ماذا تبيع؟'),
   ]
   const subs = [
-    L('One tap. You can change it until your first deal.', 'ایک ٹیپ۔ پہلے سودے تک آپ اسے بدل سکتے ہیں۔', 'نقرة واحدة، ويمكنك تغييرها حتى أول صفقة.'),
+    L('One tap. You can change it until you send your first offer; after that, a change needs the admin’s approval.', 'ایک ٹیپ۔ پہلی آفر بھیجنے تک آپ اسے بدل سکتے ہیں؛ اس کے بعد تبدیلی کے لیے انتظامیہ کی منظوری درکار ہے۔', 'نقرة واحدة، ويمكنك تغييرها حتى أول عرض ترسله، وبعده يحتاج التغيير إلى موافقة الإدارة.'),
     agent ? L('Your location is not shown to buyers; it only brings you the requests of your area.', 'آپ کا مقام خریداروں کو نہیں دکھایا جاتا؛ اس سے صرف آپ کے علاقے کی درخواستیں آپ تک پہنچتی ہیں۔', 'لا يظهر موقعك للمشترين؛ نستخدمه فقط لتصلك طلبات منطقتك.')
       : L('So the requests of buyers near you reach you.', 'تاکہ قریبی خریداروں کی درخواستیں آپ تک پہنچیں۔', 'لتصلك طلبات المشترين القريبين منك.'),
     L('Tick what you sell; only requests for it reach you.', 'جو آپ بیچتے ہیں اسے منتخب کریں؛ صرف اسی کی درخواستیں آپ تک پہنچیں گی۔', 'اختر ما تبيعه، ولا تصلك إلا طلباته.'),
@@ -261,7 +266,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
               const on = sit === s.k
               return (
                 <button key={s.k} type="button" aria-pressed={on} disabled={busy}
-                  onClick={() => { setSit(s.k); setErr(''); setKindLocked(false) }}
+                  onClick={() => { setSit(s.k); setErr('') }}
                   className={`w-full min-h-[72px] p-3.5 rounded-2xl border-2 text-start flex items-center gap-3 transition-all ${on ? 'border-[#D4A543] bg-[#D4A543]/10' : 'border-gray-200 bg-white hover:border-[#D4A543]/60'}`}>
                   <span className="w-12 h-12 rounded-full grid place-items-center shrink-0 ring-2" style={{ background: 'radial-gradient(circle at 30% 25%, #164060, #0B2438 60%, #071827)', color: '#F5C55B', boxShadow: on ? '0 0 0 3px rgba(212,165,67,.35), 0 6px 14px rgba(7,24,39,.25)' : '0 4px 10px rgba(7,24,39,.18)', ['--tw-ring-color' as any]: on ? '#D4A543' : 'rgba(212,165,67,.45)' }}><SellerIcon name={s.icon} className="w-[22px] h-[22px]" /></span>
                   <span className="min-w-0 flex-1">
@@ -278,6 +283,29 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
                 <p className="font-bold">{L('Is the shop owner on Taseerak?', 'کیا دکان کا مالک تسعیرک پر ہے؟', 'هل صاحب المحل مسجّل في تسعيرك؟')}</p>
                 <p>{L('Ask him to invite you from «Team» in his account, then open the invitation link with this mobile number: you will price requests in the shop’s name.', 'اس سے کہیں کہ اپنے اکاؤنٹ میں «ٹیم» سے آپ کو دعوت بھیجے، پھر دعوتی لنک اسی موبائل نمبر سے کھولیں: آپ دکان کے نام پر قیمتیں دیں گے۔', 'اطلب منه أن يدعوك من «فريق العمل» في حسابه، ثم افتح رابط الدعوة برقم جوالك هذا، فتسعّر الطلبات باسم المحل.')}</p>
                 <p>{L('Not registered yet? Continue now as a shop; the commercial registration can be added later.', 'ابھی رجسٹرڈ نہیں؟ ابھی دکان کے طور پر جاری رکھیں؛ تجارتی رجسٹریشن بعد میں شامل ہو سکتا ہے۔', 'لم يسجّل بعد؟ تابع الآن كمحل، ويمكن إضافة السجل التجاري لاحقاً.')}</p>
+                {/* #16: accept_company_invite refuses an account that already has offers or requests */}
+                <p className="font-bold text-[#8F6820]">{L('Note: once you send offers from this account, it can no longer join the shop’s team. If the owner will invite you soon, wait for his invitation before pricing.', 'نوٹ: اس اکاؤنٹ سے آفرز بھیجنے کے بعد یہ دکان کی ٹیم میں شامل نہیں ہو سکے گا۔ اگر مالک جلد دعوت دے گا تو قیمت دینے سے پہلے اس کی دعوت کا انتظار کریں۔', 'تنبيه: إذا أرسلت عروضاً من هذا الحساب فلن يمكن ضمّه إلى فريق المحل لاحقاً. وإن كان صاحب المحل سيدعوك قريباً فانتظر دعوته قبل أن تسعّر.')}</p>
+              </div>
+            )}
+            {/* #1: the activity in one tap under «لدي محل أو شركة»; nothing is rewritten unless he taps another one */}
+            {sit === 'shop' && (
+              <div className="pt-1">
+                <p id="sw-act" className="text-[13px] font-bold text-navy mb-1.5">{L('What is your activity?', 'آپ کی سرگرمی کیا ہے؟', 'ما نشاطك؟')}</p>
+                {legacyName && (
+                  <p className="text-[12.5px] text-ink-2 mb-1.5">{L(`Saved now: «${legacyName}». Tap another one only to change it.`, `ابھی محفوظ: «${legacyName}»۔ صرف بدلنے کے لیے کوئی اور منتخب کریں۔`, `المحفوظ حالياً: «${legacyName}». اختر غيره فقط إن أردت تغييره.`)}</p>
+                )}
+                <div className="flex flex-wrap gap-2" role="group" aria-labelledby="sw-act">
+                  {ACTIVITY_CHIPS.map(a => {
+                    const on = coAct === a.k
+                    return (
+                      <button key={a.k} type="button" aria-pressed={on} disabled={busy}
+                        onClick={() => { setCoAct(a.k); setErr('') }}
+                        className={`px-3.5 min-h-[44px] rounded-full text-[13px] font-bold border inline-flex items-center gap-1.5 transition-all ${on ? 'bg-[#D4A543]/10 text-navy border-[#D4A543] border-2' : 'bg-white text-gray-700 border-gray-200 hover:border-[#D4A543]/60'}`}>
+                        <SellerIcon name={a.icon} />{pick(a)}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             )}
 
@@ -285,11 +313,10 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
               <div className="pt-2">
                 <label htmlFor="sw-biz" className="block text-[13px] font-bold text-navy mb-1">{bizLabel} <span className="font-normal text-ink-2">{L('(optional, shown to buyers on your offers)', '(اختیاری، آپ کی آفرز پر خریداروں کو دکھتا ہے)', '(اختياري، ويظهر للمشترين على عروضك)')}</span></label>
                 <input id="sw-biz" value={bizName} onChange={(e) => setBizName(e.target.value.slice(0, 120))} autoComplete="organization" className="input-field"
-                  placeholder={sit === 'workshop' ? L('e.g. Al-Noor Carpentry', 'مثلاً النور کارپینٹری', 'مثال: ورشة النور للنجارة') : sit === 'online' ? L('e.g. Al-Bayt Store', 'مثلاً البیت اسٹور', 'مثال: متجر البيت') : L('e.g. Al-Noor Sanitary Ware', 'مثلاً النور سینیٹری', 'مثال: محل النور للأدوات الصحية')} />
+                  placeholder={isCo ? L('e.g. Al-Sakhr Trading Co.', 'مثلاً الصخر ٹریڈنگ کمپنی', 'مثال: شركة الصخر التجارية') : L('e.g. Al-Noor Sanitary Ware', 'مثلاً النور سینیٹری', 'مثال: محل النور للأدوات الصحية')} />
               </div>
             )}
             {kindReqTo && <KindChangeRequest to={kindReqTo} locale={locale} onCancel={() => setKindReqTo(null)} />}
-            {kindLocked && <a href="/support?topic=kind" className="inline-flex items-center min-h-[44px] text-sm font-bold underline text-navy">{L('Contact support', 'سپورٹ سے رابطہ کریں', 'تواصل مع الدعم')}</a>}
           </div>
         )}
 

@@ -342,6 +342,8 @@ function Messages() {
     })
   }, [role, convos])
   const iAmBuyer = (c: any) => c?.contractor_id === me
+  // review #28: an admin who opens someone else's conversation reads it only (send_message refuses a non-party)
+  const adminReadOnly = (c: any) => role === 'admin' && !!c && c.contractor_id !== me && c.supplier_id !== me
   // The contractor's name is masked (profiles_public) for suppliers, so say "مشتري" rather than a blank.
   const counterpart = (c: any) => role === 'admin'
     ? `${adminNames[c?.contractor_id] || L('Buyer', 'خریدار', 'مشتري')} ⇄ ${adminNames[c?.supplier_id] || c?.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')}`
@@ -603,6 +605,11 @@ function Messages() {
                   {rfqHref(active) && <>{' '}<Link href={rfqHref(active)} className="inline-flex items-center min-h-[44px] font-bold text-[#8F6820] underline">{L('Open the request', 'درخواست کھولیں', 'افتح الطلب')}</Link></>}
                 </p>
               )}
+              {adminReadOnly(active) ? (
+                <p role="status" className="p-3 border-t border-gray-100 mt-2 text-sm text-gray-600">
+                  {L('You are viewing this conversation as an admin: read only. To contact a party, use the support messages on their account page.', 'آپ یہ گفتگو ایڈمن کے طور پر دیکھ رہے ہیں: صرف پڑھنے کے لیے۔ کسی فریق سے رابطے کے لیے اس کے اکاؤنٹ صفحے پر سپورٹ پیغامات استعمال کریں۔', 'تطّلع على هذه المحادثة بصفتك مديراً: للقراءة فقط. للتواصل مع أحد الطرفين استخدم رسائل الدعم في صفحة حسابه.')}
+                </p>
+              ) : (
               <form onSubmit={send} className="p-3 border-t border-gray-100 flex items-end gap-2 mt-2">
                 <textarea ref={boxRef} rows={1} value={body} onChange={e => setBody(e.target.value)} disabled={blocked} aria-label={L('Message', 'پیغام', 'نص الرسالة')}
                   onKeyDown={(e: any) => {
@@ -615,6 +622,7 @@ function Messages() {
                   {L('Send', 'بھیجیں', 'إرسال')}
                 </button>
               </form>
+              )}
             </>
           )}
         </section>

@@ -351,8 +351,8 @@ function LoginForm() {
             {mode === 'phone' ? (
               !otpBusy && <>
               {/* owner 2026-11-28 (supplier study P2-A): sellers start with the mobile too; a new number picks
-                  «أبيع / أصنع / أركّب» or «أشتري» after the code, so nobody becomes a buyer by mistake */}
-              {!asSeller && <p className="mt-4 text-sm text-center text-ink-2">{L('Do you sell, make or install? Start with your mobile number too, and choose «I sell» after the code.', 'کیا آپ بیچتے، بناتے یا لگاتے ہیں؟ آپ بھی اپنے موبائل نمبر سے شروع کریں، اور کوڈ کے بعد «میں بیچتا ہوں» منتخب کریں۔', 'تبيع أو تصنع أو تركّب؟ ابدأ برقم جوالك أيضاً، واختر «أبيع» بعد الرمز.')}</p>}
+                  «أبيع» or «أشتري» after the code, so nobody becomes a buyer by mistake */}
+              {!asSeller && <p className="mt-4 text-sm text-center text-ink-2">{L('Do you sell materials or price them? Start with your mobile number too, and choose «I sell» after the code.', 'کیا آپ سامان بیچتے ہیں یا اس کی قیمت دیتے ہیں؟ آپ بھی اپنے موبائل نمبر سے شروع کریں، اور کوڈ کے بعد «میں بیچتا ہوں» منتخب کریں۔', 'تبيع مواد أو تسعّرها؟ ابدأ برقم جوالك أيضاً، واختر «أبيع» بعد الرمز.')}</p>}
               {/* an account made with an email (sellers before 2026-11-28) still signs in by email (round-4 UX-111) */}
               <p className="text-sm text-center text-ink-2">{L('Signed up with an email?', 'ای میل سے رجسٹر کیا تھا؟', 'سجّلت بالبريد الإلكتروني؟')} <button type="button" onClick={() => { setMode('email'); setEmailFormOpen(true); setError('') }} className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{L('Sign in with email', 'ای میل سے سائن اِن کریں', 'ادخل بالبريد الإلكتروني')}</button></p>
               </>

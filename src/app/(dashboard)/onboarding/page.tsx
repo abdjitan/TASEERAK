@@ -11,7 +11,7 @@ import LocationPicker from '@/components/shared/LocationPicker'
 import SellWhatPicker from '@/components/shared/SellWhatPicker'
 import SellerKindPicker from '@/components/shared/SellerKindPicker'
 import SellerWizard from './SellerWizard'
-import { SIGNUP_KIND_KEY, SELLER_KINDS, sellerKindLabel, sellerKindOf, sectorsFor, COMPANY_ACTIVITIES, sectorName, legacySpecialties } from '@/lib/sellers'
+import { SIGNUP_KIND_KEY, SELLER_KINDS, sellerKindLabel, sellerKindOf, sectorsFor, hasCompanyActivity, sectorName, legacySpecialties } from '@/lib/sellers'
 import SellerIcon from '@/components/shared/SellerIcon'
 import { askConfirm } from '@/lib/askConfirm'
 import { rememberBuyerType } from '@/lib/buyerType'
@@ -162,7 +162,7 @@ export default function OnboardingPage() {
     sectorsHintS: locale === 'en' ? 'Choose the sections you price from; only their requests reach you.' : locale === 'ur' ? 'وہ سیکشن منتخب کریں جن کی آپ قیمت دیتے ہیں؛ صرف انہی کی درخواستیں آپ تک پہنچیں گی۔' : 'اختر الأقسام التي تسعّر منها، وتصلك طلباتها فقط.',
   }
   // a company's main activity is chosen (provider_type is one of the four activities, not the bare «company»)
-  const hasActivity = COMPANY_ACTIVITIES.some(a => a.k === providerType) || providerType === 'dealer'
+  const hasActivity = hasCompanyActivity(providerType) // legacy dealer/workshop/online_store count (#23)
   // business name for a company seller: the WhatsApp sign-up only asks for the person's name
   const [bizName, setBizName] = useState('')
   const [bizOrig, setBizOrig] = useState('')

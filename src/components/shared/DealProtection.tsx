@@ -252,6 +252,7 @@ export default function DealProtection({
             : closed ? notDone
             : isSupplier
               ? (observer ? L('Waiting for the account owner to upload the invoice', 'اکاؤنٹ کے مالک کی طرف سے انوائس اپ لوڈ کا انتظار', 'بانتظار رفع صاحب الحساب للفاتورة') : invoiceGateText(vo, locale))
+              : pickup ? L('The supplier attaches it before confirming the order is ready, and it will show here.', 'سپلائر آرڈر تیار ہونے کی تصدیق سے پہلے اسے منسلک کرے گا، اور یہ یہاں نظر آئے گی۔', 'يرفقها المورد قبل تأكيد تجهيز الطلب، وستظهر هنا.')
               : L('The supplier attaches it before confirming delivery, and it will show here.', 'سپلائر ڈیلیوری کی تصدیق سے پہلے اسے منسلک کرے گا، اور یہ یہاں نظر آئے گی۔', 'يرفقها المورد قبل تأكيد التسليم، وستظهر هنا.')}
         </div>
       </div>
@@ -300,10 +301,16 @@ export default function DealProtection({
         <div className="font-semibold text-gray-700">{pickup ? L('Preparing the order for pickup', 'آرڈر کی وصولی کے لیے تیاری', 'تجهيز الطلب للاستلام') : L('Delivery of goods', 'مال کی ڈیلیوری', 'تسليم البضاعة')}</div>
         <div className="text-xs text-gray-500 mt-0.5">
           {offer.supplier_delivered_at
-            ? <><Check className="inline w-3.5 h-3.5 text-[#0F6E56]" aria-hidden="true" /> {isSupplier ? (observer ? L('The account owner confirmed delivery', 'اکاؤنٹ کے مالک نے ڈیلیوری کنفرم کر دی', 'أكّد صاحب الحساب التسليم') : L('You confirmed delivery', 'آپ نے ڈیلیوری کنفرم کر دی', 'أكّدتَ التسليم')) : L('Delivery confirmed', 'ڈیلیوری کی تصدیق ہو گئی', 'تمّ تأكيد التسليم')} — {fmtDate(offer.supplier_delivered_at)}</>
+            ? <><Check className="inline w-3.5 h-3.5 text-[#0F6E56]" aria-hidden="true" /> {pickup
+              ? (isSupplier ? (observer ? L('The account owner confirmed the order is ready', 'اکاؤنٹ کے مالک نے آرڈر تیار ہونے کی تصدیق کر دی', 'أكّد صاحب الحساب تجهيز الطلب') : L('You confirmed the order is ready', 'آپ نے آرڈر تیار ہونے کی تصدیق کر دی', 'أكّدتَ تجهيز الطلب')) : L('The order is ready for pickup', 'آرڈر وصولی کے لیے تیار ہے', 'الطلب جاهز للاستلام'))
+              : isSupplier ? (observer ? L('The account owner confirmed delivery', 'اکاؤنٹ کے مالک نے ڈیلیوری کنفرم کر دی', 'أكّد صاحب الحساب التسليم') : L('You confirmed delivery', 'آپ نے ڈیلیوری کنفرم کر دی', 'أكّدتَ التسليم')) : L('Delivery confirmed', 'ڈیلیوری کی تصدیق ہو گئی', 'تمّ تأكيد التسليم')} — {fmtDate(offer.supplier_delivered_at)}</>
             : closed ? notDone
             : isSupplier
-              ? (observer ? L('Waiting for the account owner to confirm delivery', 'اکاؤنٹ کے مالک کی طرف سے ڈیلیوری کی تصدیق کا انتظار', 'بانتظار تأكيد صاحب الحساب للتسليم')
+              ? (pickup
+                ? (observer ? L('Waiting for the account owner to confirm the order is ready', 'اکاؤنٹ کے مالک کی طرف سے آرڈر تیار ہونے کی تصدیق کا انتظار', 'بانتظار تأكيد صاحب الحساب لتجهيز الطلب')
+                  : advanceDue ? L('Waiting for the buyer’s advance payment; then have the order ready for pickup.', 'خریدار کی پیشگی ادائیگی کا انتظار؛ پھر آرڈر وصولی کے لیے تیار کریں۔', 'بانتظار دفعة المشتري المقدّمة، ثم جهّز الطلب للاستلام.')
+                  : offer.supplier_invoice_url ? L('Confirm once the whole order is ready for the buyer to collect.', 'پورا آرڈر خریدار کے لینے کے لیے تیار ہونے پر تصدیق کریں۔', 'أكّد عندما يكتمل تجهيز الطلب ليستلمه المشتري.') : L('Confirming the order is ready opens once the invoice is uploaded.', 'انوائس اپ لوڈ ہونے کے بعد آرڈر تیار ہونے کی تصدیق ممکن ہو گی۔', 'يُتاح تأكيد تجهيز الطلب بعد رفع الفاتورة.'))
+                : observer ? L('Waiting for the account owner to confirm delivery', 'اکاؤنٹ کے مالک کی طرف سے ڈیلیوری کی تصدیق کا انتظار', 'بانتظار تأكيد صاحب الحساب للتسليم')
                 : advanceDue ? L('Waiting for the buyer’s advance payment; then deliver the goods.', 'خریدار کی پیشگی ادائیگی کا انتظار؛ پھر سامان پہنچائیں۔', 'بانتظار دفعة المشتري المقدّمة، ثم تسلّم البضاعة.')
                 : offer.supplier_invoice_url ? L('Confirm once all the goods are delivered.', 'سارا مال پہنچنے پر تصدیق کریں۔', 'أكّد بعد تسليم كل البضاعة.') : L('Confirming delivery opens once the invoice is uploaded.', 'انوائس اپ لوڈ ہونے کے بعد ڈیلیوری کی تصدیق ممکن ہو گی۔', 'يُتاح تأكيد التسليم بعد رفع الفاتورة.'))
               : pickup ? L('Waiting for the supplier to prepare the order', 'سپلائر کی طرف سے آرڈر کی تیاری کا انتظار', 'بانتظار تجهيز المورد للطلب')
@@ -312,11 +319,11 @@ export default function DealProtection({
       </div>
       {!offer.supplier_delivered_at && isSupplier && canAct && offer.supplier_invoice_url && (
         <div className={actions}>
-          <button type="button" onClick={async () => { if ((await askConfirm(L('Have you delivered all the goods of this order to the buyer?\n\nWe record this step with its date to protect both sides, and it cannot be changed later, so confirm it once it is done.', 'کیا آپ نے اس آرڈر کا سارا مال خریدار کو پہنچا دیا ہے؟\n\nہم یہ مرحلہ دونوں فریقوں کے تحفظ کے لیے تاریخ کے ساتھ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا، اس لیے مکمل ہونے پر ہی تصدیق کریں۔', 'هل سلّمت جميع بضاعة هذا الطلب إلى المشتري؟\n\nنوثّق هذه الخطوة بتاريخها حمايةً للطرفين، ولا يمكن تعديلها لاحقاً، فأكّدها بعد إتمامها.'), { okLabel: L('Yes, delivered', 'ہاں، ڈیلیور کر دیا', 'نعم، سلّمتها'), cancelLabel: L('Not yet', 'ابھی نہیں', 'ليس بعد') }))) callRpc('confirm_delivery', { p_offer_id: offer.id }, 'deliver') }}
+          <button type="button" onClick={async () => { if ((await askConfirm(pickup ? L('Is the whole order ready for the buyer to collect?\n\nWe record this step with its date to protect both sides, and it cannot be changed later, so confirm it once everything is ready.', 'کیا پورا آرڈر خریدار کے لینے کے لیے تیار ہے؟\n\nہم یہ مرحلہ دونوں فریقوں کے تحفظ کے لیے تاریخ کے ساتھ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا، اس لیے سب تیار ہونے پر ہی تصدیق کریں۔', 'هل جهّزت الطلب كاملاً ليستلمه المشتري؟\n\nنوثّق هذه الخطوة بتاريخها حمايةً للطرفين، ولا يمكن تعديلها لاحقاً، فأكّدها بعد اكتمال التجهيز.') : L('Have you delivered all the goods of this order to the buyer?\n\nWe record this step with its date to protect both sides, and it cannot be changed later, so confirm it once it is done.', 'کیا آپ نے اس آرڈر کا سارا مال خریدار کو پہنچا دیا ہے؟\n\nہم یہ مرحلہ دونوں فریقوں کے تحفظ کے لیے تاریخ کے ساتھ محفوظ کرتے ہیں، اور بعد میں اسے بدلا نہیں جا سکتا، اس لیے مکمل ہونے پر ہی تصدیق کریں۔', 'هل سلّمت جميع بضاعة هذا الطلب إلى المشتري؟\n\nنوثّق هذه الخطوة بتاريخها حمايةً للطرفين، ولا يمكن تعديلها لاحقاً، فأكّدها بعد إتمامها.'), { okLabel: pickup ? L('Yes, it is ready', 'ہاں، تیار ہے', 'نعم، الطلب جاهز') : L('Yes, delivered', 'ہاں، ڈیلیور کر دیا', 'نعم، سلّمتها'), cancelLabel: L('Not yet', 'ابھی نہیں', 'ليس بعد') }))) callRpc('confirm_delivery', { p_offer_id: offer.id }, 'deliver') }}
             disabled={busy === 'deliver'} className={advanceDue ? OUTLINE : PRIMARY} style={advanceDue ? undefined : GOLD}>
-            <Check className="w-4 h-4" aria-hidden="true" /> {L('Confirm delivery', 'ڈیلیوری کی تصدیق کریں', 'تأكيد التسليم')}
+            <Check className="w-4 h-4" aria-hidden="true" /> {pickup ? L('Order ready for pickup', 'آرڈر وصولی کے لیے تیار', 'الطلب جاهز للاستلام') : L('Confirm delivery', 'ڈیلیوری کی تصدیق کریں', 'تأكيد التسليم')}
           </button>
-          {advanceDue && <span className="text-xs text-gray-600">{L('Better to deliver after the buyer’s advance payment.', 'بہتر ہے کہ خریدار کی پیشگی ادائیگی کے بعد سامان دیں۔', 'يُفضَّل التسليم بعد دفعة المشتري المقدّمة.')}</span>}
+          {advanceDue && <span className="text-xs text-gray-600">{pickup ? L('Better to hand over the goods after the buyer’s advance payment.', 'بہتر ہے کہ خریدار کی پیشگی ادائیگی کے بعد سامان حوالے کریں۔', 'يُفضَّل تسليم البضاعة بعد دفعة المشتري المقدّمة.') : L('Better to deliver after the buyer’s advance payment.', 'بہتر ہے کہ خریدار کی پیشگی ادائیگی کے بعد سامان دیں۔', 'يُفضَّل التسليم بعد دفعة المشتري المقدّمة.')}</span>}
         </div>
       )}
     </div>

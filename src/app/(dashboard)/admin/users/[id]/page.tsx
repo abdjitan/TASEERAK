@@ -172,6 +172,20 @@ export default function AdminUserDetail() {
     } catch (e: any) { setPwMsg('خطأ: ' + (e?.message || '')) }
     setBusy('')
   }
+  // owner/review #29: the seller kind changes through admin_set_seller_kind (migration 309: audit log, the
+  // seller is notified, a pending kind request is closed), never a direct provider_type update.
+  async function changeSellerKind(value: string) {
+    if (!value || value === (p?.provider_type || 'company')) return
+    if (!(await askConfirm('تغيير نوع حساب هذا البائع؟ يُبلَّغ صاحب الحساب بالتغيير.'))) return
+    setBusy('provider_type')
+    const independent = value === 'individual'
+    const { error } = await createClient().rpc('admin_set_seller_kind', {
+      p_user: id, p_kind: independent ? 'independent' : 'company', p_activity: independent || value === 'company' ? null : value, p_note: null,
+    })
+    if (error) { setMsg('تعذّر الحفظ: ' + error.message); setBusy(''); return }
+    setMsg('✓ تم الحفظ')
+    await loadAll(); setBusy(''); clearMsg()
+  }
   function clearMsg() { setTimeout(() => setMsg(''), 3500) }
 
   async function openDoc(val: string, bucket = 'verification') {
@@ -209,6 +223,12 @@ export default function AdminUserDetail() {
 
   const isVerified = p.verification_status === 'verified'
   const active = p.is_active !== false
+  // a closed account (delete_my_account / admin_close_account) is closed for good (PDPL, review #2):
+  // profiles.closed_at (migration 309) or the deleted.invalid sign-in address of accounts closed before it.
+  // No re-activate / password / reset-link tools for it.
+  const closed = !!p.closed_at || /@deleted.invalid$/i.test(String(authInfo?.email || ''))
+  const roleAr = (r: string) => r === 'contractor' ? 'مشتري' : r === 'supplier' ? 'مورد' : r === 'admin' ? 'إدارة' : r
+  const knownKind = p.provider_type == null || p.provider_type === 'individual' || p.provider_type === 'company' || COMPANY_ACTIVITIES.some(a => a.k === p.provider_type)
   // a timed or permanent suspension (admin_ban_user) counts as suspended, not «active» (UX-127)
   const bannedUntil = p.banned_until && new Date(p.banned_until).getTime() > Date.now() ? p.banned_until : null
   const msgIsErr = /تعذّر|تعذر|خطأ|فشل/.test(msg)
@@ -231,14 +251,15 @@ export default function AdminUserDetail() {
                 <div className="text-xl font-bold" style={{ color: '#0B2438' }}>{p.company_name_ar || '—'}</div>
                 {p.company_name_en && <div className="text-sm text-gray-400">{p.company_name_en}</div>}
                 <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                  <span className={`badge text-xs ${p.role === 'contractor' ? 'badge-navy' : 'badge-gray'}`}>{p.role === 'contractor' ? 'مشتري' : p.role === 'supplier' ? 'مورد' : p.role}</span>
+                  <span className={`badge text-xs ${p.role === 'contractor' ? 'badge-navy' : 'badge-gray'}`}>{roleAr(p.role)}</span>
                   <span className={`badge text-xs ${isVerified ? 'badge-green' : p.verification_status === 'rejected' ? 'badge-red' : 'badge-amber'}`}>
                     {p.role === 'contractor' && p.verification_status !== 'rejected'
                       ? (isVerified ? '✓ مفعّل' : !p.phone_verified_at ? 'بانتظار توثيق الجوال' : !p.email_verified_at ? 'بانتظار توثيق البريد' : '✓ مفعّل')
                       : isVerified ? '✓ موثق' : p.verification_status === 'rejected' ? '✕ مرفوض' : 'قيد المراجعة'}
                   </span>
-                  {!active && <span className="badge text-[12px] bg-red-100 text-red-700"><Glyph e="⛔" /> موقوف</span>}
-                  {active && bannedUntil && <span className="badge text-[12px] bg-red-100 text-red-700"><Glyph e="⛔" /> موقوف حتى {dt(bannedUntil)}</span>}
+                  {closed && <span className="badge text-[12px] bg-gray-200 text-gray-800">مغلق نهائياً</span>}
+                  {!closed && !active && <span className="badge text-[12px] bg-red-100 text-red-700"><Glyph e="⛔" /> موقوف</span>}
+                  {!closed && active && bannedUntil && <span className="badge text-[12px] bg-red-100 text-red-700"><Glyph e="⛔" /> موقوف حتى {dt(bannedUntil)}</span>}
                   {(outsideSaudi(p.signup_country) || outsideSaudi(p.last_country)) && <span className="badge text-xs bg-warn-bg text-warn-text"><Glyph e="🌍" /> خارج السعودية</span>}
                 </div>
                 <div className="text-xs text-gray-500 mt-1">
@@ -254,14 +275,16 @@ export default function AdminUserDetail() {
               {p.role !== 'contractor' && !isVerified && <button onClick={() => setStatus('verified')} disabled={busy === 'verified'} className="text-xs px-4 py-2 rounded-xl font-semibold text-white disabled:opacity-50" style={{ background: '#0F6E56' }}>{busy === 'verified' ? '...' : '✓ موافقة'}</button>}
               {p.role !== 'contractor' && p.verification_status !== 'rejected' && <button onClick={() => setRejecting(!rejecting)} className="text-xs px-4 py-2 rounded-xl font-semibold text-white bg-red-500 hover:bg-red-600">✕ رفض</button>}
               <Link href={`/admin/users/${id}/support`} className="text-sm px-4 py-2.5 rounded-xl font-bold shadow-sm hover:shadow-md" style={{ background: '#D4A543', color: '#071827' }}><Glyph e="👁" /> افتح الحساب كما يراه</Link>
-              <button onClick={() => setShowPw(!showPw)} className="text-xs px-3 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50"><Glyph e="🔑" /> كلمة المرور</button>
-              {active
+              {!closed && p.role !== 'admin' && <button onClick={() => setShowPw(!showPw)} className="text-xs px-3 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50"><Glyph e="🔑" /> كلمة المرور</button>}
+              {closed || p.role === 'admin' ? null : active
                 ? <button onClick={() => setModerating(!moderating)} className="text-xs px-3 py-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50">إيقاف / إلغاء الحساب</button>
                 : <button onClick={toggleActive} disabled={busy === 'is_active'} className="text-xs px-3 py-2 rounded-xl border border-emerald-200 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50">✓ تفعيل الحساب</button>}
             </div>
           </div>
 
-          {(moderating || (p.banned_until && new Date(p.banned_until).getTime() > Date.now())) && (
+          {closed && <div className="mt-4 rounded-xl border border-gray-300 bg-gray-50 p-3 text-sm text-gray-700">هذا الحساب مغلق نهائياً: حُذفت بياناته الشخصية وأُغلق تسجيل الدخول، ولا يُعاد فتحه. تبقى صفقاته السابقة محفوظة للطرف الآخر.</div>}
+
+          {!closed && p.role !== 'admin' && (moderating || (p.banned_until && new Date(p.banned_until).getTime() > Date.now())) && (
             <AccountModeration userId={id} bannedUntil={p.banned_until} banReason={p.ban_reason} onChanged={() => loadAll()} />
           )}
 
@@ -291,7 +314,7 @@ export default function AdminUserDetail() {
           )}
 
           {/* Password */}
-          {showPw && (
+          {showPw && !closed && p.role !== 'admin' && (
             <div className="mt-4 p-4 bg-amber-50 rounded-xl border border-amber-200">
               <ResetLinkButton userId={id} />
               <div className="text-xs text-amber-700 mb-2"><Glyph e="⚠" /> أو: تعيين كلمة مرور جديدة لهذا الحساب — أبلغ صاحبه بها.</div>
@@ -367,11 +390,13 @@ export default function AdminUserDetail() {
           </Section>
 
           <Section title="التصنيف" icon={<Glyph e="🏷" />}>
-            <Field label="نوع الحساب">{p.role === 'contractor' ? 'مشتري' : 'مورد'}</Field>
+            <Field label="نوع الحساب">{roleAr(p.role)}</Field>
             {p.role === 'supplier' && (
               <div className="py-1.5 border-b border-gray-50">
                 <div className="text-xs text-gray-400 mb-1">نوع الحساب · الفئة: <b className="text-[#0B2438]">{tierLabel(p.supplier_tier, 'ar')}</b> <span className="text-gray-300">(تلقائية)</span></div>
-                <select value={p.provider_type || 'company'} onChange={(e: any) => setField('provider_type', e.target.value)} className="text-xs border border-[#0B2438]/20 text-[#0B2438] bg-[#0B2438]/5 rounded-lg px-2 py-1.5">
+                <select value={p.provider_type || 'company'} disabled={busy === 'provider_type' || closed} onChange={(e: any) => changeSellerKind(e.target.value)} className="text-xs border border-[#0B2438]/20 text-[#0B2438] bg-[#0B2438]/5 rounded-lg px-2 py-1.5 disabled:opacity-50">
+                  {/* review #46: an old value (broker, price_agent, workshop, online_store, dealer) shows as itself, not as the first option */}
+                  {!knownKind && <option value={p.provider_type} disabled>{p.provider_type} (نوع قديم)</option>}
                   <option value="individual">وسيط تسعير (فرد)</option>
                   <option value="company">شركة (النشاط غير محدد)</option>
                   {COMPANY_ACTIVITIES.map(a => <option key={a.k} value={a.k}>{a.ar}</option>)}
@@ -434,7 +459,7 @@ export default function AdminUserDetail() {
           <Section title="الاشتراك والتقييم" icon={<Glyph e="⭐" />}>
             <Field label="الباقة">{p.subscription_plan || 'free'}{p.subscription_expires_at ? ` · حتى ${dt(p.subscription_expires_at)}` : ''}</Field>
             <Field label="التقييم">{p.rating_count > 0 ? `${Number(p.rating_avg).toFixed(1)} من 5 (${p.rating_count} تقييم)` : 'لا توجد تقييمات'}</Field>
-            <Field label="حالة النشاط">{!active ? 'موقوف' : bannedUntil ? 'موقوف حتى ' + dt(bannedUntil) : 'نشط'}</Field>
+            <Field label="حالة النشاط">{closed ? 'مغلق نهائياً' : !active ? 'موقوف' : bannedUntil ? 'موقوف حتى ' + dt(bannedUntil) : 'نشط'}</Field>
           </Section>
         </div>
 

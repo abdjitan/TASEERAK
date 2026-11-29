@@ -18,6 +18,7 @@ import { CITIES_BY_REGION, REGIONS, getRegionLabel } from '@/types'
 import { formatDateTime } from '@/lib/deadline'
 import { friendlyError } from '@/lib/friendlyError'
 import { useFocusTrap } from '@/components/shared/useFocusTrap'
+import { storedSellerKind } from '@/lib/sellers'
 
 export type SellerSettings = {
   paused_until: string | null
@@ -44,6 +45,13 @@ export async function fetchSellerSettings(): Promise<SellerSettings | null> {
 
 export type PauseChoice = '1d' | '3d' | '7d' | 'infinity'
 /** The value save_seller_settings expects for paused_until. */
+// one name everywhere (#30): «ما أبيعه», and «ما أسعّره» for a pricing agent
+function keptText(L: (en: string, ur: string, ar: string) => string): string {
+  return storedSellerKind() === 'independent'
+    ? L('Choose which requests reach you. What you price stays saved.', 'منتخب کریں کہ کون سی درخواستیں آپ تک پہنچیں۔ آپ جن چیزوں کی قیمت لگاتے ہیں وہ محفوظ رہتی ہیں۔', 'اختر الطلبات التي تصلك، ويبقى ما تسعّره محفوظاً.')
+    : L('Choose which requests reach you. What you sell stays saved.', 'منتخب کریں کہ کون سی درخواستیں آپ تک پہنچیں۔ آپ جو بیچتے ہیں وہ محفوظ رہتا ہے۔', 'اختر الطلبات التي تصلك، ويبقى ما تبيعه محفوظاً.')
+}
+
 export function pauseUntilFor(c: PauseChoice): string {
   if (c === 'infinity') return 'infinity'
   const days = c === '1d' ? 1 : c === '3d' ? 3 : 7
@@ -165,7 +173,7 @@ export function SellSettingsPanel({ initial, onSaved, showTitle = true }: {
       {showTitle && (
         <div>
           <h2 className="text-lg font-extrabold text-[#071827]">{L('Selling settings', 'فروخت کی ترتیبات', 'إعدادات البيع')}</h2>
-          <p className={sub}>{L('Choose which requests reach you. Your specialties stay saved.', 'منتخب کریں کہ کون سی درخواستیں آپ تک پہنچیں۔ آپ کی مہارتیں محفوظ رہتی ہیں۔', 'اختر الطلبات التي تصلك، وتبقى تخصصاتك محفوظة.')}</p>
+          <p className={sub}>{keptText(L)}</p>
         </div>
       )}
 
@@ -319,7 +327,7 @@ export default function SellSettingsSheet({ open, onClose, initial, onSaved }: {
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="ss-title" className="text-lg font-extrabold text-[#071827]">{L('Selling settings', 'فروخت کی ترتیبات', 'إعدادات البيع')}</h2>
-            <p className="text-[12.5px] text-gray-600 mt-0.5">{L('Choose which requests reach you. Your specialties stay saved.', 'منتخب کریں کہ کون سی درخواستیں آپ تک پہنچیں۔ آپ کی مہارتیں محفوظ رہتی ہیں۔', 'اختر الطلبات التي تصلك، وتبقى تخصصاتك محفوظة.')}</p>
+            <p className="text-[12.5px] text-gray-600 mt-0.5">{keptText(L)}</p>
           </div>
           <button type="button" onClick={onClose} aria-label={L('Close', 'بند کریں', 'إغلاق')}
             className="shrink-0 w-11 h-11 grid place-items-center rounded-full bg-white text-gray-600 border border-gray-200"><X className="w-5 h-5" aria-hidden /></button>

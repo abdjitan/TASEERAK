@@ -40,6 +40,7 @@ import { compressImage } from '@/lib/compressImage'
 import { askConfirm } from '@/lib/askConfirm'
 import { lossSummary } from '@/lib/notifText'
 import SellSettingsSheet from '@/components/supplier/SellSettingsSheet'
+import { DISMISS_REASONS, dismissReasonLabel } from '@/lib/dismissReasons'
 
 // migration 299: the offer carries computed loss details (rank / price band / reasons)
 const hasLossInfo = (o: any): boolean => !!o && (o.loss_rank != null || o.loss_gap_band != null || o.loss_cheaper != null || (Array.isArray(o.loss_reasons) && o.loss_reasons.length > 0))
@@ -130,6 +131,9 @@ export default function SupplierRFQPage() {
   const [sentSummary, setSentSummary] = useState<{ n: number; gross: number } | null>(null) // UX-177
   const [isIndependent, setIsIndependent] = useState(false)
   const [myTier, setMyTier] = useState<string | null>(null) // passed to DealProtection (who the seller is)
+  const [myPlace, setMyPlace] = useState('') // the seller's city: the pickup place on a pickup deal (#9)
+  // #41: receiving paused / outside my delivery range, known when the page opens (not only after «إرسال»)
+  const [sellBlock, setSellBlock] = useState<'' | 'paused' | 'range'>('')
   // «وسيط تسعير»: the shop the independent seller buys from (migration 213; hidden from the buyer until the deal)
   const [src, setSrc] = useState({ name: '', city: '', area: '', phone: '' })
   const [singleWarranty, setSingleWarranty] = useState('') // الضمان لطلب المادة الواحدة (يُحفظ ضمن الخصائص)
@@ -143,7 +147,8 @@ export default function SupplierRFQPage() {
 
   // dismiss modal
   const [showDismiss, setShowDismiss] = useState(false)
-  const [dismissReason, setDismissReason] = useState('')
+  const [dismissReason, setDismissReason] = useState('') // free note
+  const [dismissChip, setDismissChip] = useState('') // a quick reason (its Arabic text, which is what is stored)
   const [dismissing, setDismissing] = useState(false)
   const [dismissError, setDismissError] = useState('')
 
@@ -233,7 +238,9 @@ export default function SupplierRFQPage() {
       const p = byIdx[Number(it.item_index)]
       if (!p) return { unit_price: '', line_total: '', saved: false, specs: '', priceDetails: false, delivery_days: '' }
       const material = it.with_install && p.material_total != null ? Number(p.material_total) : Number(p.total) || 0
-      const customUnit = p.unit && p.unit !== it.unit ? p.unit : undefined
+      // #4: the seller's own unit is price_unit (older offers wrote it into unit)
+      const pu = p.price_unit || p.unit
+      const customUnit = pu && pu !== it.unit ? pu : undefined
       return {
         unit_price: p.unit_price != null ? String(p.unit_price) : '', line_total: material ? String(material) : '',
         saved: false, specs: p.specification || '', priceDetails: false, delivery_days: p.delivery_days ? String(p.delivery_days) : '',
@@ -334,7 +341,7 @@ export default function SupplierRFQPage() {
     setActionError(''); setOfferSaving(true)
     const ip: any[] = Array.isArray(existingOffer.item_prices) ? existingOffer.item_prices : []
     const lines = ip.length
-      ? ip.map((p: any) => ({ product_name: p.product_name, sector: p.sector, unit: p.unit, unit_price: Number(p.unit_price) || 0 }))
+      ? ip.map((p: any) => ({ product_name: p.product_name, sector: p.sector, unit: p.price_unit || p.unit, unit_price: Number(p.unit_price) || 0 }))
       : [{ product_name: rfq?.product_name, sector: rfq?.sector, unit: rfq?.unit, unit_price: Number(existingOffer.unit_price) || 0 }]
     const inclVat = existingOffer.vat_status === 'not_registered' || existingOffer.vat_included !== false
     const n = await saveLinesToPrices(lines, inclVat).catch(() => 0)
@@ -408,6 +415,7 @@ export default function SupplierRFQPage() {
       // round-8 UX-006: the default price commitment covers the pricing window plus two days (a draft or a
       // sent offer restored below still wins)
       setPriceValidity(defaultValidityFor((rfqData as any)?.expires_at))
+      checkSellBlock(rfqData, actId)
       // UX-146 (migration 271): count the view only (the buyer never sees who viewed); fire and forget
       Promise.resolve(supabase.rpc('log_rfq_view', { p_rfq_id: id })).then(() => {}, () => {})
       loadVisibleBudgets(supabase, id as string).then(setBuyerBudgets)
@@ -438,6 +446,7 @@ export default function SupplierRFQPage() {
       const indep = sellerKindOf(me?.provider_type) === 'independent'
       setIsIndependent(indep)
       setMyTier(me?.supplier_tier || null)
+      setMyPlace((me?.city || me?.region || '').trim())
       // round-4 UX-082: a pricing agent's per-deal cap is known from the start (live warning, not only at send)
       if (indep) Promise.resolve(supabase.rpc('my_agent_deal_cap')).then(({ data: capRow }: any) => {
         const cap = capRow?.cap
@@ -662,6 +671,11 @@ export default function SupplierRFQPage() {
   }
   // الوحدة التي يسعّر بها المورد تطابق الوحدة المطلوبة؟ (إن لم يحدّد وحدة خاصة)
   function sameUnit(f: any, i: any) { return !f?.priceUnit || f.priceUnit === (myItems[i]?.unit || '') }
+  // #4: the seller's pricing unit when it differs from the buyer's unit (stored as item_prices.price_unit), else null
+  function priceUnitOf(f: any, it: any): string | null {
+    const u = String(f?.priceUnit || '').trim()
+    return u && u !== (it?.unit || '') ? u : null
+  }
   // أي تعديل على السعر يلغي حالة "محفوظ" حتى يحفظ المورد من جديد.
   // الربط التلقائي (سعر الوحدة × الكمية = الإجمالي) يعمل فقط عند التسعير بالوحدة المطلوبة؛
   // لو اختار المورد وحدة خاصة، يبقى الإجمالي وسعر الوحدة مستقلّين.
@@ -1011,7 +1025,9 @@ export default function SupplierRFQPage() {
           : {}
         itemPricesPayload.push({
           item_index: it.item_index, product_name: it.product_name, sub_category: it.sub_category || null, sector: it.sector,
-          unit: (form.priceUnit && form.priceUnit.trim()) || it.unit, quantity: it.quantity,
+          // #4: `unit` stays the buyer's unit (quantity is in it); the seller's own pricing unit goes in price_unit
+          unit: it.unit, quantity: it.quantity,
+          ...(priceUnitOf(form, it) ? { price_unit: priceUnitOf(form, it) } : {}),
           unit_price: up || null, total: +(lineTotal + inst).toFixed(2), ...installFields,
           delivery_days: parseInt(form.delivery_days) || parseInt(allDays) || null,
           warranty: (form.warranty || '').trim() || null,
@@ -1032,7 +1048,12 @@ export default function SupplierRFQPage() {
       vat_included: noVat ? true : vatIncluded === true, // not registered: the price is final, nothing is added
       vat_status: noVat ? 'not_registered' : 'registered',
       item_prices: itemPricesPayload,
-      unit_price: isMultiItem ? null : (unitPrice ? parseFloat(unitPrice) : null),
+      // #4/#5: a one-line request also carries its unit price on the offer (the buyer page reads offers.unit_price),
+      // unless the seller priced it by another unit
+      unit_price: isMultiItem
+        ? ((rfq?.items || []).length === 1 && itemPricesPayload && itemPricesPayload.length === 1 && !(itemPricesPayload[0] as any).price_unit
+          ? ((itemPricesPayload[0] as any).unit_price || null) : null)
+        : (unitPrice ? parseFloat(unitPrice) : null),
       delivery_days: isMultiItem
         ? (itemPricesPayload && itemPricesPayload.length ? (Math.max(0, ...itemPricesPayload.map((e: any) => e.delivery_days || 0)) || null) : null)
         : (parseInt(deliveryDays) || parseInt(allDays) || null),
@@ -1096,7 +1117,7 @@ export default function SupplierRFQPage() {
     try {
       const k = 'tsk_myprices2_' + (actingId || user.id) // round-5 UX-005
       const mem = JSON.parse(localStorage.getItem(k) || '{}')
-      for (const it of (itemPricesPayload || []) as any[]) if (Number(it.unit_price) > 0) { const up = Number(it.unit_price); mem[`${it.product_name}__${it.unit || ''}`] = +(noVat || vatIncluded !== false ? up : up * 1.15).toFixed(2) }
+      for (const it of (itemPricesPayload || []) as any[]) if (Number(it.unit_price) > 0) { const up = Number(it.unit_price); mem[`${it.product_name}__${it.price_unit || it.unit || ''}`] = +(noVat || vatIncluded !== false ? up : up * 1.15).toFixed(2) }
       const keys = Object.keys(mem); if (keys.length > 400) for (const x of keys.slice(0, keys.length - 400)) delete mem[x]
       localStorage.setItem(k, JSON.stringify(mem))
     } catch {}
@@ -1111,7 +1132,7 @@ export default function SupplierRFQPage() {
     // UX-043: a copy of what was sent, to refill the matching lines if the buyer edits the request
     try {
       const lines = isMultiItem
-        ? (itemPricesPayload || []).map((e: any) => ({ product_name: e.product_name, unit: e.unit, unit_price: e.unit_price, quantity: e.quantity }))
+        ? (itemPricesPayload || []).map((e: any) => ({ product_name: e.product_name, unit: e.price_unit || e.unit, unit_price: e.unit_price, quantity: e.quantity }))
         : [{ product_name: rfq?.product_name || '', unit: rfq?.unit || '', unit_price: unitPrice ? parseFloat(unitPrice) : null, quantity: rfq?.quantity }]
       localStorage.setItem(`tsk_offer_sent_${actingId || user.id}_${id}`, JSON.stringify({ at: Date.now(), vatIncluded: noVat ? true : vatIncluded === true, lines }))
     } catch {}
@@ -1125,13 +1146,35 @@ export default function SupplierRFQPage() {
     }
   }
 
+  // #41: the same rule as the offers trigger (301): a request I did not receive cannot be priced while
+  // receiving is paused or when it is outside my delivery range. Checked on open so the notice shows
+  // before any typing. Radius mode needs the server's distance, so only the send catches that case.
+  async function checkSellBlock(r: any, actId: string) {
+    try {
+      const supabase = createClient()
+      const [{ data: st }, { data: rec }] = await Promise.all([
+        supabase.rpc('get_seller_settings'),
+        supabase.from('rfq_recipients').select('rfq_id').eq('rfq_id', id).eq('supplier_id', actId).maybeSingle(),
+      ])
+      if (rec || !st) { setSellBlock(''); return }
+      const s: any = st
+      if (s.paused === true) { setSellBlock('paused'); return }
+      const city = String(r?.city || '').trim(), region = String(r?.region || '').trim()
+      const cities: string[] = Array.isArray(s.service_cities) ? s.service_cities : []
+      const regions: string[] = Array.isArray(s.service_regions) ? s.service_regions : []
+      const out = (s.service_mode === 'cities' && cities.length > 0 && !!city && !cities.includes(city))
+        || (s.service_mode === 'regions' && regions.length > 0 && !!region && !regions.includes(region))
+      setSellBlock(out ? 'range' : '')
+    } catch { /* quiet: the send still reports it */ }
+  }
+
   async function undoDismiss() {
     if (dismissing) return
     setDismissing(true); setDismissError('')
     try {
       const { error: uErr } = await createClient().from('rfq_dismissals').delete().eq('rfq_id', id).eq('supplier_id', actingId || user.id)
       if (uErr) { setDismissError(L('Could not bring the request back — please try again.', 'درخواست واپس نہیں لائی جا سکی، دوبارہ کوشش کریں۔', 'تعذّر إعادة الطلب، حاول مرة أخرى.')); return }
-      setDismissed(false); setDismissReason('')
+      setDismissed(false); setDismissReason(''); setDismissChip('')
     } finally {
       setDismissing(false)
     }
@@ -1143,7 +1186,7 @@ export default function SupplierRFQPage() {
     try {
       const supabase = createClient()
       const { error: dErr } = await supabase.from('rfq_dismissals').insert({
-        rfq_id: id, supplier_id: actingId || user.id, reason: dismissReason || null,
+        rfq_id: id, supplier_id: actingId || user.id, reason: [dismissChip, dismissReason.trim()].filter(Boolean).join('، ') || null,
       })
       // already dismissed (unique row) counts as done
       if (dErr && (dErr as any).code !== '23505') {
@@ -1168,7 +1211,7 @@ export default function SupplierRFQPage() {
       location: 'الموقع', contractor: 'المشتري', spec: 'المواصفات', notes: 'ملاحظات',
       delivery: 'طريقة الاستلام', vat: 'فاتورة ضريبية', required: 'توصيل إلى الموقع', notRequired: 'استلام من المورد',
       submitOffer: 'سعّر هذا الطلب', totalPrice: 'السعر الإجمالي (ر.س)', unitPrice: 'سعر الوحدة (ر.س)',
-      verifyFirst: 'أكمل ملفك لتقديم العروض', verifyFirstSub: 'حدّد موقعك وتخصصاتك وأكّد بريدك الإلكتروني أو جوالك، ثم عُد لتسعير هذا الطلب.', verifyFirstCta: 'أكمل ملفك ←',
+      verifyFirst: 'أكمل ملفك لتقديم العروض', verifyFirstSub: 'حدّد موقعك وما تبيعه وأكّد بريدك الإلكتروني أو جوالك، ثم عُد لتسعير هذا الطلب.', verifyFirstCta: 'أكمل ملفك ←',
       deliveryDays: 'مدة التوصيل (أيام)', attributes: 'خصائص المنتج المعروض',
       attrHint: 'أضف خصائص مثل: العلامة التجارية، بلد المنشأ، الضمان…',
       attrKey: 'الخاصية', attrValue: 'القيمة', addAttr: '+ إضافة خاصية',
@@ -1190,7 +1233,7 @@ export default function SupplierRFQPage() {
       location: 'Location', contractor: 'Buyer', spec: 'Specification', notes: 'Notes',
       delivery: 'How the buyer receives', vat: 'Tax Invoice', required: 'Delivery to the site', notRequired: 'Pickup from the supplier',
       submitOffer: 'Price this request', totalPrice: 'Total Price (SAR)', unitPrice: 'Unit Price (SAR)',
-      verifyFirst: 'Complete your profile to submit offers', verifyFirstSub: 'Set your location and specialties and confirm your email or mobile, then come back to price this request.', verifyFirstCta: 'Complete your profile →',
+      verifyFirst: 'Complete your profile to submit offers', verifyFirstSub: 'Set your location and what you sell, and confirm your email or mobile, then come back to price this request.', verifyFirstCta: 'Complete your profile →',
       deliveryDays: 'Delivery Time (days)', attributes: 'Product Attributes',
       attrHint: 'Add attributes like: Brand, Country of origin, Warranty...',
       attrKey: 'Attribute', attrValue: 'Value', addAttr: '+ Add Attribute',
@@ -1212,7 +1255,7 @@ export default function SupplierRFQPage() {
       location: 'مقام', contractor: 'خریدار', spec: 'تفصیلات', notes: 'نوٹس',
       delivery: 'وصولی کا طریقہ', vat: 'VAT انوائس', required: 'سائٹ پر ڈیلیوری', notRequired: 'سپلائر سے وصولی',
       submitOffer: 'قیمت پیش کریں', totalPrice: 'کل قیمت (ریال)', unitPrice: 'فی یونٹ قیمت (ریال)',
-      verifyFirst: 'آفر دینے کے لیے پروفائل مکمل کریں', verifyFirstSub: 'اپنا مقام اور تخصصات منتخب کریں اور ای میل یا موبائل کی تصدیق کریں، پھر واپس آ کر قیمت دیں۔', verifyFirstCta: 'پروفائل مکمل کریں ←',
+      verifyFirst: 'آفر دینے کے لیے پروفائل مکمل کریں', verifyFirstSub: 'اپنا مقام اور جو آپ بیچتے ہیں منتخب کریں اور ای میل یا موبائل کی تصدیق کریں، پھر واپس آ کر قیمت دیں۔', verifyFirstCta: 'پروفائل مکمل کریں ←',
       deliveryDays: 'ڈیلیوری وقت (دن)', attributes: 'پروڈکٹ کی خصوصیات',
       attrHint: 'خصوصیات شامل کریں: برانڈ، ملک، وارنٹی…',
       attrKey: 'خصوصیت', attrValue: 'تفصیل', addAttr: '+ خصوصیت شامل کریں',
@@ -1260,7 +1303,7 @@ export default function SupplierRFQPage() {
       <div className="max-w-md mx-auto bg-white rounded-2xl p-8 shadow-sm border border-gray-100 text-center">
         <div className="text-4xl mb-3 text-gray-500"><Glyph e="🔒" /></div>
         <h2 className="text-lg font-bold mb-1" style={{ color: '#0B2438' }}>{L('This request is no longer available to you', 'یہ درخواست اب آپ کے لیے دستیاب نہیں', 'هذا الطلب لم يعد متاحاً لك')}</h2>
-        <p className="text-sm text-gray-500 mb-5 leading-relaxed">{L('The request may have been closed or its deadline passed, or it is outside your specialties or regions.', 'شاید درخواست بند ہو گئی یا اس کی مہلت ختم ہو گئی، یا یہ آپ کے تخصص یا علاقوں سے باہر ہے۔', 'ربما أُغلق الطلب أو انتهت مهلته، أو أنه خارج تخصصاتك أو مناطق تغطيتك.')}</p>
+        <p className="text-sm text-gray-500 mb-5 leading-relaxed">{L('The request may have been closed or its deadline passed, or it is outside what you sell or the regions you cover.', 'شاید درخواست بند ہو گئی یا اس کی مہلت ختم ہو گئی، یا یہ آپ کی فروخت کی اشیاء یا علاقوں سے باہر ہے۔', 'ربما أُغلق الطلب أو انتهت مهلته، أو أنه خارج ما تبيعه أو مناطق تغطيتك.')}</p>
         <Link href="/supplier/dashboard" className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl font-bold text-[#071827]" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>{L('Back to requests', 'درخواستوں پر واپس', 'العودة إلى الطلبات')}</Link>
       </div>
     </AppShell>
@@ -1630,8 +1673,8 @@ export default function SupplierRFQPage() {
           {/* round-5 UX-170: once an offer exists, its own item list shows the materials (no second table) */}
           {rfqIsMulti && myItems.length > 0 && !existingOffer && (
             <div className="my-4">
-              <h3 className="font-bold text-sm mb-2 text-[#0B2438]"><Glyph e="🧾" /> {L('Materials in your specialty', 'آپ کے تخصص کا مال', 'المواد ضمن تخصصك')} ({myItems.length})</h3>
-              <p className="text-[12px] text-gray-500 mb-2">{L('You only see the materials in your specialty.', 'آپ کو صرف آپ کے تخصص کا مال دکھایا جاتا ہے۔', 'تظهر لك فقط المواد ضمن تخصصك.')}</p>
+              <h3 className="font-bold text-sm mb-2 text-[#0B2438]"><Glyph e="🧾" /> {isIndependent ? L('Materials you price', 'وہ مال جس کی آپ قیمت لگاتے ہیں', 'المواد التي تسعّرها') : L('Materials you sell', 'وہ مال جو آپ بیچتے ہیں', 'المواد التي تبيعها')} ({myItems.length})</h3>
+              <p className="text-[12px] text-gray-500 mb-2">{isIndependent ? L('You only see the materials you price.', 'آپ کو صرف وہ مال دکھایا جاتا ہے جس کی آپ قیمت لگاتے ہیں۔', 'تظهر لك فقط المواد التي تسعّرها.') : L('You only see the materials you sell.', 'آپ کو صرف وہ مال دکھایا جاتا ہے جو آپ بیچتے ہیں۔', 'تظهر لك فقط المواد التي تبيعها.')}</p>
               <div className="overflow-x-auto rounded-xl border border-gray-100">
                 <table className="w-full text-sm">
                   <thead><tr className="text-[13px] text-gray-500 bg-[#f4f6f9] border-b border-gray-100">
@@ -2059,6 +2102,8 @@ export default function SupplierRFQPage() {
                   sellerTier={myTier}
                   rfqRefNo={rfq.ref_no}
                   managedByOwner={isMember}
+                  pickup={rfq.delivery_required === false}
+                  pickupPlace={isIndependent ? '' : myPlace}
                 />
               </div>
             )}
@@ -2196,7 +2241,7 @@ export default function SupplierRFQPage() {
             <ul className="mt-4 space-y-2">
               {([
                 ['region', gate?.region, L('Set your city', 'اپنا شہر مقرر کریں', 'حدّد مدينتك'), '/onboarding', true],
-                ['sectors', gate?.sectors, L('Choose your specialties', 'اپنی تخصصات منتخب کریں', 'اختر تخصصاتك'), '/supplier/specialties', true],
+                ['sectors', gate?.sectors, (isIndependent ? L('Choose what you price', 'منتخب کریں کہ آپ کس چیز کی قیمت لگاتے ہیں', 'اختر ما تسعّره') : L('Choose what you sell', 'منتخب کریں کہ آپ کیا بیچتے ہیں', 'اختر ما تبيعه')), '/supplier/specialties', true],
                 ...(crRequired ? [['cr', false, L('Add the commercial registration (required)', 'تجارتی رجسٹریشن شامل کریں (ضروری)', 'أضف السجل التجاري (مطلوب)'), '/settings?tab=docs', true] as const] : []),
                 ['contact', gate?.contact, smsDown ? L('Confirm your email', 'اپنی ای میل کی تصدیق کریں', 'أكّد بريدك الإلكتروني') : L('Confirm your email or verify your mobile', 'ای میل کی تصدیق کریں یا موبائل نمبر تصدیق کریں', 'أكّد بريدك أو وثّق جوالك'), '/settings', false],
               ] as const).map(([k, ok, label, href, ownerOnly]) => (
@@ -2236,11 +2281,21 @@ export default function SupplierRFQPage() {
                 <Glyph e="⏰" /> {L(`${formatTimeLeft(rfq.expires_at, locale)} left before pricing closes. Send your offer now.`, `قیمت دینے کی مہلت ختم ہونے میں ${formatTimeLeft(rfq.expires_at, locale)} باقی۔ ابھی اپنی آفر بھیجیں۔`, `يتبقّى ${formatTimeLeft(rfq.expires_at, locale)} على انتهاء مهلة التسعير، أرسل عرضك الآن.`)}
               </div>
             )}
+            {sellBlock && !error && (
+              <div role="status" className="rounded-xl border border-warn-border bg-warn-bg text-warn-text text-sm font-semibold px-3 py-2.5 mb-4 leading-relaxed">
+                {sellBlock === 'paused'
+                  ? L('Receiving new requests is paused on your account, so this request cannot be priced until you resume it.', 'آپ کے اکاؤنٹ پر نئی درخواستیں وصول کرنا رکا ہوا ہے، اس لیے دوبارہ شروع کرنے تک اس درخواست کی قیمت نہیں دی جا سکتی۔', 'استقبال الطلبات الجديدة متوقف في حسابك، فلا يمكن تسعير هذا الطلب حتى تعيد تشغيله.')
+                  : L('This request is outside the delivery range you set. Widen your range to price it.', 'یہ درخواست آپ کی مقرر کردہ ڈیلیوری حد سے باہر ہے۔ قیمت دینے کے لیے اپنی حد بڑھائیں۔', 'هذا الطلب خارج نطاق التوصيل الذي حدّدته. وسّع نطاقك لتسعّره.')}
+                {isMember
+                  ? <p className="mt-1 text-[12px] font-normal">{L('The account owner changes this in «Selling settings».', 'اکاؤنٹ کا مالک اسے «فروخت کی ترتیبات» میں بدلتا ہے۔', 'يغيّر صاحب الحساب ذلك من «إعدادات البيع».')}</p>
+                  : <div className="mt-2"><button type="button" onClick={() => setSellOpen(true)} className="inline-flex items-center min-h-[44px] px-4 rounded-xl bg-[#0B2438] text-white text-[13px] font-bold">{sellBlock === 'paused' ? L('Resume receiving', 'وصولی دوبارہ شروع کریں', 'استأنف الاستقبال') : L('Open selling settings', 'فروخت کی ترتیبات کھولیں', 'افتح إعدادات البيع')}</button></div>}
+              </div>
+            )}
             {error && <div id="offer-error-top" role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm font-semibold rounded-xl p-3 mb-4 scroll-mt-24">{error}
               {errFix === 'sell' && <div className="mt-2"><button type="button" onClick={() => setSellOpen(true)} className="inline-flex items-center min-h-[44px] px-4 rounded-xl bg-[#0B2438] text-white text-[13px] font-bold">{L('Open selling settings', 'فروخت کی ترتیبات کھولیں', 'افتح إعدادات البيع')}</button></div>}
               {errFix === 'cr' && <div className="mt-2"><Link href="/settings?tab=docs" className="inline-flex items-center min-h-[44px] px-4 rounded-xl bg-[#0B2438] text-white text-[13px] font-bold">{L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link></div>}
             </div>}
-            <SellSettingsSheet open={sellOpen} onClose={() => setSellOpen(false)} onSaved={() => { if (errFix === 'sell') { setError(''); setErrFix('') } }} />
+            <SellSettingsSheet open={sellOpen} onClose={() => setSellOpen(false)} onSaved={() => { if (errFix === 'sell') { setError(''); setErrFix('') } if (rfq) checkSellBlock(rfq, actingId || user?.id) }} />
             {draftRestored && (
               <div className="flex items-start justify-between gap-2 bg-[#0B2438]/5 border border-[#0B2438]/15 text-[#0B2438] text-[13px] font-semibold rounded-xl px-3 py-2 mb-4" aria-live="polite">
                 <span><Glyph e="📝" /> {L('Your draft was restored.', 'آپ کا مسودہ بحال کر دیا گیا۔', 'استُعيدت مسودتك.')}{reattach && <> {L('Attach the files again; they could not be restored.', 'فائلیں دوبارہ منسلک کریں؛ وہ بحال نہیں ہو سکیں۔', 'أعد إرفاق الملفات، فقد تعذّرت استعادتها.')}</>}</span>
@@ -2276,8 +2331,8 @@ export default function SupplierRFQPage() {
               {isMultiItem && myItems.length === 0 ? (
                 <div className="text-center py-6">
                   <div className="text-4xl mb-2 text-gray-500"><Glyph e="📭" /></div>
-                  <p className="font-bold text-sm" style={{ color: '#0B2438' }}>{L('No materials match your specialties', 'اس درخواست میں آپ کے تخصص کا کوئی مال نہیں', 'لا توجد مواد ضمن تخصصك في هذا الطلب')}</p>
-                  <p className="text-[13px] text-gray-600 mt-1">{L('The materials of this request are outside your specialties; you do not need to price it.', 'اس درخواست کا مال آپ کے تخصصوں سے باہر ہے؛ آپ کو قیمت دینے کی ضرورت نہیں۔', 'مواد هذا الطلب خارج تخصصاتك، ولا يلزمك تسعيرها.')}</p>
+                  <p className="font-bold text-sm" style={{ color: '#0B2438' }}>{L('Nothing in this request matches what you sell', 'اس درخواست میں ایسا کوئی مال نہیں جو آپ بیچتے ہیں', 'لا يتضمن هذا الطلب شيئاً مما تبيعه')}</p>
+                  <p className="text-[13px] text-gray-600 mt-1">{L('The materials of this request are outside what you sell; you do not need to price it.', 'اس درخواست کا مال آپ کی فروخت کی اشیاء سے باہر ہے؛ آپ کو قیمت دینے کی ضرورت نہیں۔', 'مواد هذا الطلب خارج ما تبيعه، ولا يلزمك تسعيرها.')}</p>
                   {nextOpen}
                 </div>
               ) : isMultiItem ? (
@@ -3117,14 +3172,9 @@ export default function SupplierRFQPage() {
             )}
             {/* UX-148: quick reasons */}
             <div className="flex flex-wrap gap-2 mb-2" role="group" aria-label={T.dismissReason}>
-              {[
-                L('I do not have these materials', 'یہ مال میرے پاس دستیاب نہیں', 'المواد غير متوفرة لدي'),
-                L('The location is outside my delivery area', 'مقام میرے ڈیلیوری علاقے سے باہر ہے', 'الموقع بعيد عن نطاق توصيلي'),
-                L('The quantity is small', 'مقدار کم ہے', 'الكمية صغيرة'),
-                L('Outside my specialty', 'میرے تخصص سے باہر', 'خارج تخصصي'),
-                L('The deadline is short', 'مہلت کم ہے', 'المهلة قصيرة'),
-              ].map((r) => (
-                <button key={r} type="button" aria-pressed={dismissReason === r} onClick={() => setDismissReason(dismissReason === r ? '' : r)} className={chip(dismissReason === r)}>{dismissReason === r && <Check className="w-4 h-4" aria-hidden />}{r}</button>
+              {/* #31: one shared list; the Arabic text is stored whatever the viewer's language */}
+              {DISMISS_REASONS.map((r) => (
+                <button key={r.ar} type="button" aria-pressed={dismissChip === r.ar} onClick={() => setDismissChip(dismissChip === r.ar ? '' : r.ar)} className={chip(dismissChip === r.ar)}>{dismissChip === r.ar && <Check className="w-4 h-4" aria-hidden />}{dismissReasonLabel(r, locale)}</button>
               ))}
             </div>
             <label htmlFor="dismiss-reason" className="block text-[13px] font-bold text-gray-700 mb-1">{T.dismissReason}</label>

@@ -13,7 +13,9 @@ export const CONTRACTOR_FEATURES = false
 export const FEATURES = {
   /** «البورصة» market price index — looks empty until there is enough real price data. */
   priceBoard: false,
-  /** Supplier «أسعاري» (publish live prices) and the "publish your prices" nudge. */
+  /** The supplier home's "add your prices" nudges (checklist step and tips; read by supplier/dashboard).
+   *  The «أسعاري» menu item does NOT follow it: the page is private (migration 160) and the only place to
+   *  save pack prices, so it stays in the menu (UX-031, review 2026-11-29 #45). */
   livePrices: false,
   /** Supplier «أدائي» in the menu — its key numbers are now on the supplier home. */
   analyticsNav: false,

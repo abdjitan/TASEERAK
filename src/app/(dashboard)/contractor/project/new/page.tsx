@@ -52,6 +52,10 @@ const validSub = (sector: string, sub: any): string | null => (sub && (SUB_CATEG
 const normalizeLine = (it: any) => (it && it.sub_category && !validSub(it.sector, it.sub_category) ? { ...it, sub_category: null, needs_classification: true, done: false } : it)
 // what a draft keeps of a line: never the file itself (it cannot be stored), only its name to ask for it again (UX-094)
 const draftLine = (it: any) => ({ ...it, specFile: null, specFileName: it.specFile?.name || it.specFileName || undefined })
+// owner 2026-11-28 (#12, same rules as the quick page): an installable line needs an explicit «مع التركيب» or
+// «بدون تركيب» (undefined = not chosen yet); older drafts only carry with_install: true
+const itemInstallable = (it: any) => isInstallable(it.sector, validSub(it.sector, it.sub_category) || detectSubCategory(it.product_name, it.sector))
+const installChoiceOf = (it: any): 'with' | 'without' | undefined => it.install_choice === 'with' || it.install_choice === 'without' ? it.install_choice : (it.with_install ? 'with' : undefined)
 
 // تجميع بنود الـ BOQ حسب المجموعة (مثل قوائم التسعير) — يحتفظ بالفهرس الأصلي لكل بند
 function getGroupedItems(items: any[], locale: string, only?: Set<string> | null) {
@@ -129,7 +133,8 @@ export default function NewProjectPage() {
   // the ONLY notes suppliers read: one visible field «ملاحظات للموردين» (UX-002). Nothing else (the project
   // name, the tender name, a hidden draft value) is ever written into rfqs.notes.
   const [supplierNotes, setSupplierNotes] = useState('')
-  const [deliveryRequired, setDeliveryRequired] = useState(true)
+  // owner 2026-11-28 (#12): delivery or pickup is chosen on every request, no default (null = not chosen yet)
+  const [deliveryRequired, setDeliveryRequired] = useState<boolean | null>(null)
   const [deliveryLocation, setDeliveryLocation] = useState('')
   const [geoMsg, setGeoMsg] = useState('')
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({})
@@ -140,6 +145,7 @@ export default function NewProjectPage() {
   const titleRef = useRef<HTMLInputElement>(null)
   const regionRef = useRef<HTMLDivElement>(null)
   const deliveryRef = useRef<HTMLInputElement>(null)
+  const receiveRef = useRef<HTMLDivElement>(null)
   const notesRef = useRef<HTMLTextAreaElement>(null)
   const [showMissing, setShowMissing] = useState(false)
   const [highlightId, setHighlightId] = useState<string | null>(null) // the item a validation message points at
@@ -406,7 +412,7 @@ export default function NewProjectPage() {
         // what is applied here is not the contractor's own change (UX-081)
         baseRef.current = { items: list, title: d.title || '', notes, loc: d.deliveryLocation || '' }
         setTitle(d.title || ''); setRegion(d.region || ''); setCity(d.city || ''); setSupplierNotes(notes)
-        setDeliveryRequired(d.deliveryRequired !== false); setDeliveryLocation(d.deliveryLocation || '')
+        setDeliveryRequired(typeof d.deliveryRequired === 'boolean' ? d.deliveryRequired : null); setDeliveryLocation(d.deliveryLocation || '')
         setItems(list); if (d.hours) setHours(d.hours)
         setRestoredCount(d.items.length)
         setLostFiles({ boq: typeof d.boqFileName === 'string' && d.boqFileName ? d.boqFileName : undefined, specs: typeof d.specsFileName === 'string' && d.specsFileName ? d.specsFileName : undefined })
@@ -754,8 +760,9 @@ export default function NewProjectPage() {
   const missingFields: { key: string; label: string; ref: { current: HTMLElement | null } }[] = []
   // the list name is optional (round-5 UX-156): an empty one becomes «قائمة <date>»
   // round-8 UX-017: validated on the CITY (a region alone, e.g. from an old draft, is not enough)
+  if (deliveryRequired == null) missingFields.push({ key: 'receive', label: L('Delivery or pickup', 'ڈیلیوری یا خود وصولی', 'التوصيل أو الاستلام'), ref: receiveRef })
   if (!city) missingFields.push({ key: 'region', label: L('City', 'شہر', 'المدينة'), ref: regionRef })
-  if (deliveryRequired && !deliveryLocation.trim()) missingFields.push({ key: 'delivery', label: L('District', 'محلہ', 'الحي'), ref: deliveryRef })
+  if (deliveryRequired === true && !deliveryLocation.trim()) missingFields.push({ key: 'delivery', label: L('District', 'محلہ', 'الحي'), ref: deliveryRef })
   function goToField(ref: { current: HTMLElement | null }) {
     const el = ref.current
     if (!el) return
@@ -798,6 +805,13 @@ export default function NewProjectPage() {
         ? L(`Enter the quantity of ${nm} before sending.`, `بھیجنے سے پہلے ${nm} کی مقدار لکھیں۔`, `أدخل كمية ${nm} قبل الإرسال.`)
         : L(`${noQty.length} items have no quantity. We will take you to the first one: ${nm}.`, `${noQty.length} آئٹمز کی مقدار نہیں۔ ہم آپ کو پہلے پر لے جائیں گے: ${nm}۔`, `${arItems(noQty.length)} بلا كمية. سننقلك إلى أولها: ${nm}.`))
       focusItem(noQty[0]); return
+    }
+    // owner 2026-11-28 (#12): an installable line needs an explicit «مع التركيب» or «بدون تركيب»
+    const noInstall = classifiedItems.find((i: any) => itemInstallable(i) && !installChoiceOf(i))
+    if (noInstall) {
+      const nm = getProductLabel(noInstall.product_name, locale)
+      await notify(L(`Choose: with installation or without installation for «${nm}».`, `«${nm}» کے لیے منتخب کریں: تنصیب کے ساتھ یا تنصیب کے بغیر۔`, `اختر: مع التركيب أو بدون تركيب لـ «${nm}».`))
+      focusItem(noInstall); return
     }
     // nothing is lost silently: unselected and unclassified items are not sent, and they stay saved here (UX-072)
     const unselectedN = items.filter((i: any) => i.product_name && !i.selected).length
@@ -909,7 +923,8 @@ export default function NewProjectPage() {
           sub_category: validSub(item.sector, item.sub_category) || detectSubCategory(item.product_name, item.sector) || null,
           specification: withBrand([st, (item.specification || '').trim()].filter(Boolean).join(' — '), item.brand),
           ...((item.brand || '').trim() ? { brand: String(item.brand).trim().slice(0, 80) } : {}),
-          ...(item.with_install && isInstallable(item.sector, validSub(item.sector, item.sub_category) || detectSubCategory(item.product_name, item.sector)) ? { with_install: true } : {}),
+          // with_install = chosen «مع التركيب»; install_declined = chosen «بدون تركيب» (only on an installable line)
+          ...(itemInstallable(item) ? (installChoiceOf(item) === 'with' ? { with_install: true } : installChoiceOf(item) === 'without' ? { install_declined: true } : {}) : {}),
           quantity: Number(item.quantity),
           unit: item.unit || 'عدد',
           supplier_tiers: null, in_stock: false, max_days: needDays, specsObj,
@@ -936,7 +951,7 @@ export default function NewProjectPage() {
         quantity: first.quantity, unit: first.unit,
         items: rfqItems,
         region, city: city || null,
-        delivery_required: deliveryRequired,
+        delivery_required: deliveryRequired !== false, // chosen before sending (missingFields)
         delivery_location: deliveryLocation.trim().slice(0, 300) || null, // «الحي» is always shown (owner 2026-11-26)
         vat_invoice_required: vatRequired,
         hide_identity: true, // always: the identity is revealed only after an offer is chosen
@@ -1589,12 +1604,23 @@ export default function NewProjectPage() {
                                   <Glyph e="📎" /> {L('File not attached: upload it again', 'فائل منسلک نہیں: دوبارہ اپ لوڈ کریں', 'الملف غير مرفق: ارفعه مرة أخرى')}
                                 </button>
                               )}
-                              {isInstallable(item.sector, item.sub_category || detectSubCategory(item.product_name, item.sector)) && (
-                                <label className={`inline-flex items-center gap-1.5 min-h-11 text-xs font-bold px-2 py-1 rounded-lg border cursor-pointer select-none ${item.with_install ? 'border-[#0B2438] text-[#0B2438] bg-[#0B2438]/5' : 'border-gray-200 text-gray-600'}`}>
-                                  <input type="checkbox" checked={!!item.with_install} onChange={(e: any) => updateItem(item.id, 'with_install', e.target.checked)} className="w-4 h-4 accent-[#0B2438]" />
-                                  <Glyph e="🔧" /> {L('Ask for the price with installation', 'تنصیب سمیت قیمت مانگیں', 'اطلب السعر مع التركيب')}
-                                </label>
-                              )}
+                              {/* owner 2026-11-28 (#12): on an installable line the buyer chooses «مع التركيب» or «بدون تركيب» before sending */}
+                              {itemInstallable(item) && (() => {
+                                const ch = installChoiceOf(item)
+                                return (
+                                  <div role="radiogroup" aria-label={L('Do you need installation?', 'کیا تنصیب بھی چاہیے؟', 'هل تحتاج التركيب؟')}
+                                    className={`inline-flex flex-wrap items-center gap-1.5 rounded-lg ${!ch ? 'ring-1 ring-[#D4A543]/60 p-1' : ''}`}>
+                                    <span className="text-xs font-bold text-[#0B2438]"><Glyph e="🔧" /> {L('Installation?', 'تنصیب؟', 'التركيب؟')}</span>
+                                    {([['with', L('With installation', 'تنصیب کے ساتھ', 'مع التركيب')], ['without', L('Without installation', 'تنصیب کے بغیر', 'بدون تركيب')]] as const).map(([v, t]) => (
+                                      <button key={v} type="button" role="radio" aria-checked={ch === v}
+                                        onClick={() => setItems(prev => prev.map((x: any) => x.id === item.id ? { ...x, install_choice: v, with_install: v === 'with' ? true : undefined } : x))}
+                                        className={`min-h-11 text-xs font-bold px-2.5 rounded-lg border-2 ${ch === v ? 'border-[#D4A543] bg-[#D4A543]/10 text-[#0B2438]' : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'}`}>
+                                        {ch === v && <Glyph e="✓" />} {t}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )
+                              })()}
                               {item.needs_review && !item.done && (
                                 <span className="badge text-xs bg-[#D4A543]/15 text-[#8F6820] font-bold">
                                   <Glyph e="⚠" /> {L('Needs review', 'جائزہ ضروری', 'يحتاج مراجعة')}
@@ -1722,9 +1748,9 @@ export default function NewProjectPage() {
                   ? <p className="text-xs font-bold text-[#8F6820] mt-1">{L('Choose your city.', 'اپنا شہر منتخب کریں۔', 'اختر مدينتك.')}</p>
                   : !city && region && <p className="text-xs font-semibold text-[#0B2438] mt-1">{L(`Your region: ${getRegionLabel(region, 'en')}. Choose the city.`, `آپ کا علاقہ: ${getRegionLabel(region, 'ur')}۔ شہر منتخب کریں۔`, `منطقتك: ${getRegionLabel(region, 'ar')}، اختر المدينة.`)}</p>}
               </div>
-              <div>
-                <div id="boq-delivery-q" className="block text-xs font-bold text-gray-600 mb-1.5">{L('How do you receive the materials?', 'آپ سامان کیسے وصول کریں گے؟', 'كيف تستلم المواد؟')}</div>
-                <div role="radiogroup" aria-labelledby="boq-delivery-q" className="grid grid-cols-2 gap-2">
+              <div ref={receiveRef} tabIndex={-1} className="outline-none">
+                <div id="boq-delivery-q" className="block text-xs font-bold text-gray-600 mb-1.5">{L('How do you receive the materials? *', 'آپ سامان کیسے وصول کریں گے؟ *', 'كيف تستلم المواد؟ *')}</div>
+                <div role="radiogroup" aria-labelledby="boq-delivery-q" className={`grid grid-cols-2 gap-2 rounded-xl ${showMissing && deliveryRequired == null ? 'ring-2 ring-[#D4A543] ring-offset-2' : ''}`}>
                   {([[true, L('Delivery to the site', 'سائٹ پر ڈیلیوری', 'توصيل إلى الموقع')], [false, L('I will pick it up', 'میں خود وصول کروں گا', 'سأستلم بنفسي')]] as const).map(([v, t]) => (
                     <button key={String(v)} type="button" role="radio" aria-checked={deliveryRequired === v} onClick={() => setDeliveryRequired(v)}
                       className={`min-h-[44px] rounded-xl border-2 px-3 text-sm font-bold text-start text-[#0B2438] ${deliveryRequired === v ? 'border-[#D4A543] bg-[#D4A543]/10' : 'border-gray-200 bg-white hover:border-gray-300'}`}>
@@ -1732,22 +1758,23 @@ export default function NewProjectPage() {
                     </button>
                   ))}
                 </div>
+                {showMissing && deliveryRequired == null && <p className="text-xs font-bold text-[#8F6820] mt-1">{L('Choose how you receive the materials: delivery or pickup from the supplier.', 'سامان وصول کرنے کا طریقہ منتخب کریں: ڈیلیوری یا سپلائر سے خود وصولی۔', 'اختر طريقة الاستلام: توصيل أو استلام من المورد.')}</p>}
               </div>
               <div className="sm:col-span-2">
                 <label htmlFor="boq-district" className="block text-xs font-bold text-gray-600 mb-1.5">
                   {L('District', 'محلہ', 'الحي')}{' '}
-                  <span className={deliveryRequired ? 'font-semibold text-[#8F6820]' : 'font-normal text-gray-500'}>{deliveryRequired
+                  <span className={deliveryRequired === true ? 'font-semibold text-[#8F6820]' : 'font-normal text-gray-500'}>{deliveryRequired === true
                     ? L('(required for delivery)', '(ڈیلیوری کے لیے ضروری)', '(مطلوب للتوصيل)')
                     : L('(optional)', '(اختیاری)', '(اختياري)')}</span>
                 </label>
                 {/* round-8 UX-119: a missing field stays gold (data-missing), not red */}
                 <input id="boq-district" ref={deliveryRef} value={deliveryLocation} onChange={(e: any) => setDeliveryLocation(e.target.value)} maxLength={300}
-                  data-missing={(showMissing && deliveryRequired && !deliveryLocation.trim()) || undefined}
-                  className={`input-field min-h-[44px] ${showMissing && deliveryRequired && !deliveryLocation.trim() ? 'border-2 border-[#D4A543] bg-[#D4A543]/5' : ''}`}
+                  data-missing={(showMissing && deliveryRequired === true && !deliveryLocation.trim()) || undefined}
+                  className={`input-field min-h-[44px] ${showMissing && deliveryRequired === true && !deliveryLocation.trim() ? 'border-2 border-[#D4A543] bg-[#D4A543]/5' : ''}`}
                   placeholder={L('District, street, landmark', 'محلہ، گلی، نشانی', 'الحي، الشارع، علامة مميزة')} />
-                {showMissing && deliveryRequired && !deliveryLocation.trim()
+                {showMissing && deliveryRequired === true && !deliveryLocation.trim()
                   ? <p className="text-xs font-bold text-[#8F6820] mt-1">{L('Type the district name.', 'محلے کا نام لکھیں۔', 'اكتب اسم الحي.')}</p>
-                  : deliveryRequired && <p className="text-xs text-gray-600 mt-1">{L('The district helps suppliers calculate the shipping cost.', 'محلہ سپلائرز کو ترسیل کا خرچ نکالنے میں مدد دیتا ہے۔', 'يساعد الحيّ الموردين على حساب تكلفة الشحن.')}</p>}
+                  : deliveryRequired === true && <p className="text-xs text-gray-600 mt-1">{L('The district helps suppliers calculate the shipping cost.', 'محلہ سپلائرز کو ترسیل کا خرچ نکالنے میں مدد دیتا ہے۔', 'يساعد الحيّ الموردين على حساب تكلفة الشحن.')}</p>}
               </div>
               <div className="sm:col-span-2 -mt-1 flex flex-wrap items-center gap-2">
                 <button type="button" onClick={geolocate}
@@ -1881,7 +1908,7 @@ export default function NewProjectPage() {
               const need = needDays === 1 ? L('within a day', 'ایک دن میں', 'خلال يوم') : needDays === 3 ? L('within 3 days', '3 دن میں', 'خلال 3 أيام') : needDays === 7 ? L('within a week', 'ایک ہفتے میں', 'خلال أسبوع') : L('not urgent', 'جلدی نہیں', 'غير مستعجل')
               const parts = [
                 `${L('Pricing deadline', 'قیمت کی آخری تاریخ', 'آخر موعد للتسعير')}: ${deadline}`,
-                `${deliveryRequired ? L('Delivery', 'ڈیلیوری', 'التسليم') : L('Pickup', 'وصولی', 'الاستلام')}: ${need}`,
+                ...(deliveryRequired == null ? [L('Receiving method not chosen yet', 'وصولی کا طریقہ ابھی طے نہیں', 'لم تُحدَّد طريقة الاستلام بعد')] : [`${deliveryRequired ? L('Delivery', 'ڈیلیوری', 'التسليم') : L('Pickup', 'وصولی', 'الاستلام')}: ${need}`]),
                 ...(vatRequired ? [L('Tax invoice', 'ٹیکس انوائس', 'فاتورة ضريبية')] : []),
                 ...(verifiedOnly ? [L('Verified suppliers only', 'صرف تصدیق شدہ سپلائرز', 'الموثّقون فقط')] : []),
                 ...(targetTiers.length === 1 ? [tierLabel(targetTiers[0] as any, locale, false)] : []),

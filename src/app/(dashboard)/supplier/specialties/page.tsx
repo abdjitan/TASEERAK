@@ -21,11 +21,11 @@ import { ChevronDown } from 'lucide-react'
 
 const txt = {
   ar: {
-    title: 'تخصصاتي', sub: 'اختر ما تبيعه، وتصلك الطلبات المطابقة له فقط',
-    back: '→ رجوع', save: 'احفظ التغييرات', saving: 'جارٍ الحفظ...', saved: 'حُفظت تخصصاتك.',
-    selectSectors: 'أو اختر المواد بالتفصيل', thenSpecialties: 'ثم اختر تخصصاتك الدقيقة',
-    selected: 'تخصص محدد', noSectors: 'اختر قطاعاً واحداً على الأقل من الأعلى لعرض التخصصات',
-    hint: 'كلما حددت تخصصك بدقة، وصلتك طلبات أكثر صلة بعملك',
+    title: 'ما أبيعه', sub: 'اختر ما تبيعه، وتصلك الطلبات المطابقة له فقط',
+    back: '→ رجوع', save: 'احفظ التغييرات', saving: 'جارٍ الحفظ...', saved: 'حُفظ ما تبيعه.',
+    selectSectors: 'أو اختر المواد بالتفصيل', thenSpecialties: 'ثم اختر المواد التي تبيعها بدقة',
+    selected: 'محدد', noSectors: 'اختر قسماً واحداً على الأقل من الأعلى لعرض المواد',
+    hint: 'كلما حددت ما تبيعه بدقة، وصلتك طلبات أكثر صلة بعملك',
     loading: 'جارٍ التحميل...',
     suggestTitle: 'لم تجد مادتك في القائمة؟',
     suggestSub: 'اقترح إضافتها وسيراجعها الفريق ويضيفها للقائمة',
@@ -39,11 +39,11 @@ const txt = {
     stPending: 'قيد المراجعة', stApproved: 'تمت الموافقة', stRejected: 'لم تُعتمد',
   },
   en: {
-    title: 'My Specialties', sub: 'Choose what you sell; only matching requests reach you',
-    back: '← Back', save: 'Save changes', saving: 'Saving...', saved: 'Your specialties were saved.',
-    selectSectors: 'Or choose the materials in detail', thenSpecialties: 'Then pick your exact specialties',
-    selected: 'selected', noSectors: 'Select at least one sector above to show specialties',
-    hint: 'The more precise your specialties, the more relevant requests you receive',
+    title: 'What I sell', sub: 'Choose what you sell; only matching requests reach you',
+    back: '← Back', save: 'Save changes', saving: 'Saving...', saved: 'What you sell was saved.',
+    selectSectors: 'Or choose the materials in detail', thenSpecialties: 'Then pick exactly what you sell',
+    selected: 'selected', noSectors: 'Select at least one section above to show the materials',
+    hint: 'The more precisely you choose what you sell, the more relevant requests you receive',
     loading: 'Loading...',
     suggestTitle: "Didn't find your material?",
     suggestSub: 'Suggest it — our team will review and add it to the list',
@@ -57,11 +57,11 @@ const txt = {
     stPending: 'Under review', stApproved: 'Approved', stRejected: 'Not approved',
   },
   ur: {
-    title: 'میرے تخصصات', sub: 'بالکل وہی منتخب کریں جو آپ فراہم کرتے ہیں',
-    back: '→ واپس', save: 'تبدیلیاں محفوظ کریں', saving: 'محفوظ ہو رہا ہے...', saved: 'آپ کے تخصصات محفوظ ہو گئیں۔',
-    selectSectors: 'یا تفصیل سے مال منتخب کریں', thenSpecialties: 'پھر اپنے تخصصات منتخب کریں',
-    selected: 'منتخب', noSectors: 'تخصصات دکھانے کے لیے کم از کم ایک شعبہ منتخب کریں',
-    hint: 'جتنا درست تخصص، اتنی متعلقہ درخواستیں',
+    title: 'میں کیا بیچتا ہوں', sub: 'منتخب کریں آپ کیا بیچتے ہیں؛ صرف متعلقہ درخواستیں آپ تک پہنچیں گی',
+    back: '→ واپس', save: 'تبدیلیاں محفوظ کریں', saving: 'محفوظ ہو رہا ہے...', saved: 'آپ کیا بیچتے ہیں، محفوظ ہو گیا۔',
+    selectSectors: 'یا تفصیل سے مال منتخب کریں', thenSpecialties: 'پھر بالکل وہی منتخب کریں جو آپ بیچتے ہیں',
+    selected: 'منتخب', noSectors: 'مواد دکھانے کے لیے کم از کم ایک سیکشن منتخب کریں',
+    hint: 'جتنا درست انتخاب، اتنی متعلقہ درخواستیں',
     loading: 'لوڈ ہو رہا ہے...',
     suggestTitle: 'اپنا مواد نہیں ملا؟',
     suggestSub: 'تجویز کریں، ٹیم جائزہ لے کر شامل کرے گی',
@@ -79,7 +79,7 @@ const txt = {
 export default function SpecialtiesPage() {
   const { locale, dir } = useTranslation()
   const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
-  const T = txt[locale] || txt.ar
+  const T0 = txt[locale] || txt.ar
 
   const [user, setUser] = useState<any>(null)
   const [isMember, setIsMember] = useState(false) // team member: sees the company's list, the owner edits it
@@ -106,6 +106,12 @@ export default function SpecialtiesPage() {
   // round-8 UX-041: a pricing agent «prices» materials, he does not «sell» them
   const [indep, setIndep] = useState(false)
   useEffect(() => { setIndep(storedSellerKind() === 'independent') }, [])
+  // one name everywhere (#30, nav.ts): «ما أبيعه», and «ما أسعّره» for a pricing agent
+  const W = (sell: [string, string, string], price: [string, string, string]) => (indep ? L(...price) : L(...sell))
+  const T = { ...T0,
+    title: W(['What I sell', 'میں کیا بیچتا ہوں', 'ما أبيعه'], ['What I price', 'میں کیا قیمت لگاتا ہوں', 'ما أسعّره']),
+    sub: indep ? L('Choose what you price; only matching requests reach you', 'منتخب کریں آپ کس چیز کی قیمت لگاتے ہیں؛ صرف متعلقہ درخواستیں آپ تک پہنچیں گی', 'اختر ما تسعّره، وتصلك الطلبات المطابقة له فقط') : T0.sub,
+  }
   // auto-analysis of the CR commercial activity (Wathq)
   const [crActivity, setCrActivity] = useState('')
   const [companyName, setCompanyName] = useState('')
@@ -118,7 +124,7 @@ export default function SpecialtiesPage() {
     const text = [name, activity].filter(Boolean).join(' ')
     const { sectors, specialties } = detectSpecialtiesFromText(text)
     if (!specialties.length) {
-      if (!silent) setDetectMsg(locale === 'en' ? "Couldn't detect specialties from your CR activity — pick them manually." : locale === 'ur' ? 'سرگرمی سے تخصصات نہیں ملیں — دستی منتخب کریں۔' : 'لم نتعرّف على تخصصات من نشاط سجلك، فاخترها يدوياً.')
+      if (!silent) setDetectMsg(L('We could not tell what you sell from your CR activity. Choose it yourself below.', 'آپ کی سرگرمی سے معلوم نہیں ہو سکا کہ آپ کیا بیچتے ہیں۔ نیچے خود منتخب کریں۔', 'لم نتعرّف على ما تبيعه من نشاط سجلك، فاختره بنفسك بالأسفل.'))
       return
     }
     void sectors // the sectors follow from the specialties when saving
@@ -199,7 +205,7 @@ export default function SpecialtiesPage() {
       e.preventDefault(); e.stopPropagation()
       // dismissValue (askConfirm, round-7 UX-035): closing the dialog = stay on the page
       const r = await askConfirm(
-        locale === 'en' ? 'Your specialties are not saved. Do you want to save them?' : locale === 'ur' ? 'آپ کے تخصصات محفوظ نہیں ہوئے۔ کیا آپ انہیں محفوظ کرنا چاہتے ہیں؟' : 'لم تُحفظ تخصصاتك. هل تريد حفظها؟',
+        W(['What you sell is not saved yet. Do you want to save it?', 'آپ کیا بیچتے ہیں، ابھی محفوظ نہیں ہوا۔ کیا محفوظ کرنا چاہتے ہیں؟', 'لم يُحفظ ما تبيعه بعد. هل تريد حفظه؟'], ['What you price is not saved yet. Do you want to save it?', 'آپ کس چیز کی قیمت لگاتے ہیں، ابھی محفوظ نہیں ہوا۔ کیا محفوظ کرنا چاہتے ہیں؟', 'لم يُحفظ ما تسعّره بعد. هل تريد حفظه؟']),
         { okLabel: locale === 'en' ? 'Save' : locale === 'ur' ? 'محفوظ کریں' : 'احفظ', cancelLabel: locale === 'en' ? 'Leave without saving' : locale === 'ur' ? 'محفوظ کیے بغیر نکلیں' : 'اخرج دون حفظ', dismissValue: null },
       )
       if (r === null || r === undefined) return
@@ -240,7 +246,7 @@ export default function SpecialtiesPage() {
     const ex = Array.from(new Set(myExcluded))
     const exRes = error ? null : await supabase.rpc('save_supplier_excluded_products', { p_names: ex })
     setSaving(false)
-    if (error || exRes?.error) { setMsgErr(true); setMsg(locale === 'en' ? 'Could not save your specialties. Check your connection and try again.' : locale === 'ur' ? 'آپ کے تخصصات محفوظ نہیں ہو سکے۔ کنکشن چیک کر کے دوبارہ کوشش کریں۔' : 'تعذّر حفظ تخصصاتك. تحقّق من اتصالك وحاول مرة أخرى.'); return false }
+    if (error || exRes?.error) { setMsgErr(true); setMsg(L('Could not save your list. Check your connection and try again.', 'آپ کی فہرست محفوظ نہیں ہو سکی۔ کنکشن چیک کر کے دوبارہ کوشش کریں۔', 'تعذّر حفظ قائمتك. تحقّق من اتصالك وحاول مرة أخرى.')); return false }
     setSavedKey(selKey(specs, ex))
     // round-4 UX-141: one success sign only (the «saved» bar below); the live match line sits in the picker
     setMsg('')
@@ -303,14 +309,14 @@ export default function SpecialtiesPage() {
 
         {isMember && (
           <div className="rounded-xl p-3 mb-5 text-sm bg-[#0B2438]/5 border border-[#0B2438]/15 text-[#0B2438] font-semibold">
-            {locale === 'en' ? "These are your company's specialties, shown for reading. The account owner edits them." : locale === 'ur' ? 'یہ آپ کی کمپنی کی تخصصات ہیں، صرف دیکھنے کے لیے۔ اکاؤنٹ کا مالک انہیں بدلتا ہے۔' : 'هذه تخصصات شركتك للاطّلاع فقط، ويعدّلها صاحب الحساب.'}
+            {L('This is what your company sells, shown for reading. The account owner edits it.', 'یہ وہ ہے جو آپ کی کمپنی بیچتی ہے، صرف دیکھنے کے لیے۔ اکاؤنٹ کا مالک اسے بدلتا ہے۔', 'هذا ما تبيعه شركتك، للاطّلاع فقط، ويعدّله صاحب الحساب.')}
           </div>
         )}
         {/* round-5 UX-161: the hint box repeated the subtitle; removed */}
 
         {loadFailed && (
           <LoadError onRetry={load} className="mb-5"
-            message={locale === 'en' ? 'We could not load your saved specialties, so saving is disabled to keep them safe. Check your connection and try again.' : locale === 'ur' ? 'آپ کی محفوظ تخصصات لوڈ نہیں ہو سکیں، اس لیے انہیں محفوظ رکھنے کے لیے «محفوظ کریں» بند ہے۔ کنکشن چیک کر کے دوبارہ کوشش کریں۔' : 'تعذّر تحميل تخصصاتك المحفوظة، لذلك عُطّل الحفظ حمايةً لها. تحقّق من اتصالك ثم أعد المحاولة.'} />
+            message={L('We could not load your saved list, so saving is disabled to keep it safe. Check your connection and try again.', 'آپ کی محفوظ فہرست لوڈ نہیں ہو سکی، اس لیے اسے محفوظ رکھنے کے لیے «محفوظ کریں» بند ہے۔ کنکشن چیک کر کے دوبارہ کوشش کریں۔', 'تعذّر تحميل قائمتك المحفوظة، لذلك عُطّل الحفظ حمايةً لها. تحقّق من اتصالك ثم أعد المحاولة.')} />
         )}
 
         {/* تحليل النشاط التجاري — يُحدّد التخصصات تلقائياً من السجل التجاري */}
@@ -324,9 +330,7 @@ export default function SpecialtiesPage() {
                 </div>
                 <div className="text-xs text-gray-600 mt-0.5 leading-relaxed">
                   {autoDetected
-                    ? (locale === 'en' ? 'We read your official CR activity and pre-selected your specialties below. Review and adjust them, then save.'
-                      : locale === 'ur' ? 'ہم نے آپ کے سرکاری ریکارڈ کی سرگرمی پڑھ کر نیچے آپ کے تخصصات منتخب کیے۔ جائزہ لے کر محفوظ کریں۔'
-                      : 'قرأنا نشاطك في السجل التجاري وحدّدنا تخصصاتك بالأسفل. راجِعها وعدّلها ثم احفظ.')
+                    ? L('We read your official CR activity and pre-selected what you sell below. Review and adjust it, then save.', 'ہم نے آپ کے سرکاری ریکارڈ کی سرگرمی پڑھ کر نیچے منتخب کیا کہ آپ کیا بیچتے ہیں۔ جائزہ لے کر محفوظ کریں۔', 'قرأنا نشاطك في السجل التجاري وحدّدنا ما تبيعه بالأسفل. راجِعه وعدّله ثم احفظ.')
                     : (locale === 'en' ? 'We can suggest what you sell from your commercial registration activity.'
                       : locale === 'ur' ? 'ہم آپ کی تجارتی رجسٹریشن کی سرگرمی سے تجویز کر سکتے ہیں کہ آپ کیا بیچتے ہیں۔'
                       : 'يمكننا اقتراح ما تبيعه من نشاط سجلك التجاري.')}
@@ -439,7 +443,7 @@ export default function SpecialtiesPage() {
           </button>
           ) : !loadFailed && mySpecialties.length > 0 && (
             <div className="w-full min-h-[52px] py-3 rounded-xl text-center font-bold text-base bg-white border border-emerald-200 text-emerald-700 shadow" aria-live="polite">
-              {locale === 'en' ? `Specialties saved (${mySpecialties.length})` : locale === 'ur' ? `تخصصات محفوظ ہیں (${mySpecialties.length})` : `التخصصات محفوظة (${mySpecialties.length})`}
+              {W([`What you sell is saved (${mySpecialties.length})`, `آپ کیا بیچتے ہیں، محفوظ ہے (${mySpecialties.length})`, `ما تبيعه محفوظ (${mySpecialties.length})`], [`What you price is saved (${mySpecialties.length})`, `آپ کس چیز کی قیمت لگاتے ہیں، محفوظ ہے (${mySpecialties.length})`, `ما تسعّره محفوظ (${mySpecialties.length})`])}
             </div>
           )}
         </div>

@@ -69,13 +69,26 @@ function DealSteps({ d }: { d: any }) {
   )
 }
 
+// A phone sign-up's placeholder address (@phone.taseerak.com) is not an e-mail (review #47).
+const isPlaceholderEmail = (e?: string | null) => !!e && /@phone.taseerak.com$/i.test(e)
+// The suspension the admin sets (admin_ban_user) lives in profiles.banned_until / ban_reason; Auth's
+// banned_until is the sign-in block (review #27). The later of the two counts.
+function banUntilOf(p: any, a: any): string | null {
+  const now = Date.now()
+  const c = [p?.banned_until, a?.banned_until].filter((x: any) => x && new Date(x).getTime() > now)
+  c.sort((x: any, y: any) => new Date(y).getTime() - new Date(x).getTime())
+  return c[0] || null
+}
+
 function hintsOf(v: any): { level: 'red' | 'amber'; text: string }[] {
   const p = v?.profile || {}, a = v?.auth || {}
   const out: { level: 'red' | 'amber'; text: string }[] = []
   const now = Date.now()
   if (p.is_active === false) out.push({ level: 'red', text: 'الحساب موقوف (is_active = false).' })
-  if (a.banned_until && new Date(a.banned_until).getTime() > now) out.push({ level: 'red', text: `تسجيل الدخول محظور حتى ${dtt(a.banned_until)}.` })
-  if (a.email && !a.email_confirmed_at) out.push({ level: 'amber', text: 'البريد الإلكتروني غير مؤكَّد — قد لا يستطيع تسجيل الدخول أو لا تصله الرسائل.' })
+  if (p.closed_at || /@deleted.invalid$/i.test(String(a.email || ''))) out.push({ level: 'red', text: 'الحساب مغلق نهائياً.' })
+  const banUntil = banUntilOf(p, a)
+  if (banUntil) out.push({ level: 'red', text: `تسجيل الدخول محظور حتى ${dtt(banUntil)}${p.ban_reason ? ' — السبب: ' + p.ban_reason : ''}.` })
+  if (a.email && !isPlaceholderEmail(a.email) && !a.email_confirmed_at) out.push({ level: 'amber', text: 'البريد الإلكتروني غير مؤكَّد — قد لا يستطيع تسجيل الدخول أو لا تصله الرسائل.' })
   if (!a.last_sign_in_at) out.push({ level: 'amber', text: 'لم يسجّل الدخول قط.' })
   else if (now - new Date(a.last_sign_in_at).getTime() > 30 * 86400_000) out.push({ level: 'amber', text: `آخر تسجيل دخول قبل أكثر من 30 يوماً (${dt(a.last_sign_in_at)}).` })
   if (p.role === 'supplier' && arr(v?.specialties).length === 0 && !v?.company) out.push({ level: 'red', text: 'مورد بلا تخصصات — لن تصله أي طلبات تسعير.' })
@@ -230,20 +243,20 @@ export default function SupportView() {
                     <Field label="النوع">{ROLE_AR[p.role] || p.role}{p.provider_type ? ` · ${p.provider_type}` : ''}</Field>
                     <Field label="المنطقة / المدينة">{[p.region, p.city].filter(Boolean).join(' / ') || '—'}</Field>
                     <Field label="الجوال (الملف)"><span dir="ltr">{p.phone || '—'}</span></Field>
-                    <Field label="رقم السجل التجاري"><span dir="ltr">{p.cr_number || '—'}</span></Field>
+                    <Field label="رقم السجل التجاري"><span dir="ltr">{p.commercial_registration || '—'}</span></Field>
                     <Field label="تاريخ الإنشاء">{dtt(p.created_at)}</Field>
                     {p.role === 'supplier' && <Field label="التخصصات">{arr(v.specialties).length ? `${arr(v.specialties).length} تخصص: ${arr(v.specialties).join('، ')}` : 'لا توجد'}</Field>}
                     {p.role === 'supplier' && <Field label="الفروع">{fmt(arr(v.branches).length)}</Field>}
                   </div>
                   <div className={card}>
                     <h2 className="text-sm font-bold mb-2" style={{ color: '#0B2438' }}>تسجيل الدخول</h2>
-                    <Field label="البريد"><span dir="ltr">{a.email || '—'}</span></Field>
-                    <Field label="تأكيد البريد">{a.email_confirmed_at ? `مؤكَّد · ${dt(a.email_confirmed_at)}` : 'غير مؤكَّد'}</Field>
+                    <Field label="البريد">{isPlaceholderEmail(a.email) ? 'لا يوجد بريد (سُجّل بالجوال)' : <span dir="ltr">{a.email || '—'}</span>}</Field>
+                    <Field label="تأكيد البريد">{!a.email || isPlaceholderEmail(a.email) ? '—' : a.email_confirmed_at ? `مؤكَّد · ${dt(a.email_confirmed_at)}` : 'غير مؤكَّد'}</Field>
                     <Field label="جوال الدخول"><span dir="ltr">{a.phone || '—'}</span></Field>
                     <Field label="آخر تسجيل دخول">{a.last_sign_in_at ? `${dtt(a.last_sign_in_at)} (${ago(a.last_sign_in_at)})` : 'لم يسجّل الدخول'}</Field>
                     <Field label="آخر ظهور في المنصة">{p.last_seen_at ? `${dtt(p.last_seen_at)} (${ago(p.last_seen_at)})` : '—'}</Field>
                     <Field label="إنشاء حساب الدخول">{dtt(a.created_at)}</Field>
-                    <Field label="الحظر">{a.banned_until && new Date(a.banned_until).getTime() > Date.now() ? `محظور حتى ${dtt(a.banned_until)}` : 'غير محظور'}</Field>
+                    <Field label="الحظر">{banUntilOf(p, a) ? `محظور حتى ${dtt(banUntilOf(p, a))}${p.ban_reason ? ' — السبب: ' + p.ban_reason : ''}` : 'غير محظور'}</Field>
                   </div>
                 </div>
                 {(v.company || arr(v.team).length > 0) && (

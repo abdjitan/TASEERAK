@@ -40,6 +40,7 @@ import { awardReasonChips, saveAwardReasons } from '@/lib/awardReasons'
 import { useHomeBuyer } from '@/components/buyer/useHomeBuyer'
 import { cleanArName, getPlaceLabel } from '@/lib/displayName'
 import { notifText } from '@/lib/notifText'
+import { qtyQuestion } from '@/lib/qtyQuestion'
 
 const SECTOR_I18N: Record<string, Record<string, string>> = {
   en: { civil: 'Civil', architectural: 'Architectural', electrical: 'Electrical', mechanical: 'Mechanical', equipment: 'Machinery', supply_store: 'Supply Store' },
@@ -95,6 +96,29 @@ export default function RFQDetailPage() {
   const home = useHomeBuyer() // also on a new device: read from the profile once (UX-068)
   const pname = (n: string) => (home && locale === 'ar' ? cleanArName(n || '') : getProductLabel(n || '', locale))
   const unitL = (u: string) => getUnitLabelLong(u, locale)
+  // review 2026-11-29 #4: the seller's pricing unit. New offers keep `unit` = the buyer's unit and put a
+  // different pricing unit in `price_unit`; older offers stored the seller's unit in `unit` itself.
+  const priceUnitOf = (e: any, it: any): string => e?.price_unit || e?.unit || it?.unit || ''
+  const sameUnit = (e: any, it: any) => { const pu = priceUnitOf(e, it); return !pu || !it?.unit || pu === it.unit }
+  // the material price per the BUYER's unit (installation excluded): the seller's unit price when the units
+  // match, otherwise the material part of the line divided by the buyer's quantity (never price × quantity
+  // across two units)
+  const perBuyerUnit = (e: any, it: any): number => {
+    if (!e) return 0
+    if (sameUnit(e, it) && Number(e.unit_price) > 0) return Number(e.unit_price)
+    const q = Number(it?.quantity ?? e.quantity) || 0
+    if (!(q > 0)) return 0
+    const mat = Number(e.material_total) > 0 ? Number(e.material_total) : Number(e.total || 0) - installTotalOf(e)
+    return mat > 0 ? mat / q : 0
+  }
+  // review #5: a one-line request (items.length === 1) keeps offers.unit_price null; its line is item_prices[0]
+  const firstLine = (o: any) => (Array.isArray(o?.item_prices) && o.item_prices.length === 1 ? o.item_prices[0] : null)
+  // review 2026-11-29 #37: «مع التركيب» / «بدون تركيب» as the buyer answered it on the request page
+  const installChip = (it: any) => it?.with_install
+    ? <span className="text-xs px-1.5 py-0.5 rounded bg-[#E1F5EE] text-[#0F6E56]"><Glyph e="🔧" /> {L('With installation', 'تنصیب سمیت', 'مع التركيب')}</span>
+    : it?.install_declined === true
+      ? <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">{L('Without installation', 'تنصیب کے بغیر', 'بدون تركيب')}</span>
+      : null
   const money = (n: number) => (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: 0 })
   // round-6 UX-098: the Urdu singular after 1 («1 آفر», «1 سپلائر»)
   const urN = (n: any, one: string, many: string) => `${n} ${Number(n) === 1 ? one : many}`
@@ -689,10 +713,11 @@ export default function RFQDetailPage() {
 
   // only a material change (name, quantity, unit, spec) cancels the offers; notes alone keep them
   const multiItems = () => Array.isArray(rfq?.items) && rfq.items.length > 1
+  // review 2026-11-29 #3: the material name is not editable here (a new name needs a new sector/specialty
+  // and new suppliers); the buyer changes the material through «اطلب مرة أخرى»
   const editIsMaterial = () => !multiItems() && (
-    ((editName || '').trim() || rfq.product_name) !== rfq.product_name
-    || (parseNumber(editQty) || rfq.quantity) !== Number(rfq.quantity)
-    || (editUnit || rfq.unit) !== rfq.unit
+    (parseNumber(editQty) || rfq.quantity) !== Number(rfq.quantity)
+    || (!home && (editUnit || rfq.unit) !== rfq.unit)
     || (editSpec || '') !== (rfq.specification || ''))
 
   function handleEditSave() {
@@ -712,9 +737,10 @@ export default function RFQDetailPage() {
     const patch: any = multiItems() ? { notes: editNotes } : {
       notes: editNotes,
       specification: editSpec,
-      product_name: (editName || '').trim() || rfq.product_name,
+      product_name: rfq.product_name,
       quantity: parseNumber(editQty) || rfq.quantity,
-      unit: editUnit || rfq.unit,
+      // #38: a home buyer never picks a unit; the request keeps its own
+      unit: (home ? rfq.unit : editUnit) || rfq.unit,
     }
     // a one-item request also carries the line in items[]: the supplier page reads it from there (review 2026-10-28)
     const lineChanged = patch.product_name !== rfq.product_name || Number(patch.quantity) !== Number(rfq.quantity) || patch.unit !== rfq.unit || (editSpec || '').trim() !== (rfq.specification || '').trim()
@@ -1183,22 +1209,28 @@ export default function RFQDetailPage() {
             <div className="space-y-3 bg-[#D4A543]/5 rounded-xl p-4">
               {!isMulti && (
                 <>
+                  {/* review 2026-11-29 #3: the name is read-only; another material goes to other suppliers, so it is a new request */}
                   <div>
-                    <label htmlFor="ed-name" className="block text-xs font-semibold text-gray-700 mb-1">{L('Material name', 'مال کا نام', 'اسم المادة')}</label>
-                    <input id="ed-name" value={editName} onChange={(e: any) => setEditName(e.target.value)} className="input-field text-base sm:text-sm" />
+                    <div className="block text-xs font-semibold text-gray-700 mb-1">{L('Material', 'مال', 'المادة')}</div>
+                    <div className="input-field text-base sm:text-sm bg-gray-50 text-gray-800">{pname(editName || rfq.product_name)}</div>
+                    <p className="text-xs text-gray-600 mt-1">
+                      {L('To request another material, ', 'دوسرا مال منگوانے کے لیے ', 'لطلب مادة أخرى ')}
+                      <Link href={`/contractor/rfq/quick?from=${id}`} className="font-semibold text-[#8F6820] hover:underline">{L('request again', 'دوبارہ درخواست کریں', 'اطلب مرة أخرى')}</Link>
+                      {L(': this request and its offers stay as they are.', '؛ یہ درخواست اور اس کی آفرز ویسی ہی رہیں گی۔', '؛ ويبقى هذا الطلب وعروضه كما هي.')}
+                    </p>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className={home ? '' : 'grid grid-cols-2 gap-3'}>
                     <div>
-                      <label htmlFor="ed-qty" className="block text-xs font-semibold text-gray-700 mb-1">{L('Quantity', 'مقدار', 'الكمية')}</label>
+                      <label htmlFor="ed-qty" className="block text-xs font-semibold text-gray-700 mb-1">{home ? qtyQuestion(rfq.unit, locale) : L('Quantity', 'مقدار', 'الكمية')}</label>
                       <input id="ed-qty" type="text" inputMode="decimal" value={editQty} onChange={(e: any) => setEditQty(e.target.value)} className="input-field text-base sm:text-sm" />
                     </div>
-                    <div>
+                    {!home && <div>
                       <label htmlFor="ed-unit" className="block text-xs font-semibold text-gray-700 mb-1">{L('Unit', 'یونٹ', 'الوحدة')}</label>
                       <select id="ed-unit" value={editUnit} onChange={(e: any) => setEditUnit(e.target.value)} className="input-field text-base sm:text-sm">
                         {!UNIT_OPTIONS.includes(editUnit) && editUnit && <option value={editUnit}>{unitL(editUnit)}</option>}
                         {UNIT_OPTIONS.map((u: any) => <option key={u} value={u}>{unitL(u)}</option>)}
                       </select>
-                    </div>
+                    </div>}
                   </div>
                   <div>
                     <label htmlFor="ed-spec" className="block text-xs font-semibold text-gray-700 mb-1">{L('Specifications', 'اسپیسیفکیشن', 'المواصفات')}</label>
@@ -1282,7 +1314,7 @@ export default function RFQDetailPage() {
                           <div className="flex flex-wrap gap-1 mt-1">
                             {!home && it.sector && <span className="text-xs px-1.5 py-0.5 rounded bg-[#0B2438]/5 text-[#0B2438]">{secLabel(it.sector)}</span>}
                             {(it.supplier_tiers || []).map((tr: string) => <span key={tr} className="text-xs px-1.5 py-0.5 rounded bg-[#0B2438]/5 text-[#0B2438]"><SellerIcon name={tierIcon(tr)} /> {tierLabel(tr, locale)}</span>)}
-                            {it.in_stock && <span className="text-xs px-1.5 py-0.5 rounded bg-[#E1F5EE] text-[#0F6E56]"><Glyph e="⚡" /> {L('In stock now', 'فوری دستیاب', 'متوفّر فوراً')}</span>}
+                            {/* review #37: the buyer's installation answer stays visible after sending */}{installChip(it)}{it.in_stock && <span className="text-xs px-1.5 py-0.5 rounded bg-[#E1F5EE] text-[#0F6E56]"><Glyph e="⚡" /> {L('In stock now', 'فوری دستیاب', 'متوفّر فوراً')}</span>}
                             {Number(it.max_days) > 0 && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-700"><Glyph e="⏱" /> {withinDays(it.max_days)}</span>}
                             {it.spec_file_url && <a href={fileHref(it.spec_file_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] text-xs px-2 rounded bg-[#0B2438]/5 text-[#0B2438] hover:underline"><Glyph e="📎" /> {L('File', 'فائل', 'ملف')}</a>}
                             {Array.isArray(it.attachments) && it.attachments.map((a: any, ai: number) => <a key={ai} href={fileHref(a.url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] text-xs px-2 rounded bg-[#0B2438]/5 text-[#0B2438] hover:underline truncate max-w-[10rem]"><Glyph e="📎" /> {a.name || L('File', 'فائل', 'ملف')}</a>)}
@@ -1318,7 +1350,7 @@ export default function RFQDetailPage() {
                             <div className="flex flex-wrap gap-1 mt-1">
                               {!home && it.sector && <span className="text-xs px-1.5 py-0.5 rounded bg-[#0B2438]/5 text-[#0B2438]">{secLabel(it.sector)}</span>}
                               {(it.supplier_tiers || []).map((tr: string) => <span key={tr} className="text-xs px-1.5 py-0.5 rounded bg-[#0B2438]/5 text-[#0B2438]"><SellerIcon name={tierIcon(tr)} /> {tierLabel(tr, locale)}</span>)}
-                              {it.in_stock && <span className="text-xs px-1.5 py-0.5 rounded bg-[#E1F5EE] text-[#0F6E56]"><Glyph e="⚡" /> {L('In stock now', 'فوری دستیاب', 'متوفّر فوراً')}</span>}
+                              {/* review #37: the buyer's installation answer stays visible after sending */}{installChip(it)}{it.in_stock && <span className="text-xs px-1.5 py-0.5 rounded bg-[#E1F5EE] text-[#0F6E56]"><Glyph e="⚡" /> {L('In stock now', 'فوری دستیاب', 'متوفّر فوراً')}</span>}
                               {Number(it.max_days) > 0 && <span className="text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-700"><Glyph e="⏱" /> {withinDays(it.max_days)}</span>}
                               {it.spec_file_url && <a href={fileHref(it.spec_file_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] text-xs px-2 rounded bg-[#0B2438]/5 text-[#0B2438] hover:underline"><Glyph e="📎" /> {L('File', 'فائل', 'ملف')}</a>}
                               {Array.isArray(it.attachments) && it.attachments.map((a: any, ai: number) => <a key={ai} href={fileHref(a.url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] text-xs px-2 rounded bg-[#0B2438]/5 text-[#0B2438] hover:underline truncate max-w-[10rem]"><Glyph e="📎" /> {a.name || L('File', 'فائل', 'ملف')}</a>)}
@@ -1599,6 +1631,7 @@ export default function RFQDetailPage() {
                           <span className="font-bold text-sm" style={{ color: '#0B2438' }}>{pname(it.product_name)}</span>
                           <span className="text-xs text-gray-600"> · {(Number(it.quantity) || 0).toLocaleString('en-US')} {unitL(it.unit)}</span>
                           {it.with_install && <span className="text-xs font-bold text-[#0F6E56]"> · <Glyph e="🔧" /> {L('with installation', 'تنصیب سمیت', 'مع التركيب')}</span>}
+                          {!it.with_install && it.install_declined === true && <span className="text-xs text-gray-600"> · {L('without installation', 'تنصیب کے بغیر', 'بدون تركيب')}</span>}
                         </div>
                         {award ? chosenBadge : <span className="text-xs text-gray-600 whitespace-nowrap">{L(`${bids.length} offer${bids.length === 1 ? '' : 's'}`, `${urN(bids.length, 'آفر', 'آفرز')}`, bids.length === 0 ? 'لا عروض' : arCount(bids.length, 'عرض واحد', 'عرضان', 'عروض', 'عرضاً'))}</span>}
                       </div>
@@ -1706,7 +1739,7 @@ export default function RFQDetailPage() {
                                     </div>
                                   )}
                                   <div className="text-xs text-gray-600 flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
-                                    {Number(b.entry.unit_price) > 0 && <span>{money2(buyerLinePrice(b.entry.unit_price, b.offer))} {SAR} / {unitL(b.entry.unit || it.unit)}</span>}
+                                    {Number(b.entry.unit_price) > 0 && <span>{money2(buyerLinePrice(b.entry.unit_price, b.offer))} {SAR} / {unitL(priceUnitOf(b.entry, it))}</span>}
                                     {Number(b.entry.delivery_days ?? b.offer.delivery_days) > 0 ? <span><Glyph e="🚚" /> {supplierDays(b.entry.delivery_days ?? b.offer.delivery_days)}</span> : null}
                                     {b.offer.payment_terms ? <span><Glyph e="💳" /> {paymentTermsLabel(b.offer.payment_terms, locale)}</span> : null}
                                     {b.offer.supplier?.city && <span><Glyph e="📍" /> {getPlaceLabel(b.offer.supplier.city, null, locale)}</span>}
@@ -1728,8 +1761,10 @@ export default function RFQDetailPage() {
                                     )}
                                     {above >= 1 && minLine > 0 && !priceExpired && <div className="text-xs text-gray-600">{L(`${money(above)} SAR above the lowest (${Math.round(above / minLine * 100)}%)`, `سب سے کم سے ${money(above)} ریال زیادہ (${Math.round(above / minLine * 100)}%)`, `أعلى من أقل عرض بـ ${money(above)} ر.س (${Math.round(above / minLine * 100)}%)`)}</div>}
                                     {budgets[idx] && (() => {
-                                      const q = Number(b.entry.quantity ?? it.quantity) || 1
-                                      const unit = Number(b.entry.unit_price) > 0 ? Number(b.entry.unit_price) : Number(b.entry.total || 0) / q
+                                      const q = Number(it.quantity ?? b.entry.quantity) || 1
+                                      // review #32: the budget is per the buyer's unit; a price in another unit is
+                                      // compared through the line's material total over the buyer's quantity
+                                      const unit = perBuyerUnit(b.entry, it)
                                       if (!(unit > 0)) return null
                                       // owner 2026-11-23: every buyer compares what they pay (with VAT, or a final price)
                                       // with their VAT-inclusive maximum (stored before VAT)
@@ -1980,6 +2015,12 @@ export default function RFQDetailPage() {
               const rejected = offer.status === 'rejected'
               const exList: any[] = Array.isArray(offer.extra_charges) ? offer.extra_charges : []
               const exSum = exList.reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0)
+              // review #5: a one-line request's price lives in item_prices[0] (offers.unit_price stays null there)
+              const line1 = firstLine(offer)
+              const rItem = (hasItems ? rfq.items[0] : null) || { quantity: rfq.quantity, unit: rfq.unit }
+              const upSeller = line1 ? Number(line1.unit_price) || 0 : Number(offer.unit_price) || 0 // per the seller's unit
+              const upSellerUnit = line1 ? priceUnitOf(line1, rItem) : rfq.unit
+              const upBuyer = line1 ? perBuyerUnit(line1, rItem) : Number(offer.unit_price) || 0 // per the buyer's unit, material only
               return (
               <div key={offer.id} className={`bg-white rounded-xl p-4 sm:p-5 border shadow-sm transition-all ${
                 offer.status === 'accepted' ? 'border-[#0F6E56]/40 bg-[#E1F5EE]' :
@@ -2082,9 +2123,10 @@ export default function RFQDetailPage() {
                       <div className="text-xs text-gray-600 whitespace-normal sm:max-w-[14rem]">{vatTag(offer, locale)}</div>
                     </>)}
                     {!rejected && above >= 1 && minPrice > 0 && <div className="text-xs text-gray-600">{L(`${money(above)} SAR above the lowest (${Math.round(above / minPrice * 100)}%)`, `سب سے کم سے ${money(above)} ریال زیادہ (${Math.round(above / minPrice * 100)}%)`, `أعلى من أقل عرض بـ ${money(above)} ر.س (${Math.round(above / minPrice * 100)}%)`)}</div>}
-                    {marketAvg && Number(offer.unit_price) > 0 && (() => {
+                    {marketAvg && upBuyer > 0 && (() => {
                       // owner 2026-11-23: both sides as the buyer pays them (the market average is shown incl. VAT)
-                      const upPay = lineComparable(Number(offer.unit_price), offer)
+                      // the market average is per the request's unit: compare the price per the buyer's unit
+                      const upPay = lineComparable(upBuyer, offer)
                       const mkPay = Number(marketAvg)
                       const diffN = Math.abs((upPay - mkPay) / mkPay * 100)
                       if (diffN < 1) return null // never «0%» (round-4 UX-124)
@@ -2100,8 +2142,10 @@ export default function RFQDetailPage() {
                     })()}
                     {budgets[0] && !rejected && (() => {
                       // round-5 UX-027: the one-material offer against the buyer's VAT-inclusive maximum
-                      const q = Number(rfq.quantity) || 1
-                      const unit = Number(offer.unit_price) > 0 ? Number(offer.unit_price) : (Number(offer.total_price) || 0) / q
+                      const q = Number(rItem.quantity ?? rfq.quantity) || 1
+                      // review #5/#32: the material price per the buyer's unit (never total_price, which holds
+                      // delivery and installation too); an old offer without lines falls back to the goods part
+                      const unit = upBuyer > 0 ? upBuyer : line1 ? 0 : ((Number(offer.total_price) || 0) - exSum) / q
                       if (!(unit > 0)) return null
                       const over = overBudget(lineComparable(unit, offer), budgetShown(budgets[0].budget_unit_price), q)
                       return over > 0
@@ -2112,7 +2156,13 @@ export default function RFQDetailPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600 mb-3">
-                  {Number(offer.unit_price) > 0 && <span>{L('Unit price:', 'فی یونٹ قیمت:', 'سعر الوحدة:')} {money2(buyerLinePrice(offer.unit_price, offer))} {SAR}</span>}
+                  {upSeller > 0 && <span>{L('Unit price:', 'فی یونٹ قیمت:', 'سعر الوحدة:')} {money2(buyerLinePrice(upSeller, offer))} {SAR}{upSellerUnit ? ` / ${unitL(upSellerUnit)}` : ''}</span>}
+                  {/* review #4: priced in another unit than the request: say so, quantity stays the buyer's */}
+                  {line1 && !sameUnit(line1, rItem) && <span className="text-[#8F6820] font-semibold">{L(`Priced per ${unitL(upSellerUnit)}; you asked for ${(Number(rItem.quantity) || 0).toLocaleString('en-US')} ${unitL(rItem.unit)}`, `قیمت فی ${unitL(upSellerUnit)}؛ آپ نے ${(Number(rItem.quantity) || 0).toLocaleString('en-US')} ${unitL(rItem.unit)} مانگا`, `السعر لكل ${unitL(upSellerUnit)}، وطلبك ${(Number(rItem.quantity) || 0).toLocaleString('en-US')} ${unitL(rItem.unit)}`)}</span>}
+                  {/* review #34: the seller's warranty, offered spec and catalog on a one-line request */}
+                  {line1?.specification && <span title={line1.specification} className="truncate max-w-[260px]"><Glyph e="⚙" /> <AutoTr text={line1.specification} locale={locale} /></span>}
+                  {line1?.warranty && <span className="text-[#0F6E56] font-semibold"><Glyph e="🛡" /> <AutoTr text={line1.warranty} locale={locale} /></span>}
+                  {line1?.attachment_url && <a href={fileHref(line1.attachment_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] text-[#0B2438] hover:underline"><Glyph e="📎" /> {L('Catalog', 'کیٹلاگ', 'كتالوج')}</a>}
                   {Number(offer.delivery_days) > 0 && <span><Glyph e="🚚" /> {L('Delivery:', 'ڈیلیوری:', 'التوصيل:')} {supplierDays(offer.delivery_days)}</span>}
                   {offer.payment_terms && <span><Glyph e="💳" /> {paymentTermsLabel(offer.payment_terms, locale)}</span>}
                 </div>
@@ -2127,7 +2177,15 @@ export default function RFQDetailPage() {
                       <div key={idx} className="px-2.5 py-1.5 border-t border-gray-100 flex items-center justify-between gap-3 text-xs">
                         <span className="text-gray-700 min-w-0">
                           {it.attachment_url && <span title={L('Has a catalog', 'کیٹلاگ موجود ہے', 'يوجد كتالوج')}><Glyph e="📎" /> </span>}
-                          {pname(it.product_name)} <span className="text-gray-500">({Number(it.unit_price) > 0 ? `${money2(buyerLinePrice(it.unit_price, offer))} × ` : ''}{(Number(it.quantity) || 0).toLocaleString('en-US')} {unitL(it.unit)})</span>
+                          {pname(it.product_name)} <span className="text-gray-500">({(() => {
+                            // review #4: «price × quantity» only when both are in the same unit
+                            const rIt = (rfq.items || [])[it.item_index ?? idx] || { quantity: it.quantity, unit: it.unit }
+                            const qty = `${(Number(it.quantity) || 0).toLocaleString('en-US')} ${unitL(rIt.unit || it.unit)}`
+                            if (!(Number(it.unit_price) > 0)) return qty
+                            return sameUnit(it, rIt)
+                              ? `${money2(buyerLinePrice(it.unit_price, offer))} × ${qty}`
+                              : `${qty} · ${money2(buyerLinePrice(it.unit_price, offer))} ${SAR} / ${unitL(priceUnitOf(it, rIt))}`
+                          })()})</span>
                           {it.install_offered === true && <span className="text-[#0F6E56] font-semibold"> · {L('incl. installation', 'تنصیب سمیت', 'يشمل التركيب')}{installTotalOf(it) > 0 ? ` ${money2(buyerLinePrice(installTotalOf(it), offer))}` : ''}</span>}
                           {it.install_offered === false && <span className="text-gray-500"> · {L('without installation', 'تنصیب کے بغیر', 'بدون تركيب')}</span>}
                         </span>

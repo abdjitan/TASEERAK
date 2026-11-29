@@ -177,6 +177,8 @@ export default function OfferDetailPage() {
   }, [id, offerId, reload])
 
   const isMulti = Array.isArray(rfq?.items) && rfq.items.length > 1
+  // review 2026-11-29 #11: a pickup request (no delivery): the deal stage, the place label and the award reason say so
+  const pickup = rfq?.delivery_required === false
   // UX-004: the server accepts a choice while the request is open, even after the pricing deadline
   const rfqOpen = rfq?.status === 'open'
   const pastDeadline = rfqOpen && !!rfq?.expires_at && isExpired(rfq.expires_at)
@@ -205,7 +207,7 @@ export default function OfferDetailPage() {
       `Choose the offer from ${who} for ${total} SAR (${vatTag(offer, 'en')})?\nWe will tell the other suppliers and close the request, and a deal opens with this supplier.${gone}${nt}`,
       `${who} کی آفر ${total} ریال (${vatTag(offer, 'ur')}) میں منتخب کریں؟\nہم باقی سپلائرز کو بتا دیں گے اور درخواست بند ہو جائے گی، اور اس سپلائر کے ساتھ ڈیل کھل جائے گی۔${gone}${nt}`,
       `اختيار عرض ${who} بمبلغ ${total} ر.س (${vatTag(offer, 'ar')})؟\nسنُبلغ بقية الموردين ويُغلق الطلب، وتُفتح صفقة مع هذا المورد.${gone}${nt}`),
-      { okLabel: noTax ? L('Yes, choose it without a tax invoice', 'ہاں، ٹیکس انوائس کے بغیر منتخب کریں', 'نعم، أختاره دون فاتورة ضريبية') : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض'), cancelLabel: L('Go back', 'واپس', 'تراجع'), ...awardReasonChips(locale), onChips: (k: string[]) => { reasons = k } }))) return
+      { okLabel: noTax ? L('Yes, choose it without a tax invoice', 'ہاں، ٹیکس انوائس کے بغیر منتخب کریں', 'نعم، أختاره دون فاتورة ضريبية') : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض'), cancelLabel: L('Go back', 'واپس', 'تراجع'), ...awardReasonChips(locale, { pickup }), onChips: (k: string[]) => { reasons = k } }))) return
     setActing(true)
     const supabase = createClient()
     await saveAwardReasons(supabase, String(id), reasons)
@@ -264,6 +266,24 @@ export default function OfferDetailPage() {
   const partial = allN > 1 && pricedN > 0 && pricedN < allN
   const missingNames = reqItems.filter((_: any, i: number) => !pricedIdx.has(i)).map((it: any) => (home && locale === 'ar' ? cleanArName(String(it?.product_name || '')) : getProductLabel(it?.product_name, locale))).join(locale === 'ar' || locale === 'ur' ? '، ' : ', ')
   const ip = Array.isArray(offer.item_prices) ? offer.item_prices : []
+  // review 2026-11-29 #4: the buyer's unit of a request line (`unit` in item_prices is the buyer's unit; the
+  // supplier's own pricing unit is `price_unit`). Older offers stored the supplier's unit in `unit`: compare
+  // it with the request line, so a price per carton is never multiplied by a quantity in pieces.
+  const buyerUnitOf = (idx: any) => (reqItems[Number(idx)]?.unit ?? (Number(idx) === 0 || !reqItems.length ? rfq.unit : null)) || null
+  const priceUnitOf = (e: any): string | null => {
+    const bu = buyerUnitOf(e?.item_index) || e?.unit || null
+    const pu = (e?.price_unit && String(e.price_unit).trim()) || (bu && e?.unit && unitL(e.unit) !== unitL(bu) ? e.unit : null)
+    return pu && (!bu || unitL(pu) !== unitL(bu)) ? pu : null
+  }
+  // review 2026-11-29 #5: a one-line request keeps its unit price in item_prices[0] (offers.unit_price is null)
+  const ip0: any = !isMulti ? (ip.find((e: any) => Number(e?.item_index) === 0) || (ip.length === 1 ? ip[0] : null)) : null
+  const unitPriceRaw = Number(offer.unit_price) > 0 ? Number(offer.unit_price) : Number(ip0?.unit_price) > 0 ? Number(ip0.unit_price) : 0
+  const singlePriceUnit = ip0 ? priceUnitOf(ip0) : null
+  const perUnit = (u: string) => L(`per ${unitL(u)}`, `فی ${unitL(u)}`, `لكل ${unitL(u)}`)
+  // review 2026-11-29 #37: the buyer's own installation choice stays visible after sending
+  const installNote = (it: any) => it?.with_install
+    ? L('with installation', 'تنصیب سمیت', 'مع التركيب')
+    : it?.install_declined === true ? L('without installation', 'تنصیب کے بغیر', 'بدون تركيب') : ''
   const tierText = tierLabel(s.supplier_tier, locale)
   // Supplier privacy: the contact number (and WhatsApp) only after the offer is chosen; before that
   // the buyer talks through the in-app chat only.
@@ -340,7 +360,7 @@ export default function OfferDetailPage() {
 
         {/* After the choice: one way to the deal (UX-017) */}
         {accepted && (() => {
-          const st = dealStage(offer, 'buyer', locale)
+          const st = dealStage(offer, 'buyer', locale, { pickup })
           return (
             <Link href={`/contractor/orders/${offer.id}#deal`} className="flex items-center justify-between gap-3 rounded-2xl px-5 py-4 transition-all hover:shadow" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)', color: '#071827' }}>
               <span className="min-w-0">
@@ -362,7 +382,7 @@ export default function OfferDetailPage() {
               <ul className="divide-y divide-gray-50 border border-gray-100 rounded-xl">
                 {rfq.items.map((it: any, i: number) => (
                   <li key={i} className="flex justify-between gap-3 px-3 py-2 text-sm">
-                    <span className="text-gray-800 min-w-0">{pname(it.product_name)}</span>
+                    <span className="text-gray-800 min-w-0">{pname(it.product_name)}{installNote(it) && <span className={`text-xs font-bold ${it.with_install ? 'text-[#0F6E56]' : 'text-gray-600'}`}> · {it.with_install && <><Glyph e="🔧" /> </>}{installNote(it)}</span>}</span>
                     <span className="font-semibold text-[#8F6820] whitespace-nowrap">{(Number(it.quantity) || 0).toLocaleString('en-US')} {unitL(it.unit)}</span>
                   </li>
                 ))}
@@ -371,9 +391,10 @@ export default function OfferDetailPage() {
           ) : (<>
             <Row label={L('Material', 'سامان', 'المادة')} value={pname(rfq.product_name)} />
             <Row label={L('Quantity', 'مقدار', 'الكمية')} value={`${(Number(rfq.quantity) || 0).toLocaleString('en-US')} ${unitL(rfq.unit)}`} />
+            <Row label={L('Installation', 'تنصیب', 'التركيب')} value={installNote(reqItems[0])} />
           </>)}
           {!home && !isMulti && <Row label={L('Sector', 'شعبہ', 'القطاع')} value={(locale !== 'ar' && SECTOR_I18N[locale]?.[rfq.sector]) || (SECTOR_LABELS as any)[rfq.sector] || rfq.sector} />}
-          <Row label={L('Delivery place', 'ڈیلیوری کی جگہ', 'مكان التسليم')} value={<>{getPlaceLabel(rfq.city, rfq.region, locale)}{rfq.delivery_location ? <>{L(', ', '، ', '، ')}<bdi>{rfq.delivery_location}</bdi></> : null}{rfq.delivery_geo ? <a href={`https://www.google.com/maps?q=${encodeURIComponent(String(rfq.delivery_geo))}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-end gap-1 min-h-[44px] text-xs font-bold text-[#0B2438] hover:underline print:hidden"><Glyph e="🗺" /> {L('View the location on the map', 'نقشے پر جگہ دیکھیں', 'عرض الموقع على الخريطة')}</a> : null}</>} />
+          <Row label={pickup ? L('Location', 'مقام', 'الموقع') : L('Delivery place', 'ڈیلیوری کی جگہ', 'مكان التسليم')} value={<>{getPlaceLabel(rfq.city, rfq.region, locale)}{rfq.delivery_location ? <>{L(', ', '، ', '، ')}<bdi>{rfq.delivery_location}</bdi></> : null}{rfq.delivery_geo ? <a href={`https://www.google.com/maps?q=${encodeURIComponent(String(rfq.delivery_geo))}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-end gap-1 min-h-[44px] text-xs font-bold text-[#0B2438] hover:underline print:hidden"><Glyph e="🗺" /> {L('View the location on the map', 'نقشے پر جگہ دیکھیں', 'عرض الموقع على الخريطة')}</a> : null}</>} />
           {!isMulti && <Row label={L('Specifications', 'اسپیسیفکیشن', 'المواصفات')} value={rfq.specification} />}
           <Row label={L('Request notes', 'درخواست کے نوٹس', 'ملاحظات الطلب')} value={rfq.notes} />
         </div>
@@ -426,8 +447,9 @@ export default function OfferDetailPage() {
 
         {/* price and delivery */}
         <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
-          <h2 className="font-bold text-sm mb-3" style={{ color: '#0B2438' }}><Glyph e="💰" /> {L('Price and delivery', 'قیمت اور ڈیلیوری', 'السعر والتوصيل')}</h2>
-          {!isMulti && <Row label={L('Unit price', 'فی یونٹ قیمت', 'سعر الوحدة')} value={Number(offer.unit_price) > 0 ? `${fmt(buyerLinePrice(offer.unit_price, offer))} ${SAR}` : null} />}
+          <h2 className="font-bold text-sm mb-3" style={{ color: '#0B2438' }}><Glyph e="💰" /> {pickup ? L('Price and pickup', 'قیمت اور وصولی', 'السعر والاستلام') : L('Price and delivery', 'قیمت اور ڈیلیوری', 'السعر والتوصيل')}</h2>
+          {/* #5: one-line requests read item_prices[0]; #4: the price per the supplier's unit, never multiplied by the buyer's quantity */}
+          {!isMulti && <Row label={L('Unit price', 'فی یونٹ قیمت', 'سعر الوحدة')} value={unitPriceRaw > 0 ? `${fmt(buyerLinePrice(unitPriceRaw, offer))} ${SAR}${singlePriceUnit ? ` ${perUnit(singlePriceUnit)}` : ''}` : null} />}
           {/* round-7 UX-132: the date is counted in working days (no Friday); pickup reads «جاهز للاستلام خلال» */}
           <Row label={rfq.delivery_required === false ? L('Ready for pickup', 'وصولی کے لیے تیار', 'جاهز للاستلام') : L('Delivery time', 'ڈیلیوری کا وقت', 'مدة التوصيل')} value={Number(offer.delivery_days) > 0 ? deliveryDaysText(offer.delivery_days, locale) : null} />{/* round-8 UX-090: one shared wording */}
 
@@ -444,10 +466,14 @@ export default function OfferDetailPage() {
                     <div className="min-w-0">
                       <div className="font-semibold text-gray-800">{pname(it.product_name)}</div>
                       <div className="text-xs text-gray-500">
-                        {Number(it.unit_price) > 0
-                          ? `${fmt(buyerLinePrice(it.unit_price, offer))} ${SAR} × ${(Number(it.quantity) || 0).toLocaleString('en-US')} ${unitL(it.unit)}`
-                          : `${(Number(it.quantity) || 0).toLocaleString('en-US')} ${unitL(it.unit)}`}
-                      </div>
+                        {(() => {
+                          // #4: the quantity in the buyer's unit; a price in the supplier's own unit is shown beside it, not multiplied
+                          const pu = priceUnitOf(it)
+                          const q = `${(Number(it.quantity) || 0).toLocaleString('en-US')} ${unitL((pu ? buyerUnitOf(it.item_index) : null) || it.unit)}`
+                          if (!(Number(it.unit_price) > 0)) return q
+                          const p = `${fmt(buyerLinePrice(it.unit_price, offer))} ${SAR}`
+                          return pu ? `${p} ${perUnit(pu)} · ${L('quantity', 'مقدار', 'الكمية')} ${q}` : `${p} × ${q}`
+                        })()}                      </div>
                     </div>
                     <div className="font-bold text-gray-900 whitespace-nowrap">{fmt(buyerLinePrice(it.total, offer))} {SAR}</div>
                   </div>
@@ -477,7 +503,9 @@ export default function OfferDetailPage() {
             {home ? (
               <>
                 <div className="flex justify-between items-baseline gap-3 font-extrabold text-gray-900"><span>{partial ? L('The amount for what the supplier priced', 'سپلائر کی قیمت دی گئی اشیاء کی رقم', 'المبلغ لما سعّره المورد') : L('The amount you pay', 'آپ کی ادا کردہ رقم', 'المبلغ الذي تدفعه')}</span><span className="text-lg">{fmt(offerComparable(offer))} {SAR}</span></div>
-                <div className="text-xs text-gray-600 mt-0.5">{vatTag(offer, locale)}{exSum > 0 ? ` · ${L(`includes delivery and charges ${fmt(lineComparable(exSum, offer))} SAR`, `ڈیلیوری اور چارجز ${fmt(lineComparable(exSum, offer))} ریال شامل`, `يشمل التوصيل والرسوم ${fmt(lineComparable(exSum, offer))} ر.س`)}` : ''}</div>
+                <div className="text-xs text-gray-600 mt-0.5">{vatTag(offer, locale)}{exSum > 0 ? ` · ${pickup
+                  ? L(`includes charges ${fmt(lineComparable(exSum, offer))} SAR`, `چارجز ${fmt(lineComparable(exSum, offer))} ریال شامل`, `يشمل الرسوم ${fmt(lineComparable(exSum, offer))} ر.س`)
+                  : L(`includes delivery and charges ${fmt(lineComparable(exSum, offer))} SAR`, `ڈیلیوری اور چارجز ${fmt(lineComparable(exSum, offer))} ریال شامل`, `يشمل التوصيل والرسوم ${fmt(lineComparable(exSum, offer))} ر.س`)}` : ''}</div>
               </>
             ) : (<>
               {/* owner 2026-11-23: every amount as the buyer pays it (with VAT, or the final price of a seller

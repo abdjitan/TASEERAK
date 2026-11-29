@@ -21,7 +21,7 @@ import { AppIcon } from '@/components/AppIcon'
 import { isExpired, formatTimeLeft, deadlineUrgency, urgencyStyle, formatDateTime } from '@/lib/deadline'
 import { offerComparable, VAT_RATE, buyerBasisTag } from '@/lib/vat'
 import { dealTotal } from '@/lib/dealTotal'
-import { tierLabel, tierAllowed, sellerKindOf, rememberSellerKind, offerNeedsSupplier, offerHasOpenDiscount, offerHasOpenQuestion, offerPriceExpired, offerOutcome, outcomeLabel, agentCapText, agentCapProgress, itemSectionLabel, legacySpecialties, sectionsOfSpecialties, sectionKeys, sectionName as browseSectionName } from '@/lib/sellers'
+import { tierLabel, tierAllowed, sellerKindOf, sellerLocationDone, rememberSellerKind, offerNeedsSupplier, offerHasOpenDiscount, offerHasOpenQuestion, offerPriceExpired, offerOutcome, outcomeLabel, agentCapText, agentCapProgress, itemSectionLabel, legacySpecialties, sectionsOfSpecialties, sectionKeys, sectionName as browseSectionName } from '@/lib/sellers'
 import { sectionOfSub, type BrowseSection } from '@/lib/browseCategories'
 import { supplierDealNeedsMe } from '@/lib/dealStage'
 import { SA_CITY_COORDS, distanceKm } from '@/lib/saCityCoords'
@@ -29,6 +29,8 @@ import { clearAllLocalDrafts } from '@/lib/localDraft'
 import Glyph from '@/components/shared/Glyph'
 import { daysText, arMaterials, arCount, timeAgo } from '@/lib/text'
 import { askConfirm } from '@/lib/askConfirm'
+import { DISMISS_REASONS } from '@/lib/dismissReasons'
+import { FEATURES } from '@/lib/features'
 import { friendlyError } from '@/lib/friendlyError'
 import { Check, ChevronDown, ChevronUp, Star, X, Inbox, Hourglass, Truck, Wallet, MapPin, Clock, Package, Pencil, Tag, UserPlus, Zap, Lightbulb, ShieldCheck, ArrowLeft, ArrowRight, Pause, Play, Settings2 } from 'lucide-react'
 import { realtimeTopic } from '@/lib/realtimeTopic'
@@ -70,14 +72,11 @@ const txt = {
   },
 }
 
-// P1-F «ما عندي»: the same quick reasons as the request page's hide dialog (the Arabic text is what is stored)
-const DISMISS_REASONS: { ar: string; en: string; ur: string }[] = [
-  { ar: 'المواد غير متوفرة لدي', en: 'I do not have these materials', ur: 'یہ مال میرے پاس دستیاب نہیں' },
-  { ar: 'الموقع بعيد عن نطاق توصيلي', en: 'Outside my delivery area', ur: 'میرے ڈیلیوری علاقے سے باہر' },
-  { ar: 'الكمية صغيرة', en: 'The quantity is small', ur: 'مقدار کم ہے' },
-  { ar: 'خارج تخصصي', en: 'Not what I sell', ur: 'میری فروخت میں شامل نہیں' },
-  { ar: 'المهلة قصيرة', en: 'The deadline is short', ur: 'مہلت کم ہے' },
-]
+// #45: «أسعاري» and its nudges follow the launch switch (FEATURES.livePrices, off for launch)
+const PRICES_NUDGE = FEATURES.livePrices
+
+// P1-F «ليس لدي»: the quick reasons are shared with the request page's hide dialog (src/lib/dismissReasons.ts);
+// the Arabic text is what is stored
 
 export default function SupplierDashboard() {
   const { locale, dir } = useTranslation()
@@ -159,10 +158,12 @@ export default function SupplierDashboard() {
     } catch {}
   }, [])
   const [rfqFilter, setRfqFilter] = useState('toprice') // all | toprice | expiring
+  // the «طلبات صغيرة» chip disappears once its last request is hidden: go back to the main list
+  useEffect(() => { if (rfqFilter === 'small' && smallRfqs.length === 0) setRfqFilter('toprice') }, [rfqFilter, smallRfqs.length])
   const [hasSpecialties, setHasSpecialties] = useState(true)
   const [hasSectors, setHasSectors] = useState(true)
   const [showMoreSteps, setShowMoreSteps] = useState(false) // P1-F: the other steps behind «خطوات أخرى»
-  // P1-F: «ما عندي» on a card: which card shows its one-tap reasons, and which one is being hidden
+  // P1-F: «ليس لدي» on a card: which card shows its one-tap reasons, and which one is being hidden
   const [dismissFor, setDismissFor] = useState<string | null>(null)
   const [dismissingId, setDismissingId] = useState<string | null>(null)
   const [actingId, setActingId] = useState<string | null>(null)
@@ -494,11 +495,12 @@ export default function SupplierDashboard() {
     const { error } = await supabase.from('rfq_dismissals').delete().eq('rfq_id', r.id).eq('supplier_id', actId)
     if (error) { toast.error(L('Could not show the request again. Try again.', 'درخواست دوبارہ نہیں دکھائی جا سکی۔ دوبارہ کوشش کریں۔', 'تعذّر إعادة إظهار الطلب، حاول مرة أخرى.')); return }
     setHiddenRfqs(list => list.filter((x: any) => x.id !== r.id))
-    setOpenRfqs(list => [r, ...list.filter((x: any) => x.id !== r.id)])
+    if (r.small === true) setSmallRfqs(list => [r, ...list.filter((x: any) => x.id !== r.id)])
+    else setOpenRfqs(list => [r, ...list.filter((x: any) => x.id !== r.id)])
     toast.success(L('The request is back in your list.', 'درخواست آپ کی فہرست میں واپس آ گئی۔', 'عاد الطلب إلى قائمتك.'))
   }
 
-  // P1-F: «ما عندي» hides a request in one tap with its reason: the same rfq_dismissals row the request
+  // P1-F: «ليس لدي» hides a request in one tap with its reason: the same rfq_dismissals row the request
   // page writes (handleDismiss there), under the acting company for a team member. The Arabic reason is
   // stored whatever the reader's language, so the reasons can later become rules (study §4).
   async function quickDismiss(r: any, reason: string | null) {
@@ -519,6 +521,7 @@ export default function SupplierDashboard() {
       writePageCache('sup_' + session.user.id, null)
       setDismissFor(null)
       setOpenRfqs(list => list.filter((x: any) => x.id !== r.id))
+      setSmallRfqs(list => list.filter((x: any) => x.id !== r.id)) // the «طلبات صغيرة» tab too
       setHiddenRfqs(list => [r, ...list.filter((x: any) => x.id !== r.id)])
       toast(L('Request hidden.', 'درخواست چھپا دی گئی۔', 'أُخفي الطلب.'), {
         duration: 6000,
@@ -593,8 +596,6 @@ export default function SupplierDashboard() {
     const b = months.find(x => x.y === d.getFullYear() && x.m === d.getMonth())
     if (b) { b.sales += amountOf(o); b.deals += 1 }
   }
-  const decided = accepted + lostCount // cancelled / expired requests are left out of the win rate
-  const winRate = decided ? Math.round((accepted / decided) * 100) : 0
   const avgDeal = accepted ? Math.round(totalRevenue / accepted) : 0
 
   // A material the buyer typed by hand (not in the catalog) is shown in the supplier's language
@@ -690,9 +691,12 @@ export default function SupplierDashboard() {
   // set-up checklist (owner only): the required steps first, the optional ones say so
   const kindCompany = !!profile && !isIndep
   const setupSteps: { key: string; ok: boolean; required: boolean; label: string; href: string }[] = !profile || isMember ? [] : [
-    // round-8 UX-039: the city with the district (or a pin / national address) is enough
-    { key: 'loc', required: true, ok: !!(profile.city && (profile.district || profile.latitude || profile.national_short_address)), href: profile.region ? '/location' : '/onboarding',
-      label: L('Set your city and district', 'اپنا شہر اور محلہ مقرر کریں', 'حدّد مدينتك وحيّك') },
+    // #14: the same location rule as the wizard (sellerLocationDone): a pricing agent needs the city only, a shop
+    // or company also needs where it is (the map pin, or a district / national address saved before the pin)
+    { key: 'loc', required: true, ok: sellerLocationDone(profile), href: profile.region ? '/location' : '/onboarding',
+      label: isIndep || !(profile.region && profile.city)
+        ? L('Set your city', 'اپنا شہر مقرر کریں', 'حدّد مدينتك')
+        : L('Pin your shop on the map', 'نقشے پر اپنی دکان کا مقام لگائیں', 'حدّد موقع محلك على الخريطة') },
     { key: 'sell', required: true, ok: hasSpecialties || hasSectors, href: '/supplier/specialties',
       label: isIndep ? L('Choose what you price', 'منتخب کریں آپ کیا قیمت دیتے ہیں', 'اختر ما تسعّره') : L('Choose what you sell', 'منتخب کریں آپ کیا بیچتے ہیں', 'اختر ما تبيعه') },
     // round-4: for a company or shop the commercial registration is REQUIRED to price (my_pricing_gate)
@@ -701,8 +705,8 @@ export default function SupplierDashboard() {
     // owner 2026-11-25: the VAT number is asked, never imposed
     ...(kindCompany ? [{ key: 'vat', required: false, ok: !!profile.vat_number || vatNotReg, href: '/settings?tab=profile#set-vat',
       label: L('VAT number (optional)', 'VAT نمبر (اختیاری)', 'الرقم الضريبي (اختياري)') }] : []),
-    { key: 'prices', required: false, ok: Number(pricesCount) > 0, href: '/supplier/prices',
-      label: L('Save your prices (fills offers in one tap)', 'اپنی قیمتیں محفوظ کریں (ایک ٹچ میں آفر)', 'احفظ أسعارك (تملأ العرض بلمسة)') },
+    ...(PRICES_NUDGE ? [{ key: 'prices', required: false, ok: Number(pricesCount) > 0, href: '/supplier/prices',
+      label: L('Save your prices (fills offers in one tap)', 'اپنی قیمتیں محفوظ کریں (ایک ٹچ میں آفر)', 'احفظ أسعارك (تملأ العرض بلمسة)') }] : []),
     ...(kindCompany && profile.provider_type !== 'retail_shop' ? [{ key: 'branches', required: false, ok: branchCount > 0, href: '/supplier/branches',
       label: L('Add your branches (optional)', 'اپنی شاخیں شامل کریں (اختیاری)', 'أضف فروعك (اختياري)') }] : []),
   ]
@@ -766,7 +770,7 @@ export default function SupplierDashboard() {
         )}
         {/* ── Hero (owner 2026-11-27): greeting, one status line, the one next action ── */}
         {(() => {
-          const needsProfile = !isMember && requiredMissing.some(s => s.key === 'loc' || s.key === 'sell')
+          const needsProfile = !isMember && !!profile && (requiredMissing.some(s => s.key === 'sell') || !(profile.region && profile.city))
           const n = toPrice.length
           const status = needsProfile
             ? (isIndep
@@ -816,7 +820,7 @@ export default function SupplierDashboard() {
                       : n > 0
                         ? <button type="button" onClick={goRequests} className={gold} style={goldBg}>{L('Price the new requests', 'نئی درخواستوں کی قیمت دیں', 'سعّر الطلبات الجديدة')} <ArrowFwd className="w-4 h-4" aria-hidden /></button>
                         : !isMember
-                          ? (Number(pricesCount) === 0
+                          ? (PRICES_NUDGE && Number(pricesCount) === 0
                             ? <Link href="/supplier/prices" className={gold} style={goldBg}>{L('Add your saved prices', 'اپنی محفوظ قیمتیں شامل کریں', 'أضف أسعارك المحفوظة')} <ArrowFwd className="w-4 h-4" aria-hidden /></Link>
                             : <Link href="/supplier/specialties" className={gold} style={goldBg}>{editSellWord} <ArrowFwd className="w-4 h-4" aria-hidden /></Link>)
                           : null}
@@ -938,7 +942,9 @@ export default function SupplierDashboard() {
           for (const s of requiredMissing) {
             if (s.key === 'cr' || (s.key === 'loc' && profile && !profile.region)) continue
             steps.push({ key: 'req-' + s.key, title: s.label,
-              body: s.key === 'sell' ? L('Only the requests that match what you choose reach you.', 'صرف آپ کے انتخاب سے مماثل درخواستیں آپ تک پہنچتی ہیں۔', 'لا تصلك إلا الطلبات المطابقة لما تختاره.') : undefined,
+              body: s.key === 'sell' ? L('Only the requests that match what you choose reach you.', 'صرف آپ کے انتخاب سے مماثل درخواستیں آپ تک پہنچتی ہیں۔', 'لا تصلك إلا الطلبات المطابقة لما تختاره.')
+                : s.key === 'loc' && !isIndep && profile?.city ? L('Requests already reach you by your city; the pin shows buyers how far your shop is.', 'درخواستیں آپ کے شہر کے مطابق پہلے ہی آپ تک پہنچ رہی ہیں؛ نقشے کا نشان خریداروں کو دکھاتا ہے کہ آپ کی دکان کتنی دور ہے۔', 'تصلك الطلبات بحسب مدينتك، ويُظهر الموقع على الخريطة للمشترين بُعد محلك عنهم.')
+                : undefined,
               cta: { label: L('Do it now', 'ابھی کریں', 'أنجزها الآن'), href: s.href } })
           }
           if (crRequired) steps.push(isMember
@@ -1096,10 +1102,10 @@ export default function SupplierDashboard() {
                       <p className="mt-1.5 text-sm text-gray-600 leading-relaxed max-w-md mx-auto">{isIndep
                         ? L('Buyers’ requests that match what you price will reach you here, and we will alert you as soon as one arrives.', 'آپ کی قیمت والی اشیاء سے مماثل خریداروں کی درخواستیں یہاں آئیں گی، اور آتے ہی ہم آپ کو بتائیں گے۔', 'ستصلك هنا طلبات المشترين التي تطابق ما تسعّره، وسننبّهك فور وصول أي طلب.')
                         : L('Buyers’ requests that match what you sell will reach you here, and we will alert you as soon as one arrives.', 'آپ کی فروخت سے مماثل خریداروں کی درخواستیں یہاں آئیں گی، اور آتے ہی ہم آپ کو بتائیں گے۔', 'ستصلك هنا طلبات المشترين التي تطابق ما تبيعه، وسننبّهك فور وصول أي طلب.')}</p>
-                      <div className="mt-5 grid sm:grid-cols-3 gap-2 max-w-xl mx-auto">
+                      <div className={`mt-5 grid ${PRICES_NUDGE ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-2 max-w-xl mx-auto`}>
                         {!isMember && <Link href="/supplier/specialties" className={`${btn} text-white`} style={{ background: '#0B2438' }}><Pencil className="w-4 h-4" aria-hidden />{editSellWord}</Link>}
-                        {!isMember && <Link href="/supplier/prices" className={`${btn} text-[#071827]`} style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}><Tag className="w-4 h-4" aria-hidden />{L('Add your saved prices', 'اپنی محفوظ قیمتیں شامل کریں', 'أضف أسعارك المحفوظة')}</Link>}
-                        <Link href="/invite-friends" className={`${btn} text-[#0B2438] border border-[#0B2438]/25 bg-white ${isMember ? 'sm:col-start-2' : ''}`}><UserPlus className="w-4 h-4" aria-hidden />{L('Invite buyers', 'خریداروں کو مدعو کریں', 'ادعُ مشترين')}</Link>
+                        {!isMember && PRICES_NUDGE && <Link href="/supplier/prices" className={`${btn} text-[#071827]`} style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}><Tag className="w-4 h-4" aria-hidden />{L('Add your saved prices', 'اپنی محفوظ قیمتیں شامل کریں', 'أضف أسعارك المحفوظة')}</Link>}
+                        <Link href="/invite-friends" className={`${btn} text-[#0B2438] border border-[#0B2438]/25 bg-white ${isMember ? (PRICES_NUDGE ? 'sm:col-start-2' : 'sm:col-span-2') : ''}`}><UserPlus className="w-4 h-4" aria-hidden />{L('Invite buyers', 'خریداروں کو مدعو کریں', 'ادعُ مشترين')}</Link>
                       </div>
                     </div>
                   </div>
@@ -1117,7 +1123,7 @@ export default function SupplierDashboard() {
               <div className="space-y-2.5">
                 {displayedRfqs.map((rfq: any) => {
                   // P1-F: a compact two-line card. Line 1: the first of my materials × quantity (+N) and the estimated value;
-                  // line 2: city · distance · time left · «N مواد لك». One gold «سعّر» and a small «ما عندي».
+                  // line 2: city · distance · time left · «N مواد لك». One gold «سعّر» and a small «ليس لدي».
                   const offered = offeredRfqIds.has(rfq.id)
                   const lines: any[] = Array.isArray(rfq._myLines) ? rfq._myLines : []
                   const firstLine = lines[0]
@@ -1178,7 +1184,7 @@ export default function SupplierDashboard() {
                           {!offered && (
                             <button type="button" onClick={() => setDismissFor(panelOpen ? null : rfq.id)} aria-expanded={panelOpen}
                               className="inline-flex items-center justify-center min-h-[36px] px-2 rounded-lg text-[12px] font-bold text-gray-500 hover:text-[#0B2438] hover:bg-gray-50">
-                              {L('Not for me', 'میرے پاس نہیں', 'ما عندي')}
+                              {L('Not for me', 'میرے پاس نہیں', 'ليس لدي')}
                             </button>
                           )}
                         </div>
@@ -1399,7 +1405,8 @@ export default function SupplierDashboard() {
           <div className="space-y-4 min-w-0">
           {/* migration 299: «نسبة فوزك» (last 90 days), shown once at least 3 offers were sent */}
           {winStats && Number(winStats.sent) >= 3 && (() => {
-            const sent = Number(winStats.sent) || 0, won = Number(winStats.won) || 0
+            const sent = Number(winStats.sent) || 0, won = Number(winStats.won) || 0, lost = Number(winStats.lost) || 0
+            const dec = won + lost // the rate is won / (won + lost): offers still waiting are not counted
             const rate = winStats.win_rate === null || winStats.win_rate === undefined ? null : Number(winStats.win_rate)
             const top = Array.isArray(winStats.top_reasons) && winStats.top_reasons.length ? String(winStats.top_reasons[0].reason) : null
             const avgRank = winStats.avg_rank === null || winStats.avg_rank === undefined ? null : Number(winStats.avg_rank)
@@ -1408,7 +1415,9 @@ export default function SupplierDashboard() {
                 <h2 className="font-extrabold text-[#0B2438]">{L('Your win rate', 'آپ کی کامیابی کی شرح', 'نسبة فوزك')} <span className="text-[12px] font-semibold text-gray-500">{L('(last 90 days)', '(پچھلے 90 دن)', '(آخر 90 يوماً)')}</span></h2>
                 <div className="flex items-baseline gap-2 mt-2">
                   <span className="text-3xl font-extrabold tabular-nums text-[#0B2438]">{rate !== null ? rate + '%' : '—'}</span>
-                  <span className="text-[13px] text-gray-600">{L(`won ${won} of ${sent} offers sent`, `${sent} بھیجی گئی آفرز میں سے ${won} جیتیں`, `فزت بـ ${won} من ${sent} ${sent <= 10 ? 'عروض مرسلة' : 'عرضاً مرسلاً'}`)}</span>
+                  <span className="text-[13px] text-gray-600">{dec > 0
+                    ? L(`won ${won} of ${dec} decided offers (${sent} sent)`, `فیصلہ شدہ ${dec} آفرز میں سے ${won} جیتیں (${sent} بھیجی گئیں)`, `فزت بـ ${won} من ${dec === 1 ? 'عرض واحد' : dec === 2 ? 'عرضين' : dec <= 10 ? dec + ' عروض' : dec + ' عرضاً'} قرّر فيها المشتري (أرسلت ${arCount(sent, 'عرضاً واحداً', 'عرضين', 'عروض', 'عرضاً')})`)
+                    : L(`${sent} offers sent, none decided yet`, `${sent} آفرز بھیجی گئیں، ابھی کوئی فیصلہ نہیں`, `أرسلت ${arCount(sent, 'عرضاً واحداً', 'عرضين', 'عروض', 'عرضاً')}، ولم يقرّر المشتري في أيٍّ منها بعد`)}</span>
                 </div>
                 {avgRank !== null && <p className="text-[13px] text-gray-600 mt-1">{L(`Average rank of offers not chosen: ${avgRank}`, `منتخب نہ ہونے والی آفرز کا اوسط درجہ: ${avgRank}`, `متوسط ترتيب العروض التي لم تُختر: ${avgRank}`)}</p>}
                 {top && <p className="text-[13px] text-[#8F6820] font-semibold mt-1">{L('Most common reason for not being chosen: ', 'منتخب نہ ہونے کی عام ترین وجہ: ', 'أكثر أسباب عدم الاختيار: ')}{lossReasonLabel(top, locale)}</p>}
@@ -1421,6 +1430,8 @@ export default function SupplierDashboard() {
             // round-2 UX-010: cancelled / expired requests are not «not chosen» and stay out of the chart
             const rejected = lostCount
             const totalOffers = accepted + pending + rejected
+            // one win-rate source on the page (my_win_stats, last 90 days): the same figure as «نسبة فوزك»
+            const winPct = winStats && winStats.win_rate !== null && winStats.win_rate !== undefined && (Number(winStats.won) || 0) + (Number(winStats.lost) || 0) > 0 ? Number(winStats.win_rate) : null
             const C = 2 * Math.PI * 58
             const seg = (n: number) => (totalOffers ? (n / totalOffers) * C : 0)
             const parts = [
@@ -1455,8 +1466,8 @@ export default function SupplierDashboard() {
                       ) : null
                       offset += len; return el
                     })}
-                    <text x="80" y="80" textAnchor="middle" className="fill-[#0B2438]" style={{ fontSize: 28, fontWeight: 800 }}>{decided ? winRate + '%' : '—'}</text>
-                    <text x="80" y="102" textAnchor="middle" className="fill-gray-500" style={{ fontSize: 12 }}>{decided ? L(`won ${accepted} of ${decided}`, `${decided} میں سے ${accepted} جیتے`, `فزت بـ ${accepted} من ${decided}`) : L('win rate', 'کامیابی', 'نسبة الفوز')}</text>
+                    <text x="80" y="80" textAnchor="middle" className="fill-[#0B2438]" style={{ fontSize: 28, fontWeight: 800 }}>{winPct !== null ? winPct + '%' : totalOffers}</text>
+                    <text x="80" y="102" textAnchor="middle" className="fill-gray-500" style={{ fontSize: 12 }}>{winPct !== null ? L('win rate · 90 days', 'کامیابی · 90 دن', 'نسبة الفوز · 90 يوماً') : L('offers', 'آفرز', totalOffers >= 3 && totalOffers <= 10 ? 'عروض' : 'عرضاً')}</text>
                   </svg>
                   <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 mt-2 text-[12px] text-gray-600">
                     {parts.map(p => (
@@ -1541,7 +1552,7 @@ export default function SupplierDashboard() {
                 `انتهت مهلة ${arCount(missed, 'طلب واحد', 'طلبين', 'طلبات', 'طلباً')} يطابق ما تبيعه هذا الأسبوع دون عرض منك.`)}</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Link href="/settings?tab=notifications" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-white" style={{ background: '#0B2438' }}>{L('Turn on alerts to get requests at once', 'فوراً درخواستیں پانے کے لیے اطلاعات آن کریں', 'فعّل التنبيهات لتصلك الطلبات فوراً')}</Link>
-                <Link href="/supplier/prices" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border border-[#0B2438]/30 bg-white">{L('Fill in your prices in advance', 'اپنی قیمتیں پہلے سے بھریں', 'املأ أسعارك مسبقاً')}</Link>
+                {PRICES_NUDGE && <Link href="/supplier/prices" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold text-[#0B2438] border border-[#0B2438]/30 bg-white">{L('Fill in your prices in advance', 'اپنی قیمتیں پہلے سے بھریں', 'املأ أسعارك مسبقاً')}</Link>}
               </div>
             </div>
           )}
@@ -1560,7 +1571,7 @@ export default function SupplierDashboard() {
             <ol className="mt-3 space-y-3">
               {[
                 { icon: Clock, title: L('Price quickly', 'جلد قیمت دیں', 'سعّر بسرعة'), body: L('Buyers often choose from the first offers; an early price raises your chance.', 'خریدار اکثر پہلی آفرز میں سے چنتے ہیں؛ جلد قیمت آپ کا موقع بڑھاتی ہے۔', 'يختار المشترون غالباً من العروض الأولى، والتسعير المبكر يرفع فرصتك.') },
-                { icon: Tag, title: L('Use saved prices', 'محفوظ قیمتیں استعمال کریں', 'استعمل أسعارك المحفوظة'), body: L('Saved prices fill the offer in one tap, so you reply in seconds.', 'محفوظ قیمتیں ایک ٹچ میں آفر بھر دیتی ہیں، تو آپ سیکنڈوں میں جواب دیتے ہیں۔', 'تملأ أسعارك المحفوظة العرض بلمسة، فتردّ في ثوانٍ.'), href: isMember ? undefined : '/supplier/prices' },
+                ...(PRICES_NUDGE ? [{ icon: Tag, title: L('Use saved prices', 'محفوظ قیمتیں استعمال کریں', 'استعمل أسعارك المحفوظة'), body: L('Saved prices fill the offer in one tap, so you reply in seconds.', 'محفوظ قیمتیں ایک ٹچ میں آفر بھر دیتی ہیں، تو آپ سیکنڈوں میں جواب دیتے ہیں۔', 'تملأ أسعارك المحفوظة العرض بلمسة، فتردّ في ثوانٍ.'), href: isMember ? undefined : '/supplier/prices' }] : []),
                 { icon: Truck, title: L('A clear delivery time', 'واضح ڈیلیوری وقت', 'مدة توريد واضحة'), body: L('State a delivery time you can keep; buyers trust a clear, kept promise.', 'ایسا ڈیلیوری وقت لکھیں جو آپ نبھا سکیں؛ خریدار واضح وعدے پر بھروسہ کرتے ہیں۔', 'اذكر مدة توريد تلتزم بها، فالمشتري يثق بالوعد الواضح المُنجَز.') },
               ].map((tp, i) => {
                 const Ico = tp.icon

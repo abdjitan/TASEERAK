@@ -12,6 +12,7 @@ import { arCount } from '@/lib/text'
 import { askConfirm } from '@/lib/askConfirm'
 import LoadError from '@/components/shared/LoadError'
 import { Check } from 'lucide-react'
+import KindChangeRequest, { KindRequestStatus, useLatestKindRequest } from '@/components/shared/KindChangeRequest'
 
 // Company team: the owner (or an admin member) invites sales staff with a one-time link. A
 // member signs in with their own account and quotes on behalf of the company; their offers
@@ -26,6 +27,11 @@ export default function SupplierTeamPage() {
   const [loading, setLoading] = useState(true)
   const [team, setTeam] = useState<any>(null)
   const [notCompany, setNotCompany] = useState(false)
+  // #42: an independent asks to become a company through the seller_kind_requests queue (305), never a support thread.
+  // Before any offer the switch is self-service in Settings (SellerKindPicker); after one it needs the admin.
+  const [hasOffers, setHasOffers] = useState(false)
+  const [kindOpen, setKindOpen] = useState(false)
+  const { req: kindReq, reload: reloadKindReq } = useLatestKindRequest(notCompany)
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [newRole, setNewRole] = useState<'member' | 'admin'>('member')
@@ -51,7 +57,14 @@ export default function SupplierTeamPage() {
     const { data, error } = await supabase.rpc('list_company_team')
     if (error) { console.error('list_company_team', error); setLoadFailed(true); setLoading(false); return }
     const j: any = data || {}
-    if (!j.ok) { setNotCompany(j.error === 'not_company'); setTeam(null) } else { setTeam(j); setNotCompany(false) }
+    if (!j.ok) {
+      const nc = j.error === 'not_company'
+      setNotCompany(nc); setTeam(null)
+      if (nc) {
+        const { count } = await supabase.from('offers').select('id', { count: 'exact', head: true }).eq('supplier_id', session.user.id)
+        setHasOffers((count || 0) > 0)
+      }
+    } else { setTeam(j); setNotCompany(false) }
     setLoading(false)
   }
   useEffect(() => { load() }, [])
@@ -134,7 +147,20 @@ export default function SupplierTeamPage() {
           <div className="bg-white rounded-2xl p-6 border border-gray-100 text-center">
             <div className="text-4xl mb-2"><Glyph e="🏢" /></div>
             <p className="text-sm text-gray-600">{L('Teams are available for company and shop accounts.', 'ٹیم کمپنی اور دکان کے اکاؤنٹس کے لیے دستیاب ہے۔', 'فريق العمل متاح لحسابات الشركات والمحلات.')}</p>
-            <Link href="/support?topic=kind" className="inline-flex items-center mt-3 min-h-[44px] px-4 text-sm font-bold text-[#8F6820] hover:underline">{L('Ask support to change the account type', 'اکاؤنٹ کی قسم بدلنے کے لیے سپورٹ سے رابطہ کریں', 'اطلب من الدعم تغيير نوع الحساب')}</Link>
+            <div className="mt-3 space-y-2 text-start">
+              <KindRequestStatus req={kindReq} locale={locale} />
+              {kindReq?.status === 'pending' ? null : !hasOffers ? (
+                <div className="text-center">
+                  <Link href="/settings?tab=profile" className="inline-flex items-center min-h-[44px] px-4 text-sm font-bold text-[#8F6820] hover:underline">{L('Change the account type in Settings', 'ترتیبات میں اکاؤنٹ کی قسم بدلیں', 'غيّر نوع الحساب من الإعدادات')}</Link>
+                </div>
+              ) : kindOpen ? (
+                <KindChangeRequest to="company" locale={locale} onSent={reloadKindReq} onCancel={() => setKindOpen(false)} />
+              ) : (
+                <div className="text-center">
+                  <button type="button" onClick={() => setKindOpen(true)} className="inline-flex items-center min-h-[44px] px-4 text-sm font-bold text-[#8F6820] hover:underline">{L('Request a change to a company or shop account', 'کمپنی یا دکان اکاؤنٹ میں تبدیلی کی درخواست کریں', 'اطلب التحويل إلى حساب شركة أو محل')}</button>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -230,7 +256,7 @@ export default function SupplierTeamPage() {
             <li>{L('Price requests in the company name; each offer shows who sent it.', 'کمپنی کے نام سے قیمت دینا؛ ہر آفر پر بھیجنے والے کا نام۔', 'تسعير الطلبات باسم الشركة، ويظهر على كل عرض من أرسله.')}</li>
             <li>{L('Answer a discount request or a buyer question, edit an offer within 15 minutes, and hide a request for the whole company.', 'رعایت کی درخواست یا خریدار کے سوال کا جواب دینا، 15 منٹ میں آفر میں ترمیم، اور پوری کمپنی کے لیے درخواست چھپانا۔', 'الرد على طلب التخفيض وسؤال المشتري، وتعديل العرض خلال 15 دقيقة، وإخفاء الطلب عن الشركة كلها.')}</li>
             <li>{L('See the company deals and their stages.', 'کمپنی کے سودے اور ان کے مراحل دیکھنا۔', 'الاطّلاع على صفقات الشركة ومراحلها.')}</li>
-            <li>{L('Only the account owner: managing a deal after the buyer chooses (delivery charges, invoice, delivery), conversations with buyers, specialties, branches, the company map location and the company profile.', 'صرف اکاؤنٹ کا مالک: خریدار کے انتخاب کے بعد سودے کا انتظام (ڈیلیوری فیس، انوائس، ڈیلیوری)، خریداروں سے بات چیت، تخصصات، شاخیں، نقشے پر کمپنی کا مقام اور کمپنی پروفائل۔', 'لصاحب الحساب فقط: إدارة الصفقة بعد اختيار المشتري (رسوم التوصيل والفاتورة والتسليم)، والمحادثات مع المشترين، والتخصصات، والفروع، وموقع الشركة على الخريطة، وملف الشركة.')}</li>
+            <li>{L('Only the account owner: managing a deal after the buyer chooses (delivery charges, invoice, delivery), conversations with buyers, what the company sells, branches, the company map location and the company profile.', 'صرف اکاؤنٹ کا مالک: خریدار کے انتخاب کے بعد سودے کا انتظام (ڈیلیوری فیس، انوائس، ڈیلیوری)، خریداروں سے بات چیت، کمپنی کیا بیچتی ہے، شاخیں، نقشے پر کمپنی کا مقام اور کمپنی پروفائل۔', 'لصاحب الحساب فقط: إدارة الصفقة بعد اختيار المشتري (رسوم التوصيل والفاتورة والتسليم)، والمحادثات مع المشترين، وما تبيعه الشركة، والفروع، وموقع الشركة على الخريطة، وملف الشركة.')}</li>
           </ul>
         </div>}
       </div>

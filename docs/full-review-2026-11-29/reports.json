@@ -1,0 +1,797 @@
+[
+ {
+  "dimension": "admin",
+  "summary": "I checked every admin action from the page through to the route or RPC and the database. All /api/admin/* routes check isAdminSession (admin role plus aal2). Admin RPCs check is_admin(). Middleware sends /admin pages to /admin/mfa without aal2. Nothing in the web app or the mobile repo still calls the old «admin» edge function. The real problems are in the account lifecycle and the support views. (1) A closed (anonymised) account shows up as merely «موقوف», with a «تفعيل الحساب» button that unbans it in Auth, and the password tools still work on it. (2) The reset link has no guard against admin accounts, unlike set_password and set_banned. (3) For phone-signup accounts the reset link is useless, and the «no email» message can never appear. (4) The support view reads the wrong ban field and a column that does not exist. (5) «فتح المحادثة» from a user page gives the admin a composer that always fails. (6) When an admin changes a seller's kind directly, it skips the kind-request flow: no audit, no notification, and any pending request is left open and stale. Smaller issues: the placeholder e-mails are shown as real ones, «مشترٍ» appears in copy, admin accounts are labelled «مورد», the switches are not audited, and there is leftover dead code.",
+  "findings": [
+   {
+    "severity": "high",
+    "title": "Closing an account leaves «✓ تفعيل الحساب», which unbans the anonymised account in Auth",
+    "where": "src/app/(dashboard)/admin/users/[id]/page.tsx:152-161, 258-260; supabase/migrations/170_cr_one_account.sql:93-111; src/app/api/admin/action/route.ts:52-61",
+    "evidence": "admin_close_account (the delete_my_account body, 170) sets profiles.is_active=false and company_name_ar='حساب محذوف'. It also sets auth.users banned_until='infinity' and email='deleted-<id>@deleted.invalid'. Back on the user page, active=false, so the header only shows «✕ موقوف» and the button «✓ تفعيل الحساب». toggleActive() calls /api/admin/action set_banned=false (ban_duration 'none') and then sets is_active=true. Nothing on the page tells «closed» apart from «suspended». The «كلمة المرور» panel (set_password and reset-link) stays available for this account too.",
+    "impact": "With two clicks an admin can bring back a closed account (the owner's PDPL erasure) as an active, unbanned sign-in. Setting a password on it then makes the anonymised account usable again. The UI also misreports a closed account as only suspended.",
+    "fix": "Store a closed marker (for example profiles.closed_at, set by admin_close_account and delete_my_account) or detect the deleted.invalid email. When it is set, show «حساب مغلق نهائياً» and hide the activate, password, reset-link and moderation controls. Make set_banned(false), set_password and reset-link refuse closed accounts on the server.",
+    "side": "both"
+   },
+   {
+    "severity": "medium",
+    "title": "The reset-link route works on admin accounts; set_password and set_banned refuse them",
+    "where": "src/app/api/admin/reset-link/route.ts:15-33 vs src/app/api/admin/action/route.ts:41-42, 55-56; src/app/api/admin/close-account/route.ts:14-16",
+    "evidence": "set_password returns 403 'لا تُغيَّر كلمة مرور حساب إدارة من هنا' when target.role==='admin', and set_banned refuses admins and self. reset-link only checks that userId looks like a UUID, then calls generateLink({type:'recovery'}) for any account, admins included. close-account blocks only self: the copied admin_close_account body has no check on the target's role.",
+    "impact": "The same rule is enforced in one route and missing in the next. An admin, or a hijacked aal2 admin session, can mint a password-recovery link for another admin, or close another admin's account. The page that blocks setting an admin's password does not block this.",
+    "fix": "In reset-link and close-account (and inside admin_close_account), refuse targets whose profiles.role='admin', returning the same 403 message set_password uses.",
+    "side": "both"
+   },
+   {
+    "severity": "medium",
+    "title": "The reset link for phone-signup accounts is useless, and its «no email» message can never show",
+    "where": "src/app/api/admin/reset-link/route.ts:19-25; src/components/admin/ResetLinkButton.tsx:16; src/app/api/auth/phone-session/route.ts:49-51; src/app/(auth)/login/page.tsx:222",
+    "evidence": "Phone sign-ups are created with a placeholder email `m<digits>@phone.taseerak.com` and email_confirm:true. getUserById therefore always returns an email, so the 'no_email' branch, whose message is «لا يوجد بريد إلكتروني لهذا الحساب، فهو يدخل برقم الجوال…», never runs. A recovery link is generated for the placeholder instead. Login only signs in with email+password, and the user does not know the placeholder address.",
+    "impact": "The admin hands a phone-only user a working-looking «set a new password» link. The password it sets can never be used to sign in, so the support case is not solved and the admin is misled.",
+    "fix": "In reset-link, treat emails ending in @phone.taseerak.com as no email and return 'no_email', as admin_account_auth already does with placeholder_email. Optionally hide the button when authInfo.placeholder_email is true.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Support view says «غير محظور» for suspended accounts and always shows «—» for the CR",
+    "where": "src/app/(dashboard)/admin/users/[id]/support/page.tsx:77, 233, 246; supabase/migrations/187_admin_overview_support_view.sql:169-171; supabase/migrations/223_buyer_auto_active_ban_close.sql:41-60",
+    "evidence": "Suspensions (admin_ban_user, 223) are written to profiles.banned_until. The support view only checks a.banned_until, which is auth.users.banned_until, for both the red hint and the «الحظر» field. It never reads p.banned_until, although profile is to_jsonb(profiles) and includes it. The CR field reads p.cr_number, but the profiles column is commercial_registration.",
+    "impact": "While helping a user who is suspended for a period, the admin sees «غير محظور» and gets no «suspended» hint. That is the very cause support is looking for. The CR number is always blank.",
+    "fix": "Check p.banned_until as well (and show p.ban_reason) in hintsOf and the «الحظر» field. Use p.commercial_registration instead of p.cr_number.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "«فتح المحادثة» from the admin user page shows a composer that always fails",
+    "where": "src/app/(dashboard)/admin/users/[id]/page.tsx:504; src/app/(dashboard)/messages/page.tsx:262-274, 606-613; supabase/migrations/266_round2_server.sql (send_message: 'if auth.uid() <> v_c.contractor_id and auth.uid() <> v_c.supplier_id then raise exception ''Not authorized''')",
+    "evidence": "The user page links each conversation to /messages?c=<id>. The messages page lets the admin read it (conversations and messages SELECT include is_admin()). The composer form, quick replies and the «20 messages» counter have no role check, though. send_message raises 'Not authorized' for anyone who is not a party, and deliver() just marks the bubble «failed» without explaining.",
+    "impact": "The admin sees a working-looking reply box in a buyer and supplier's thread. Whatever he types fails silently. It looks like a messaging outage, and it could be mistaken for the admin speaking in the users' chat.",
+    "fix": "When role==='admin' and the admin is not a party, hide the composer and quick replies on /messages (read-only banner: «عرض إداري — للقراءة فقط») and point to the support thread.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Changing a seller's kind directly skips the approval flow: no audit, no notice, stale pending request",
+    "where": "src/app/(dashboard)/admin/page.tsx:1414-1430; src/app/(dashboard)/admin/users/[id]/page.tsx:144-151, 374-378; supabase/migrations/305_cr_soft_launch_kind_requests.sql:177-205",
+    "evidence": "Both admin pages write profiles.provider_type with a plain .update(), which is allowed because the kind lock exempts is_admin(). admin_decide_seller_kind, by contrast, notifies the seller and stamps the request. The direct path writes no audit_logs row, sends the seller no notification, and leaves any pending seller_kind_requests row pending. Approving that request later re-applies its old to_provider_type over the admin's manual choice. On the user page the select saves the moment it changes, with no confirmation (setField). The main page asks for confirmation first.",
+    "impact": "The owner wants a kind switch after offers to go through admin approval. The manual dropdown makes silent, unlogged switches that the seller never hears about, and it can conflict with an open request.",
+    "fix": "Send admin kind changes through an RPC (for example admin_set_seller_kind) that writes audit_logs, notifies the seller and closes any pending request. Add the same confirmation on the user page.",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "Main admin list and CSV show the internal phone placeholder as a confirmed e-mail",
+    "where": "src/app/api/admin/action/route.ts:24-35; src/app/(dashboard)/admin/page.tsx:296, 534, 1346; support/page.tsx:240",
+    "evidence": "list_emails returns u.email raw. For phone sign-ups that is m<digits>@phone.taseerak.com with email_confirmed=true, so each card shows it followed by « ✓», and exportCSV writes it into «البريد». Migration 307 deliberately nulls these addresses in admin_search_accounts and admin_account_auth («never shown as an e-mail»). The support view also shows a.email raw.",
+    "impact": "Admins see, and export, a fake «confirmed» e-mail for every phone-only account. It contradicts /admin/accounts and the user page, and could be used to contact the user.",
+    "fix": "In list_emails, return null for emails ending in @phone.taseerak.com (or add placeholder:true), and do the same in the support view display.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "«مشترٍ» used in the admin accounts kind badge",
+    "where": "src/app/(dashboard)/admin/accounts/page.tsx:68",
+    "evidence": "kindLabel: `r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشترٍ')`",
+    "impact": "Breaks the owner's copy rule («مشتري» never «مشترٍ»). Every buyer row on /admin/accounts shows it.",
+    "fix": "Change it to 'مشتري'.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Admin accounts labelled «مورد» on the admin dashboard, user page and CSV",
+    "where": "src/app/(dashboard)/admin/page.tsx:295, 1290-1292; src/app/(dashboard)/admin/users/[id]/page.tsx:370",
+    "evidence": "Role badges use `u.role === 'contractor' ? 'مشتري' : 'مورد'`, so role 'admin' is shown, and exported, as «مورد». The user page's «نوع الحساب» field does the same. The header badge on that page and /admin/accounts handle admin correctly.",
+    "impact": "Wrong account type shown in the «الكل» tab, the CSV and the user-detail grid.",
+    "fix": "Add an explicit 'admin' → «إدارة» branch.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Kind dropdown shows workshop / online_store / dealer sellers as «وسيط تسعير (فرد)»",
+    "where": "src/app/(dashboard)/admin/page.tsx:1415-1430; src/app/(dashboard)/admin/users/[id]/page.tsx:374-378; src/lib/sellers.ts:87-93",
+    "evidence": "The options are individual, company and COMPANY_ACTIVITIES, which now has only four entries. provider_type values the DB still allows (workshop, online_store, dealer, broker, price_agent) have no option. The controlled select falls back to the first option, «وسيط تسعير (فرد)».",
+    "impact": "A company seller with a legacy or 302 activity looks like an independent agent to the admin, and saving any change from that state can flip the kind by mistake.",
+    "fix": "Add a disabled option for the current unmatched value (labelled from activityLabel / kindName), or map dealer → retail_shop on display.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "SMS-down and CR-enforce switches leave no audit trail",
+    "where": "supabase/migrations/282_sms_down_email_fallback.sql:21-27; supabase/migrations/305_cr_soft_launch_kind_requests.sql:28-34; src/app/(dashboard)/admin/page.tsx:415-426",
+    "evidence": "admin_set_sms_down and admin_set_cr_enforce only update notify_config and write no audit_logs row. Other admin actions (set_password, ban, reset_link, support_view) do log.",
+    "impact": "A platform-wide change (who may price without a CR, whether phone verification is required) cannot be traced to who flipped it, or when.",
+    "fix": "Insert into audit_logs (actor_id, action 'admin_set_cr_enforce'/'admin_set_sms_down', detail {on}) in both RPCs.",
+    "side": "db"
+   },
+   {
+    "severity": "low",
+    "title": "Leftovers: unused edge function «admin» with old CORS, calls to a missing RPC, stale comments",
+    "where": "supabase/functions/admin/index.ts:15; src/app/(dashboard)/admin/page.tsx:154-155, 255, 1440",
+    "evidence": "supabase/functions/admin still allows only taseerak.vercel.app and localhost, and nothing calls it any more. The comments in the panel still say «via the privileged edge function». The subscription select (behind FEATURES.subscription, off) calls rpc('admin_set_subscription'), which no migration defines.",
+    "impact": "No breakage today. Turning subscriptions back on would give a dead dropdown, and the deployed function is a stale privileged endpoint.",
+    "fix": "Delete supabase/functions/admin and undeploy it, fix the comments, and remove the subscription select or add the RPC.",
+    "side": "both"
+   }
+  ]
+ },
+ {
+  "dimension": "copy-terms",
+  "summary": "I checked UI copy and terminology on the web side. Mostly Arabic, with spot checks of en/ur, the notification templates in src/lib/notifText.ts, and the Arabic notification text stored by migrations 299, 304 and 305. The general state is good. notifText handles the only_new and out_of_range new-request titles correctly. Loss notices on screen and on the server use the same wording. The prices buyers see include VAT. The contact page is linked from the auth and public pages. I found one wrong statement in a notification and three places that contradict owner decisions or each other: 1) the plain \"offer declined\" notice tells the supplier that another supplier was chosen when nobody was; 2) the phone sign-up role card and the login hint still offer workshops, craftsmen, online stores and installers; 3) the settings Documents tab says the CR is required to price, which contradicts the soft launch; 4) the specialties page title says «تخصصاتي» while the menu says «ما أبيعه» / «ما أسعّره». Smaller items: the kind-change notice uses account-type names that appear nowhere else, the admin accounts page uses «مشترٍ», there is dialect in a supplier dashboard button and in the supplier invitation text, a corporate \"contact us\" link opens an email instead of the contact page, and the two \"hide request\" dialogs list the same reasons with different wording.",
+  "findings": [
+   {
+    "severity": "high",
+    "title": "An 'offer declined' notice says another supplier was chosen when none was",
+    "where": "supabase/migrations/299_loss_reasons.sql:190-195; src/lib/notifText.ts:241,325-327 (OLD_TITLES 'لم يُقبل عرضك' → not_selected)",
+    "evidence": "In the branch `if not v_lost` (the comment says: 'the buyer declined this offer without choosing another yet'), the stored notice is title 'لم يُقبل عرضك' with body 'اختار المشتري مورداً آخر في «…»', and it carries no kind. notifKey maps that title to 'not_selected'. For en/ur readers, and for team copies (observer, line 524-529), the not_selected template says 'The buyer chose another supplier for … Open the request to see how your price compares with the chosen one' / 'افتح الطلب لترى الفرق عن السعر المختار'.",
+    "impact": "A supplier whose offer was declined, with no winner yet, is told that a competitor won. He is also sent to compare his price with a 'chosen price' that does not exist. That contradicts the request screen (no award yet) and the decision that loss notices state the real rank and reason.",
+    "fix": "Give this branch its own wording, e.g. 'لم يقبل المشتري عرضك على «…» ولم يختر عرضاً آخر بعد', plus a distinct kind (e.g. 'declined') with a matching notifText template and observer case. Stop mapping 'لم يُقبل عرضك' to not_selected.",
+    "side": "both"
+   },
+   {
+    "severity": "high",
+    "title": "Phone sign-up role card still offers workshops, craftsmen, online stores and installers",
+    "where": "src/components/auth/PhoneOtpForm.tsx:27 (ar), :40 (en), :53 (ur)",
+    "evidence": "sell: 'أبيع / أصنع / أركّب', sellSub: 'محل، أو ورشة وحِرفي، أو مصنع، أو متجر إلكتروني، أو تجلب الأسعار من السوق…' (en: 'I sell / make / install … a workshop or craftsman, a factory, an online store'). The wizard that follows (src/lib/sellers.ts:105-113 SELLER_SITUATIONS) offers only «عندي محل أو شركة» / «أعمل في محل» / «ليس لدي محل، أجلب الأسعار من السوق». COMPANY_ACTIVITIES:85 notes that workshop/online_store are NOT offered.",
+    "impact": "The first seller screen promises account types (workshop, craftsman/installer, online store) that the next screen does not offer. A workshop or installer signs up and finds no matching choice. This directly contradicts the owner decision of 2026-11-29 (three situations only, no workshops).",
+    "fix": "Change the card to the three situations, e.g. sell: 'أبيع أو أسعّر مواد', sellSub: 'محل أو شركة أو مصنع، أو موظف في محل، أو تجلب الأسعار من السوق…'. Mirror it in en/ur and in the mobile app.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Login hint repeats the 'تبيع أو تصنع أو تركّب' framing",
+    "where": "src/app/(auth)/login/page.tsx:355",
+    "evidence": "ar: 'تبيع أو تصنع أو تركّب؟ ابدأ برقم جوالك أيضاً، واختر «أبيع» بعد الرمز.' (ur: 'کیا آپ بیچتے، بناتے یا لگاتے ہیں؟'). The button it points to is labelled 'أبيع / أصنع / أركّب' in PhoneOtpForm, not «أبيع».",
+    "impact": "It invites installers, and names a button «أبيع» whose real label is different. It conflicts with the decision that there are three situations and no workshops.",
+    "fix": "Use 'تبيع مواد أو تسعّرها؟ ابدأ برقم جوالك، واختر «أبيع» بعد الرمز.' and keep the button label identical to what the hint quotes.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Settings Documents tab says the CR is required to price, contradicting the soft launch",
+    "where": "src/app/(dashboard)/settings/page.tsx:56 (ar), :80 (en), :104 (ur); rendered at :1312",
+    "evidence": "docsSub: 'رقم السجل التجاري مطلوب للتسعير، أما رفع الشهادة فاختياري…' is shown unconditionally. The supplier dashboard (supplier/dashboard/page.tsx:700) and the request page switch between crRequired, crWarn ('سيُطلب للتسعير قريباً') and the badge-only wording based on cr_enforce (migration 305). The admin toggle text (admin/page.tsx:958) says that while enforcement is off, a shop without a CR prices normally.",
+    "impact": "While cr_enforce is off, a shop opening Settings → Documents is told it cannot price without a CR. The dashboard tells it the opposite. This contradicts the CR soft-launch decision.",
+    "fix": "Base docsSub on the same gate (my_pricing_gate / crRequired / crWarn): 'أضف رقم السجل التجاري، وسيُطلب للتسعير قريباً' while warning only, and 'مطلوب للتسعير' only when enforced. Hide the line for independent sellers.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Specialties page is titled «تخصصاتي» while the menu (and notices) say «ما أبيعه» / «ما أسعّره»",
+    "where": "src/app/(dashboard)/supplier/specialties/page.tsx:24,26,28,44,61 (title/saved/thenSpecialties/hint); src/lib/nav.ts:54-55",
+    "evidence": "nav.ts:54 says 'one name everywhere (supplier study 6.5): «ما أبيعه», and «ما أسعّره» for a pricing agent'. The page header and AppShell title are T.title = 'تخصصاتي' / 'My Specialties' / 'میرے تخصصات', for independents too. The save toast is 'حُفظت تخصصاتك.'. notifText.ts:197 new_rfq title says 'يطابق ما تبيعه'.",
+    "impact": "The seller taps «ما أبيعه» (or «ما أسعّره») and lands on a page called «تخصصاتي», which breaks the one-name rule. For a pricing agent the page also says 'اختر ما تبيعه', though he sells nothing.",
+    "fix": "Set title to «ما أبيعه» («ما أسعّره» when sellerKindOf is independent). Change saved to 'حُفظ ما تبيعه.', and the sub text to 'اختر ما تسعّره…' for independents. Mirror in en ('What I sell'/'What I price') and ur.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Supplier screens still say «تخصصك / تخصصاتك» instead of «ما تبيعه»",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1171,1633,1634,2199,2279,2280,3124; src/components/supplier/SellSettingsSheet.tsx:168,322; src/app/(auth)/register/page.tsx:86; src/components/public/PricesComingSoon.tsx:34",
+    "evidence": "'المواد ضمن تخصصك', 'تظهر لك فقط المواد ضمن تخصصك.', 'اختر تخصصاتك' (a link to /supplier/specialties, whose menu label is «ما أبيعه»), 'لا توجد مواد ضمن تخصصك في هذا الطلب', 'خارج تخصصي', 'وتبقى تخصصاتك محفوظة', 'طلبات مطابقة لتخصصك ومنطقتك فقط'. Other screens say 'ما تبيعه' (register verifyNext:83, supBrandH:85, SellerWizard:225, the dashboard hide reason in en 'Not what I sell').",
+    "impact": "The same concept has two names across the seller flow. A checklist step 'اختر تخصصاتك' points to a menu item called «ما أبيعه».",
+    "fix": "Replace these with the «ما تبيعه / ما تسعّره» wording: 'المواد التي تبيعها', 'لا توجد في هذا الطلب مواد مما تبيعه', 'اختر ما تبيعه', 'ليس مما أبيعه'. Pick the independent wording where the kind is known.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "The two 'hide request' dialogs give the same reasons in different words, and one stores the reason in the reader's language",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:73-80,1192-1194; src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:3120-3127,1146",
+    "evidence": "Dashboard DISMISS_REASONS: 'الموقع بعيد عن نطاق توصيلي' / en 'Outside my delivery area', and 'خارج تخصصي' / en 'Not what I sell'. It stores r.ar (comment: 'the Arabic text is what is stored'). The request page builds the chips with L(), en 'The location is outside my delivery area', 'Outside my specialty', and inserts reason: dismissReason, which is the localized string (English or Urdu for those readers).",
+    "impact": "The same reason reads differently in the two places. rfq_dismissals.reason holds a mix of Arabic and en/ur text for one reason, so the reasons cannot be counted together later.",
+    "fix": "Use the shared DISMISS_REASONS list on the request page as well (display L(r.en,r.ur,r.ar), store r.ar). Unify the wording on the «ما أبيعه» term.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Kind-change decision notice uses account-type names found nowhere in the UI",
+    "where": "supabase/migrations/305_cr_soft_launch_kind_requests.sql:189-194",
+    "evidence": "On approval the body is 'أصبح حسابك حساب بائع مستقل.' or 'أصبح حسابك حساب منشأة.'. The UI names the kinds 'وسيط تسعير' and 'شركة أو محل (بسجل تجاري)' (src/lib/sellers.ts:79,83), and the request form and status line (KindChangeRequest.tsx:36-47,103-107) quote those labels. The notice is type 'announcement' with kind 'seller_kind', which notifText has no template for, so en/ur readers get machine translation.",
+    "impact": "The seller asked to become «وسيط تسعير» and is told he is now «بائع مستقل», a third name. This is also inconsistent with the agent label used across the wizard.",
+    "fix": "Use the UI labels: 'أصبح حسابك حساب وسيط تسعير.' / 'أصبح حسابك حساب شركة أو محل.'. Add a 'seller_kind' template (ar/en/ur) to notifText.ts that builds the text from data.to_provider_type.",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "«مشترٍ» used as the buyer role label in admin accounts",
+    "where": "src/app/(dashboard)/admin/accounts/page.tsx:68",
+    "evidence": "r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشترٍ'). admin/overview/page.tsx:23 uses 'مشتري' and nav.ts:94 uses 'المشتري'.",
+    "impact": "Breaks the owner rule «مشتري» never «مشترٍ». The new accounts page shows it on every buyer row.",
+    "fix": "Change to 'مشتري'.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Dialect «ما عندي» on the supplier dashboard hide button",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:1181",
+    "evidence": "L('Not for me', 'میرے پاس نہیں', 'ما عندي'). The panel it opens and the request page use MSA ('المواد غير متوفرة لدي').",
+    "impact": "Colloquial copy in the main supplier list, against the MSA rule.",
+    "fix": "Use MSA, e.g. 'لا يناسبني' or 'ليس لدي'.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Supplier invitation text is in Levantine dialect and contains an emoji",
+    "where": "src/lib/discovery.ts:331 (inviteText)",
+    "evidence": "'السلام عليكم، معك فريق تسعيرك 👋\\nفي مقاولين وأصحاب مشاريع بـ… عم يطلبوا أسعار … وإذا ما بدك رسائل منا…'",
+    "impact": "The first message prospective suppliers get from Taseerak uses dialect ('عم يطلبوا', 'ما بدك', 'في مقاولين') and an emoji. That is inconsistent with the MSA, no-emoji brand voice of every screen they then see.",
+    "fix": "Rewrite in MSA without the emoji, e.g. 'يطلب مقاولون وأصحاب مشاريع في … أسعار … يومياً… وإن لم ترغب في تلقي رسائلنا…'.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Corporate 'تواصل معنا' on the register page opens an email client, not the contact page",
+    "where": "src/app/(auth)/register/page.tsx:73,594",
+    "evidence": "corpA 'نجهّز لك حساباً للشركة يضم موظفيك — تواصل معنا' is an <a href=\"mailto:info@taseerak.com?...\">. Other auth and public pages send «تواصل معنا» to /contact (login:376, forgot-password:88, PublicFooter:33). src/app/contact/page.tsx:2 describes /contact as 'the one public way to reach Taseerak'.",
+    "impact": "The same label leads to two different channels. On a phone with no mail app the link does nothing.",
+    "fix": "Link to /contact?topic=partnership (or similar) instead of mailto.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "The wizard's first choice mixes dialect and MSA on the same screen",
+    "where": "src/lib/sellers.ts:108 vs :112",
+    "evidence": "Choice 1: 'عندي محل أو شركة'. Choice 3 on the same screen: 'ليس لدي محل، أجلب الأسعار من السوق'.",
+    "impact": "Colloquial «عندي» sits next to MSA «لدي» on one screen. A small MSA inconsistency, though the owner chose the wording.",
+    "fix": "Confirm with the owner and consider 'لدي محل أو شركة' so the three choices read consistently.",
+    "side": "web"
+   }
+  ]
+ },
+ {
+  "dimension": "buyer-journey",
+  "summary": "I walked the buyer web journey: landing/login, register, rfq/quick, rfq/[id], the offer page, orders/[id] with DealProtection, messages and settings. I cross-checked against migrations 266, 299, 301, 304 and 305. The core quick-request page follows the new owner rules: no unit picker for home buyers, an explicit with/without installation choice, a required delivery/pickup choice, VAT-inclusive prices for buyers, a masked buyer identity, and award reasons saved before accept/finalize. The real problems are in the paths around it. (1) Editing a one-item request lets the buyer rename the material, but the edit keeps the old sector and specialty. The server then deletes every offer and sends the request to the old specialty's suppliers. (2) On a pickup request, the supplier's deal steps are never told it is a pickup, so the supplier is told to deliver while the buyer is told to collect. (3) The BOQ/project request path skips the new required choices: it defaults to delivery and only offers an optional installation checkbox. (4) A guest who presses send is told to sign up 'with your mobile number' but lands on the email/password form. The login page's guest-specific message can never appear. The rest are copy and display mismatches: the buyer's own 'without installation' choice disappears after sending, delivery wording appears on pickup requests in several places, the request edit form shows a unit picker to home buyers, and «مشترٍ» appears in the admin accounts page. Every finding is cited from the code. No files, server or database were touched.",
+  "findings": [
+   {
+    "severity": "high",
+    "title": "Renaming the material in a one-item request keeps the old sector and specialty, then deletes all offers and sends the request to the wrong suppliers",
+    "where": "src/app/(dashboard)/contractor/rfq/[id]/page.tsx:712-726 (doSaveEdit), edit form 1186-1206; supabase/migrations/266_round2_server.sql edit_rfq",
+    "evidence": "The edit form has a free-text 'Material name' field (line 1188). doSaveEdit builds patch.items = [{ ...rfq.items[0], product_name: patch.product_name, quantity, unit, specification }] (line 722). The spread keeps the old item's sector and sub_category, and nothing re-detects them. edit_rfq treats this as a material change: it deletes every offer ('delete from offers where rfq_id = p_rfq_id') and sets sector/sub_category from v_new_items->0, which are the old values. It then calls notify_suppliers_for_rfq(p_rfq_id, true), which matches on those old values. The quick page's 'choose the section of a hand-written item' rule (quick/page.tsx:1044) is skipped entirely.",
+    "impact": "A buyer who changes 'أسمنت' to 'كابل كهرباء' loses every offer. The renamed item goes only to cement suppliers, so it may get no correct offers. Specialty labels and routing coverage now contradict the item name.",
+    "fix": "In doSaveEdit, recompute sector/sub_category for the new name (detectSubCategory, or a section picker as on the quick page) and write them into patch.items[0]. Alternatively, turn the name into read-only text and send the buyer to 'request again' to change the material, as multi-item requests already do (line 1176). On the server, edit_rfq could re-detect the specialty itself.",
+    "side": "both"
+   },
+   {
+    "severity": "medium",
+    "title": "On a pickup request, the supplier's deal steps tell the supplier to deliver while the buyer's say pickup",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2051-2062; src/components/shared/DealProtection.tsx:183,230,300,309,461,476,483",
+    "evidence": "The buyer's deal page passes pickup={pickupDeal} and pickupPlace to DealProtection (orders/[id]/page.tsx:512-513). The supplier-side <DealProtection> passes neither. All pickup branches in DealProtection therefore take the delivery path for the supplier: step 'التسليم' instead of 'تجهيز الطلب', 'توصيل الطلب (تسعيرك)' as the calendar title, 'موعد التوصيل الذي التزمتَ به', and the delivery-date nudges at 476/483, which are guarded by !pickup.",
+    "impact": "The buyer chose 'استلام من المورد' and reads 'collect from the shop', but the supplier's deal-management card tells the supplier to deliver and to commit to a delivery date. That invites a wrong delivery, extra delivery costs, or a dispute.",
+    "fix": "Pass pickup={rfq.delivery_required === false} (and pickupPlace when it is relevant) to DealProtection on the supplier rfq page, as the buyer page does.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "The BOQ/project request path skips the new required delivery/pickup choice and the explicit installation choice",
+    "where": "src/app/(dashboard)/contractor/project/new/page.tsx:132, 912, 939, 1593-1594",
+    "evidence": "deliveryRequired starts as useState(true) (line 132) and is inserted as delivery_required with no 'not chosen' state. Installation is an optional checkbox (1593-1594) that only ever writes with_install: true (line 912). install_declined is never written, and nothing blocks an installable line that has no choice. On the quick page both choices are required before sending (quick/page.tsx:1046-1050).",
+    "impact": "Requests sent from BOQ/tender default silently to delivery and leave the installation question unanswered. Suppliers cannot tell 'without installation' from 'not asked', which is the inconsistency the owner's 2026-11-28 rule was meant to remove.",
+    "fix": "Use the same rules as the quick page in project/new: a null-able deliveryRequired that must be chosen before sending, and a with/without radio on installable lines that writes with_install or install_declined.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "A guest who presses send is told to sign up with a mobile number but lands on the email/password form",
+    "where": "src/app/(dashboard)/contractor/rfq/quick/page.tsx:573-579; src/app/(auth)/register/page.tsx:215,423; src/app/(auth)/login/page.tsx:103; src/lib/features.ts (PHONE_OTP_ENABLED vs BUYER_PHONE_LOGIN)",
+    "evidence": "askToSignUp says 'أنشئ حسابك برقم جوالك لإرسال الطلب' and then goes to '/register?next=/contractor/rfq/quick'. Register only redirects to /login when PHONE_OTP_ENABLED (NEXT_PUBLIC_PHONE_OTP==='1', the WhatsApp OTP that is still blocked). The buyer phone sign-in on /login uses a different flag, BUYER_PHONE_LOGIN, which is on by default. So the guest sees the email/password form, and the phone path is only a secondary 'أسرع' link (register:423) to '/login?m=phone' without next. Login's special note for a guest list (line 103 matches '/contractor/rfq/quick?…guest=1') is unreachable: no code builds a URL with guest=1.",
+    "impact": "The step that turns a guest into a sender contradicts its own copy and puts a password form in front of a home buyer. The 'you will not lose your list' reassurance on login never appears.",
+    "fix": "Send the guest to '/login?m=phone&next=' + encodeURIComponent('/contractor/rfq/quick?guest=1') when BUYER_PHONE_LOGIN is on, and fall back to /register only otherwise.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "The buyer's own «بدون تركيب» choice disappears once the request is sent",
+    "where": "src/app/(dashboard)/contractor/rfq/[id]/page.tsx:1601; src/app/(dashboard)/contractor/rfq/quick/page.tsx:1242",
+    "evidence": "The quick page writes install_declined: true (line 1242). The only code that reads it is the supplier pricing card (supplier/dashboard/rfq/[id]/page.tsx:2526). The request page shows only it.with_install ('مع التركيب', line 1601). No buyer page reads install_declined.",
+    "impact": "After the owner made this choice required, the buyer cannot confirm on the request page that 'بدون تركيب' was sent. A line that was answered looks the same as an older line that was never asked.",
+    "fix": "Show '· بدون تركيب' next to items with install_declined on the request page (and in the item list on the offer page).",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "The request edit form shows a full unit picker to home buyers",
+    "where": "src/app/(dashboard)/contractor/rfq/[id]/page.tsx:1195-1200",
+    "evidence": "The single-item edit form always renders <select id=\"ed-unit\"> with every UNIT_OPTIONS entry, with no `home` check. The page already knows the buyer type through useHomeBuyer() (line 95). The quick page hides the unit for home buyers (quick/page.tsx:1903-1918).",
+    "impact": "This breaks the owner rule 'home buyers see no unit picker'. A home buyer can also switch to an unrelated unit, which deletes all offers (edit_rfq counts a unit change as a material change).",
+    "fix": "For home buyers, hide the unit select in the edit form and keep rfq.unit, or show only the plain quantity question used on the quick page.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Deal-stage labels ignore pickup and contradict the deal steps",
+    "where": "src/lib/dealStage.ts:72-73,88-89,96-138; shown at src/app/(dashboard)/contractor/rfq/[id]/offer/[offerId]/page.tsx:343-348",
+    "evidence": "dealStage(offer, who, locale) has no pickup input. On a pickup deal the buyer reads 'تمّ اختيار العرض — بانتظار تسليم المورد', 'أكّد المورد التسليم' and 'بانتظار تسليم المورد', while DealProtection on the same deal says 'تجهيز الطلب للاستلام' and 'استلمتُ البضاعة من المحل' (DealProtection.tsx:300-352).",
+    "impact": "The 'متابعة الصفقة' card and the deal lists describe a delivery, but the deal page describes a pickup.",
+    "fix": "Pass a pickup flag (rfq.delivery_required === false) to dealStage, or attach it to the offer, and add pickup variants: 'بانتظار تجهيز المورد للطلب' and 'جهّز المورد الطلب — استلمه وأكّد'.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Delivery wording on pickup requests: the offer page's place label and the award-reason chip",
+    "where": "src/app/(dashboard)/contractor/rfq/[id]/offer/[offerId]/page.tsx:376; src/lib/awardReasons.ts:18",
+    "evidence": "The offer page always labels the buyer's location 'مكان التسليم' / 'Delivery place', even when rfq.delivery_required === false. The request page switches to 'الموقع' for pickup (rfq/[id]/page.tsx:1342). The award-reason chips always include 'أسرع توصيل' (delivery), and that reason is copied into the loss notice suppliers receive (299 notify_supplier_offer_status).",
+    "impact": "On a pickup request the copy contradicts the buyer's choice, and suppliers can be told they lost on 'delivery' on a request with no delivery.",
+    "fix": "Label it 'الموقع' for pickup on the offer page. Pass a pickup flag to awardReasonChips and label the chip 'أسرع تجهيز' ('ready soonest') on pickup requests.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Seller-invite links that rely on ?role=supplier lose it when the phone-OTP redirect is on",
+    "where": "src/app/(auth)/register/page.tsx:215; links built at src/app/(dashboard)/contractor/rfq/[id]/page.tsx:472 and src/app/(dashboard)/contractor/rfq/quick/page.tsx:1404, src/lib/referral.ts:27",
+    "evidence": "When PHONE_OTP_ENABLED, register runs window.location.replace('/login') and drops the whole query string, including role=supplier and kind=. Login only knows a seller from ?as=seller or ?role=supplier (login/page.tsx:87). The 'invite a shop' share on the buyer's request page falls back to '/register?role=supplier'.",
+    "impact": "When the switch is turned on, a shop invited by a buyer sees the generic buyer-or-seller entry instead of 'ابدأ البيع برقم جوالك'. This is a small funnel loss, not a hard break, and only happens once the flag is flipped.",
+    "fix": "Keep the query string in the redirect: map role=supplier to as=seller, and keep next/ref.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "«مشترٍ» used as UI copy despite the «مشتري» rule",
+    "where": "src/app/(dashboard)/admin/accounts/page.tsx:68",
+    "evidence": "r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشترٍ'), which renders on the new admin accounts page (migration 307).",
+    "impact": "It breaks the owner's copy rule (always «مشتري», never «مشترٍ») on a page shipped on 2026-11-29.",
+    "fix": "Replace with 'مشتري'.",
+    "side": "web"
+   }
+  ]
+ },
+ {
+  "dimension": "cross-link: buyer to supplier data contract (rfqs/items[] to supplier views; offers/item_prices to buyer views)",
+  "summary": "Most of the buyer-to-supplier fields arrive and display correctly on the supplier request page. That covers quantity/unit, with_install and install_declined, delivery_required with location/geo (location hidden until award through rfq_private and get_rfq_for_viewer), max_days, photos/spec files/attachments, brand folded into specification, notes, VAT-invoice flag and visible budgets. Going the other way, install_offered/install_total, availability, source_type, price_valid_until, payment_terms, extra_charges and VAT basis all reach the buyer, and the VAT-inclusive display is applied consistently.\n\nThe real breaks are in the offer-to-buyer direction. (1) A supplier can price a line in a different unit. The buyer's quantity is still stored on that line under the supplier's unit label. So the offer list, the offer page, rfq_item_awards and the PO/invoice show «unit price × buyer quantity» under the wrong unit, with sums that do not add up. The buyer-side budget check also compares across different units, which the supplier side refuses to do. (2) Every request from the quick page has an items[] array, even with one line. So the supplier side always stores offers.unit_price = null. But the buyer request page treats a one-line request as single-item and reads offers.unit_price. On the most common request type (home buyers' one-line requests) this means: no unit price shown, the market-average comparison never appears, the budget verdict is computed from total_price (which includes delivery/install charges), and the supplier's per-line warranty/spec is hidden on the request page. (3) When the buyer accepts one whole offer, the PO line shows the supplier's own specification (often empty). When the buyer awards item by item, the PO shows the buyer's requested specification. (4) The BOQ/project request path skips the owner rules that the quick page enforces: no explicit «بدون تركيب» (install_declined is never written) and delivery defaults to required with no choice. (5) The new-offer notification counts priced lines by unit_price, so a line priced by total only in a custom unit is reported as unpriced.\n\nEverything was verified read-only in C:\\dev\\taseerak; the Supabase MCP was not connected, so DB function bodies were read from migrations only.",
+  "findings": [
+   {
+    "severity": "high",
+    "side": "both",
+    "title": "Supplier's custom price unit is stored with the buyer's quantity: buyer offer views, awards and PO/invoice show «price × qty» in the wrong unit",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1014, 2563-2590, 664; src/app/(dashboard)/contractor/rfq/[id]/page.tsx:2130; src/app/(dashboard)/contractor/rfq/[id]/offer/[offerId]/page.tsx:447-448; src/app/(dashboard)/contractor/orders/[id]/page.tsx:314,337; supabase/migrations/177_prelaunch_hardening.sql (award_rfq_item insert ~line 100-105)",
+    "evidence": "Supplier payload: `unit: (form.priceUnit && form.priceUnit.trim()) || it.unit, quantity: it.quantity`. The unit picker lets the supplier choose طن/كيس/صندوق/«أخرى». With a custom unit, unit_price and line_total are deliberately independent (line 667). Buyer request page 2130 renders `${unit_price} × ${it.quantity} ${unitL(it.unit)}` and the offer page 448 does the same. award_rfq_item copies entry quantity + entry unit into rfq_item_awards. The PO row uses `quantity: it.quantity, unit: it.unit, unitNet: unit_price`.",
+    "impact": "Example: buyer asks for 100 حبة; supplier prices per كرتون at 50 with a 500 total. The buyer sees «50 × 100 كرتون», and the PO/tax invoice prints quantity 100 كرتون, unit price 50, line 500. The figures are wrong and do not add up on a legal document.",
+    "fix": "Store the supplier's unit separately (e.g. price_unit) and keep `unit` = the buyer's unit, or require a quantity in the supplier's unit. In the buyer views and PO, show the unit price per the supplier's unit and the quantity in the buyer's unit as separate facts, never multiplied."
+   },
+   {
+    "severity": "high",
+    "side": "both",
+    "title": "One-line quick requests: buyer page reads offers.unit_price, but the supplier always stores it as null, so the unit price row and market comparison never show and the budget check is wrong",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:638-639, 1025; src/app/(dashboard)/contractor/rfq/[id]/page.tsx:780, 2085, 2102-2106, 2115; src/app/(dashboard)/contractor/rfq/[id]/offer/[offerId]/page.tsx:179, 430",
+    "evidence": "Supplier: `rfqIsMulti = Array.isArray(rfq?.items) && rfq.items.length > 0` and `unit_price: isMultiItem ? null : ...`. The quick page always writes items[] (quick/page.tsx:1259-1267). Buyer: `isMulti = rfq.items.length > 1`, so a one-line request uses the single-offer list. That list shows the unit price only if offer.unit_price > 0 (2115) and the market average only if offer.unit_price > 0 (2085). The budget check uses `offer.total_price / q` as a fallback (2104), and total_price includes extra_charges and install. The offer page row (430) also reads offer.unit_price.",
+    "impact": "On a home buyer's one-line request, the buyer never sees a unit price on the request or offer page, and the market-average signal is dead. 'Over your budget' can show falsely whenever the supplier adds a delivery fee or installation.",
+    "fix": "On the buyer side, read item_prices[0].unit_price when offer.unit_price is null (and use it for the budget/market checks), or write offers.unit_price when items.length === 1. Use one 'multi' definition on both sides."
+   },
+   {
+    "severity": "medium",
+    "side": "web",
+    "title": "Buyer-side budget verdict compares across units; the supplier side refuses to",
+    "where": "src/app/(dashboard)/contractor/rfq/[id]/page.tsx:1730-1736 vs src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:2442",
+    "evidence": "Supplier: `const over = sameUnit(form, i) && up > 0 && ...`. Buyer matrix: `unit = entry.unit_price > 0 ? entry.unit_price : total/q; over = overBudget(lineComparable(unit), budgetShown(budget), q)` with no unit check; the budget is per the buyer's unit.",
+    "impact": "The buyer sees «أعلى من ميزانيتك» or «ضمن ميزانيتك» computed from a per-ton or per-carton price against a per-piece budget, while the supplier was told nothing.",
+    "fix": "Skip the per-unit verdict (or compare entry.total against budget × quantity) when entry.unit differs from the item's unit."
+   },
+   {
+    "severity": "medium",
+    "side": "web",
+    "title": "PO/invoice line specification changes meaning: buyer's requested spec on per-item awards, supplier's own spec (often empty) on whole-offer accept",
+    "where": "src/app/(dashboard)/contractor/orders/[id]/page.tsx:313-314, 337, 650, 670",
+    "evidence": "Award path: `specification: rfq.items[a.item_index].specification`. Non-award path (accept_offer, used for one-line requests): rows from offer.item_prices with `specification: it.specification`, which is the supplier's form.specs (supplier page:1017), and `notes: it.notes`, which the web supplier never writes. The award path also drops the supplier's attachment_url.",
+    "impact": "A one-line deal's PO loses the buyer's requested size, grade and brand unless the supplier retyped them. A per-item award PO hides the supplier's offered spec and catalog. The document differs depending on how the buyer chose.",
+    "fix": "Show both on every PO line: the requested spec (rfq.items[idx].specification) plus the supplier's offered spec, warranty and catalog from the item_prices entry."
+   },
+   {
+    "severity": "medium",
+    "side": "web",
+    "title": "Supplier's per-line warranty / offered spec / catalog hidden on the buyer request page for one-line requests",
+    "where": "src/app/(dashboard)/contractor/rfq/[id]/page.tsx:2121, 1714-1716; supplier writes them at supplier/dashboard/rfq/[id]/page.tsx:1016-1020",
+    "evidence": "For !isMulti, the per-item block renders only when it is not (a single line with no install and no attachment), and even then it shows only name/price/install. entry.warranty and entry.specification render only in the isMulti matrix.",
+    "impact": "A supplier's warranty or 'equivalent brand' note on a one-line request is invisible on the comparison list. The buyer has to open each offer page.",
+    "fix": "Show item_prices[0].warranty / .specification / .attachment_url in the single-offer list (the offer page already does, offer/[offerId]/page.tsx:462-464)."
+   },
+   {
+    "severity": "medium",
+    "side": "web",
+    "title": "BOQ/project request path skips the explicit install choice and the required delivery/pickup choice",
+    "where": "src/app/(dashboard)/contractor/project/new/page.tsx:132, 912, 939, 1593-1595",
+    "evidence": "Install is a single checkbox and only `with_install: true` is ever written; install_declined is never set. `useState(true)` makes delivery the default with no forced choice. The quick page enforces both (quick/page.tsx:1046-1050).",
+    "impact": "On BOQ requests, suppliers never see «لا يريد التركيب» (supplier page:2526). A buyer who wanted pickup silently posts a delivery-required request, and suppliers must quote a delivery mode (supplier page:879).",
+    "fix": "Use the same with/without install choice (required on installable lines) and a required delivery/pickup choice in project/new, writing install_declined."
+   },
+   {
+    "severity": "low",
+    "side": "db",
+    "title": "New-offer notification counts priced lines by unit_price, so a line priced by total in a custom unit is reported as unpriced",
+    "where": "supabase/migrations/275_round4_server.sql:103-106; supplier/dashboard/rfq/[id]/page.tsx:1007, 1015, 2580-2590",
+    "evidence": "v_priced counts entries whose unit_price is a number > 0. The supplier writes `unit_price: up || null`, and a custom-unit line can be sent with a line_total and no unit price.",
+    "impact": "The buyer is told «يسعّر 1 من 3 مواد» when all 3 were priced, and the buyer matrix (which uses total) contradicts it.",
+    "fix": "Count a line as priced when its total > 0."
+   },
+   {
+    "severity": "low",
+    "side": "db",
+    "title": "After a price reduction, a one-line offer gets offers.unit_price = total/qty, which includes install and ignores a custom unit",
+    "where": "supabase/migrations/266_round2_server.sql:101-109; contractor/rfq/[id]/page.tsx:2115",
+    "evidence": "submit_price_reduction sets `unit_price = (p_new_total - v_extras) / v_qty` when v_items <= 1. That value includes install_total and ignores a custom price unit, while the entry's unit_price is scaled separately.",
+    "impact": "The «سعر الوحدة» row appears on the buyer page only after a reduction, with a number that disagrees with the line breakdown.",
+    "fix": "Keep offers.unit_price null for offers with item_prices, or set it from the scaled item_prices[0].unit_price when the units match."
+   }
+  ]
+ },
+ {
+  "dimension": "half-built",
+  "findings": [
+   {
+    "severity": "medium",
+    "title": "Seller menu changes from page to page: only /supplier/deals passes providerType to getNav",
+    "where": "src/lib/nav.ts:49-61; src/app/(dashboard)/supplier/deals/page.tsx:145; src/app/(dashboard)/supplier/dashboard/page.tsx:737; supplier/dashboard/rfq/[id]/page.tsx:1250,1259,1272,1579; supplier/specialties/page.tsx:297; supplier/prices/page.tsx:236; supplier/team/page.tsx:119; settings/page.tsx:649,748",
+    "evidence": "getNav hides «فروع الشركة» and «فريق العمل» for provider_type 'retail_shop' (`off: singleShop`) and shows «ما أسعّره» to independents, but only when the page passes `opts.providerType`. Across all 57 getNav calls, only supplier/deals/page.tsx:145 passes it. Every other seller page calls getNav('supplier', locale, path) with no opts. AppShell:124 only hides `only:'company'` items for independents and never swaps the label.",
+    "impact": "A retail shop sees Branches and Team in the menu on the home and request pages, then loses them on «عروضي وصفقاتي». A pricing agent reads «ما أبيعه» everywhere except the deals page, where it turns into «ما أسعّره». The supplier-study P1-A change (hide branches/team for a single shop, one name for agents) only exists on one page.",
+    "fix": "Have AppShell (or one shared hook) read provider_type through acting_uid once and give it to getNav on every seller page. The other option is to drop the opts path and do the filtering and relabelling inside AppShell, the same way it already reads the remembered kind.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Settings and the public join page still say the CR is required to price, which contradicts the CR soft launch",
+    "where": "src/app/(dashboard)/settings/page.tsx:56,80,104 (docsSub), 1313; src/components/public/JoinSupplier.tsx:101-105",
+    "evidence": "Settings › المستندات shows 'رقم السجل التجاري مطلوب للتسعير…'. JoinSupplier's «ماذا تحتاج للتسجيل؟» lists the CR as what a company or shop needs to sign up. Migration 305 (lines 3-7) says a CR seller without a CR 'prices NORMALLY' while notify_config.cr_enforce is off, and the dashboard (supplier/dashboard/page.tsx:700) already switches to «سيُطلب للتسعير قريباً» through my_pricing_gate. The wizard (SellerWizard.tsx:280, 404) tells sellers the CR can be added later.",
+    "impact": "Sellers get opposite messages: the wizard and dashboard say they can price now, while Settings and the join page say they cannot price or sign up without a CR. Shops without a CR may give up before sending a first offer, which is exactly what the soft launch is meant to prevent.",
+    "fix": "Make docsSub depend on my_pricing_gate (enforce on: 'مطلوب للتسعير', off: 'سيُطلب للتسعير قريباً / للحصول على شارة موثّق'). Change JoinSupplier so the CR reads as optional at signup during launch.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Seller role card on phone signup still promises workshops, craftsmen, online stores and installers",
+    "where": "src/components/auth/PhoneOtpForm.tsx:27,40 (ar/en; ur likewise); mobile: C:\\dev\\taseerak-mobile\\src\\components\\auth\\BuyerPhoneForm.tsx:317",
+    "evidence": "sell: 'أبيع / أصنع / أركّب', sellSub: 'محل، أو ورشة وحِرفي، أو مصنع، أو متجر إلكتروني، أو تجلب الأسعار من السوق…'. The owner decided on 2026-11-29 (commit 526895d, sellers.ts:92, 107) that there are only three situations and that workshop and online store are not offered. The wizard that comes right after this card no longer has those choices.",
+    "impact": "A workshop owner, craftsman or online store taps «أبيع / أصنع / أركّب» expecting a matching path. The next screen gives him only shop/company, employee or agent, and installing is not a seller feature. The first screen promises something the product does not do, on both web and app.",
+    "fix": "Rewrite the card on both web and mobile to match the three situations, for example 'أبيع: محل أو شركة، أو تجلب الأسعار من السوق', and drop «أصنع / أركّب», «ورشة وحِرفي» and «متجر إلكتروني».",
+    "side": "both"
+   },
+   {
+    "severity": "medium",
+    "title": "Wizard says the kind can change 'until your first deal', but the DB locks it at the first offer",
+    "where": "src/app/(dashboard)/onboarding/SellerWizard.tsx:222; supabase/migrations/305_cr_soft_launch_kind_requests.sql:13-15,124-128",
+    "evidence": "Screen-1 subtitle: 'نقرة واحدة، ويمكنك تغييرها حتى أول صفقة.' set_seller_kind in 305 raises KIND_NEEDS_APPROVAL as soon as any row exists in offers for the seller, not only after an award. SellerKindPicker.tsx:46-48 and its warning both say 'بعد أول عرض ترسله'.",
+    "impact": "A seller who has sent offers but has no deal yet thinks he can switch himself, then gets a request-to-admin form instead. The copy disagrees with the rule and with the settings picker.",
+    "fix": "Change the subtitle to 'ويمكنك تغييرها حتى أول عرض ترسله' in all three languages, and in the mobile wizard too.",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "Team page sends independents to a free-text support thread to change kind, skipping the seller_kind_requests queue",
+    "where": "src/app/(dashboard)/supplier/team/page.tsx:137; src/app/(dashboard)/support/page.tsx:69-71,102-104",
+    "evidence": "For a non-company account the Team page links «اطلب من الدعم تغيير نوع الحساب» to /support?topic=kind, which pre-fills a support_messages thread. Since 305 the real flow is request_seller_kind_change → seller_kind_requests, decided with admin_decide_seller_kind in the admin panel (admin/page.tsx:142,407), and settings shows it through SellerKindPicker/KindChangeRequest.",
+    "impact": "Some kind-change requests arrive as loose support messages that the admin has to handle by hand outside the approval queue. The 'via support' wording also contradicts the owner's in-app request flow. The seller never sees the pending or rejected status that KindRequestStatus shows.",
+    "fix": "Point the link to /settings?tab=profile, where SellerKindPicker offers the switch or request, or render <KindChangeRequest to=\"company\"> inline. Drop the topic=kind support prefill, or keep it only as a fallback.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "FEATURES.livePrices is never read: «أسعاري» and the 'add your prices' nudge show while the flag is off",
+    "where": "src/lib/features.ts:16-17; src/lib/nav.ts:57; src/app/(dashboard)/supplier/dashboard/page.tsx:704,819,1573",
+    "evidence": "features.ts says livePrices=false turns off 'Supplier «أسعاري» (publish live prices) and the \"publish your prices\" nudge'. No file references FEATURES.livePrices (grep finds only the definition). nav.ts:57 always shows /supplier/prices, and the dashboard checklist and tips still push 'أضف أسعارك'.",
+    "impact": "The launch switch does nothing, so flipping it has no effect, and the comment misleads whoever relies on it. Sellers are nudged toward a feature the owner listed as off for launch.",
+    "fix": "Either connect the flag (nav item off, nudge hidden) or delete it and correct the comment if «أسعاري» is meant to stay for pack prices (nav.ts:56 comment).",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Admin accounts page labels buyers «مشترٍ», against the owner's copy rule",
+    "where": "src/app/(dashboard)/admin/accounts/page.tsx:68",
+    "evidence": "r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشترٍ'). The owner rule is «مشتري», never «مشترٍ».",
+    "impact": "The role chip on the new admin accounts search uses the banned form. The rest of the app uses «مشتري».",
+    "fix": "Replace with 'مشتري'.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Shop-type picker still offers a «ورشة نجارة وأثاث» (workshop) pack",
+    "where": "src/lib/supplierPacks.ts:286 (SHOP_TYPES 'carpentry'); also supplierPacks.ts:124 'أثاث وورش نجارة'",
+    "evidence": "SHOP_TYPES, used as the SellWhatPicker step-0 grid in the wizard's screen 3, includes { id: 'carpentry', ar: 'ورشة نجارة وأثاث', en: 'Carpentry & furniture workshop' }. The owner decided on 2026-11-29 that workshops are not a feature (sellers.ts:92).",
+    "impact": "Screen 1 removes the workshop path, then screen 3 offers 'I am a carpentry workshop' as a shop type. It brings back the persona the owner removed, with no workshop handling such as made-to-order or install.",
+    "fix": "Rename it to a goods label, for example 'أثاث وأبواب خشب', or hide it until workshops become a feature. Mirror the change in the mobile shared supplierPacks.ts.",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "Leftover workshop/online/company branches in the wizard; sellers saved as workshop/online_store get no activity label",
+    "where": "src/app/(dashboard)/onboarding/SellerWizard.tsx:4,96-100,208-215,288; src/lib/sellers.ts:97-100,105,133; supabase/migrations/305_cr_soft_launch_kind_requests.sql:120",
+    "evidence": "SELLER_SITUATIONS has only shop/employee/agent, but the wizard still branches on sit==='workshop'/'online'/'company' (labels, placeholders, the coAct check), and its header comment lists workshop and online store. set_seller_kind still accepts 'workshop','online_store'. activityLabel() looks only in COMPANY_ACTIVITIES, which no longer has them, so it returns '' for any seller saved with those values between 302 and 526895d.",
+    "impact": "Mostly dead code, but the DB still accepts the retired activities, so the app or an older client can still write them. Sellers who picked workshop or online store during the 302 window show a blank activity in settings and admin.",
+    "fix": "Remove the dead branches. Either refuse 'workshop'/'online_store' in set_seller_kind or map existing rows to retail_shop, and add a fallback label in activityLabel.",
+    "side": "both"
+   }
+  ],
+  "summary": "Checked features.ts, nav, the seller onboarding wizard, the phone-signup role cards, sell settings (migrations 300/301), the CR soft-launch and kind-request flow (305), contact and support, and admin accounts (307), all against the code. What is working: pause, range and soft min-order are saved and applied in routing, with a «طلبات صغيرة» list; kind requests reach an admin queue; the cr_pending guards stay inert while enforcement is off; /contact replaced WhatsApp support; there is no voice pricing; and every internal link resolves to an existing route. The half-built or contradictory items: (1) the retail-shop and pricing-agent menu changes only apply on /supplier/deals because no other page passes providerType, so the menu changes between pages; (2) Settings › Documents and the public join page still say the CR is required to price or sign up, which contradicts the 305 soft launch; (3) the phone-signup seller card on web and mobile still promises workshops, craftsmen, online stores and «أركّب»; (4) the wizard says the kind can change 'until your first deal' while the DB locks it at the first offer; (5) the Team page sends kind changes to a free-text support thread instead of the seller_kind_requests queue; (6) the FEATURES.livePrices flag is never read; plus smaller leftovers: «مشترٍ» in admin, a «ورشة نجارة» shop-type pack, and dead workshop branches in the wizard while set_seller_kind still accepts workshop and online_store."
+ },
+ {
+  "dimension": "supplier-journey",
+  "summary": "I walked the supplier journey on the web after the redesign, from phone signup role cards through SellerWizard, SellWhatPicker, the dashboard, the pricing page, deals and DealProtection, messages, «إعدادات البيع», team, branches and prices. I checked each step against migrations 299–307 and confirmed every claim in the code. Read-only: I edited no files and did not touch the dev server or the database (the Supabase MCP was disconnected anyway).\n\nMost serious: the 3-screen wizard has no way to choose a company activity. Every «عندي محل أو شركة» seller is saved as retail_shop, and an existing 'company', 'dealer' or 'workshop' seller is quietly changed to retail_shop when pressing «التالي». retail_shop is always the 'shop' tier, so buyer requests aimed at the 'company' tier stop reaching these sellers.\n\nNext: a pricing agent who finishes the wizard without a district or map pin is told forever to «أكمل ملفك لتصلك الطلبات». The wizard accepts a city alone, but the dashboard check also wants a district, a pin or a national address.\n\nCopy contradicts owner decisions in three places:\n- The signup role cards still offer workshops, craftsmen and online stores.\n- The wizard says the type can be changed «حتى أول صفقة», but the server asks for admin approval after the first offer.\n- The employee path does not warn that opening a shop account and sending offers makes a later team invite fail.\n\nSmaller problems:\n- Small requests still raise the menu badge, and «ما عندي» does not remove a card from the «طلبات صغيرة» tab.\n- Branches and team disappear from the menu only on /supplier/deals.\n- The activity section shows two different win-rate numbers.\n- The pause and range blocks only show after the whole form is filled.\n- The team page sends kind changes to support instead of the new approval request.\n- Pickup deals still say «تأكيد التسليم».\n- The admin accounts page uses «مشترٍ».\n\nThings I checked that work as intended: the source-shop name is shown to the buyer only after the award, phone-signup sellers pass can_submit_quote, the send-bar targets all exist, the CR soft-launch warning shows correctly, the old settings min-order field now points to «إعدادات البيع», and DealProtection has the camera capture.",
+  "findings": [
+   {
+    "severity": "high",
+    "title": "Seller wizard saves every shop or company as retail_shop and overwrites existing activities, which downgrades the tier",
+    "where": "src/lib/sellers.ts:106-130 (SELLER_SITUATIONS has only shop/employee/agent; kindForSituation falls back to 'retail_shop'); src/app/(dashboard)/onboarding/SellerWizard.tsx:46,56,90-113; supabase/migrations/123_seller_kinds_and_tiers.sql:26-33",
+    "evidence": "No 'company' situation exists any more, so the coAct picker never shows (sit==='company' is unreachable). coAct is filled only if the saved provider_type is already trading_company, distributor or manufacturer. In every other case kindForSituation returns activity 'retail_shop', and saveSituation calls set_seller_kind when providerType !== target. A saved 'company' (which email signup writes at onboarding/page.tsx:228 with p_activity null), 'dealer' or 'workshop' is therefore rewritten to retail_shop as soon as the seller presses «التالي» on step 1. The tier trigger sets supplier_tier='company' only for a CR-verified seller whose provider_type is not retail_shop or dealer.",
+    "impact": "A distributor, factory or trading company that signs up now cannot say so in the wizard and is filed as «محل مواد بناء». A CR-verified company that reopens /onboarding (the dashboard links there from «أكمل الآن») loses the 'company' tier. Buyer requests with target_tiers=['company'] or item supplier_tiers then stop reaching it, with no visible sign. The commit note says an existing company keeps its activity, but that is only true for three activities.",
+    "fix": "For «عندي محل أو شركة», keep any existing company-kind provider_type (company, dealer, workshop, online_store) and do not call set_seller_kind when the kind is unchanged. Bring back a one-tap activity choice (محل / شركة تجارية / وكيل وموزّع / مصنع) under the shop card, and default to retail_shop only for a brand-new seller.",
+    "side": "both"
+   },
+   {
+    "severity": "high",
+    "title": "An agent who finished the wizard is told forever to complete the profile to receive requests",
+    "where": "src/app/(dashboard)/onboarding/SellerWizard.tsx:163-181 (agent: city only, district and pin optional); src/app/(dashboard)/supplier/dashboard/page.tsx:694 (loc ok needs district || latitude || national_short_address), 752-756 (hero needsProfile), 944-948 (next-step card)",
+    "evidence": "For an agent, situationNeedsPin is false and the district is optional, so saveLocation stores region and city only. The dashboard marks step 'loc' required and complete only when profile.city && (profile.district || profile.latitude || profile.national_short_address). A city-only agent therefore has requiredMissing['loc']. The hero says «أكمل ملفك لتصلك طلبات المشترين المطابقة لما تسعّره», and the next-step card shows «حدّد مدينتك وحيّك» linking to /location.",
+    "impact": "Right after «إنهاء وعرض الطلبات», an agent (or a shop that picked a city manually) sees a false claim that requests will not reach them, and the main next-step card pushes a field the wizard called optional. The welcome banner and the hero contradict each other.",
+    "fix": "Use the same location rule in the wizard and the dashboard: for an agent, city is enough; for others, city plus pin. Or have the wizard require what the dashboard checks. Never word the hero as 'requests will not reach you' when routing only needs region and city.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Signup role card and login copy promise workshops, craftsmen and online stores, which are not offered",
+    "where": "src/components/auth/PhoneOtpForm.tsx:27 (sell: «أبيع / أصنع / أركّب», sellSub: «محل، أو ورشة وحِرفي، أو مصنع، أو متجر إلكتروني…»), :40, :53; src/app/(auth)/login/page.tsx:355 («تبيع أو تصنع أو تركّب؟»); src/lib/supplierPacks.ts:286 (SHOP_TYPES card «ورشة نجارة وأثاث»); dead workshop/online branches in SellerWizard.tsx:208-215,288",
+    "evidence": "The owner decided on 2026-11-29 that there are only three situations and workshops are not a feature (sellers.ts:92, 107). The new-number role card still names «ورشة وحِرفي» and «متجر إلكتروني» and the verbs «أصنع / أركّب». The «ماذا تبيع؟» shop-type grid still offers «ورشة نجارة وأثاث».",
+    "impact": "A carpenter or online store is invited in at signup, then finds no matching situation on the next screen and is filed as a building-materials shop. This is the inconsistency the redesign was meant to remove.",
+    "fix": "Rewrite the sell card as shop/company, works in a shop, or brings market prices (drop ورشة/حِرفي/متجر إلكتروني and أصنع/أركّب) in all three languages and on the login hint. Remove or rename the carpentry shop-type card, and delete the unreachable workshop/online copy in the wizard.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Wizard says the type can be changed until the first deal; the server asks for approval after the first offer",
+    "where": "src/app/(dashboard)/onboarding/SellerWizard.tsx:222; supabase/migrations/305_cr_soft_launch_kind_requests.sql:123-128; src/components/shared/SellerKindPicker.tsx:48,91",
+    "evidence": "Step 1 subtitle: «نقرة واحدة، ويمكنك تغييرها حتى أول صفقة». set_seller_kind raises KIND_NEEDS_APPROVAL as soon as any offer exists ('أرسلت عروضاً من قبل…'). SellerKindPicker correctly says «بعد أول عرض ترسله، يحتاج تغييره إلى موافقة الإدارة».",
+    "impact": "A seller who sent one offer with no deal yet trusts the wizard, tries to switch agent to shop, and is refused with an approval form. The wizard and the settings page give contradictory rules. The KIND_LOCKED message at SellerWizard.tsx:106-108 is also dead, because 305 never raises it.",
+    "fix": "Change the copy to «…حتى أول عرض ترسله، وبعده يحتاج التغيير إلى موافقة الإدارة», matching SellerKindPicker, and remove the dead KIND_LOCKED branch.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "Employee who continues as a shop and sends an offer can no longer accept the owner's team invite",
+    "where": "src/app/(dashboard)/onboarding/SellerWizard.tsx:230, 276-281; supabase/migrations/124_company_team_members.sql (accept_company_invite: has_activity)",
+    "evidence": "For «أعمل في محل» the wizard advises asking the owner for an invite and offers «تابع كمحل الآن». accept_company_invite returns 'has_activity' when the account has any offer (or rfq). The wizard never says this.",
+    "impact": "An employee who starts pricing on his own while waiting for the owner cannot join the shop's account later. His offers stay under a separate shadow «محل» account and the owner cannot add him, which defeats the employee path.",
+    "fix": "State it in the employee box (for example «إن أرسلت عروضاً من هذا الحساب فلن يمكن ضمّه إلى فريق المحل لاحقاً»). Better: let accept_company_invite move an employee account with only pre-award offers.",
+    "side": "both"
+   },
+   {
+    "severity": "medium",
+    "title": "Menu badge counts small requests that the dashboard keeps apart without notification",
+    "where": "src/components/shared/navBadges.ts:61-68; src/app/(dashboard)/supplier/dashboard/page.tsx:369-373, 737-738",
+    "evidence": "navBadges.toPrice counts every feed row not yet offered on, dismissed or expired, and never filters r.small === true. The dashboard splits small rows into smallRfqs and computes toPrice from mainList only. It overrides nav[0].badge on the dashboard, but every other page shows the navBadges count.",
+    "impact": "A seller with a minimum order sees «الطلبات (5)» on deals, messages or settings, then 3 on the dashboard. Requests that are meant to arrive without notification still drive the badge.",
+    "fix": "In supplierCounts, add `if (r.small === true) return false` (and apply the same received/tier filters as the dashboard) so the badge equals the dashboard count.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "«ما عندي» on a small-request card leaves it in the list; undo moves it to the main list",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:505-532 (quickDismiss), 489-499 (unhideRfq), 1038 (small tab renders smallRfqs)",
+    "evidence": "quickDismiss updates only setOpenRfqs and setHiddenRfqs; smallRfqs is never filtered. In the «طلبات صغيرة» tab the card stays and the count in «طلبات صغيرة (N)» is unchanged, although the toast says «أُخفي الطلب». unhideRfq always inserts into openRfqs, so undo puts a small request into the main list.",
+    "impact": "In the small-requests tab the one-tap hide looks broken, and undo moves rows into the wrong list until reload.",
+    "fix": "Remove from both lists in quickDismiss (setSmallRfqs(l => l.filter(...))). In unhideRfq, put r back into smallRfqs when r.small === true, else into openRfqs.",
+    "side": "web"
+   },
+   {
+    "severity": "medium",
+    "title": "«فروع الشركة» and «فريق العمل» disappear for a single shop only on /supplier/deals",
+    "where": "src/lib/nav.ts:47-61 (off: singleShop needs opts.providerType); src/app/(dashboard)/supplier/deals/page.tsx:145 (the only caller passing providerType); dashboard/page.tsx:737, rfq/[id]/page.tsx:1250, team/page.tsx:119, branches/page.tsx:127 (no opts)",
+    "evidence": "getNav hides branches and team only when opts.providerType === 'retail_shop'. Only the deals page passes it; every other supplier page calls getNav('supplier', locale, path) without opts.",
+    "impact": "For the default seller (the wizard now makes almost everyone retail_shop) the sidebar changes on one page, with two items appearing and disappearing. The wizard tells employees to ask the owner to use «فريق العمل», which the owner may not find consistently.",
+    "fix": "Decide one rule. Either pass providerType everywhere (read once in AppShell or a shared hook), or stop hiding these items for retail_shop given that the team-invite path depends on them.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Two different «نسبة الفوز» figures on the same dashboard section",
+    "where": "src/app/(dashboard)/supplier/dashboard/page.tsx:596-597, 1348, 1401-1414, 1458; supabase/migrations/299_loss_reasons.sql (my_win_stats)",
+    "evidence": "The «نشاطي» summary and the «نسبة فوزك» card use my_win_stats: last 90 days, rate = won/(won+lost), displayed as «فزت بـ won من sent عروض مرسلة» where sent includes pending. The «مبيعاتك» donut shows a separate all-time winRate = accepted/decided from up to 200 client offers.",
+    "impact": "A seller sees for example 67% «فزت بـ 2 من 10» in one card and 40% in the donut next to it. The numbers look wrong and weaken trust in the loss feedback.",
+    "fix": "Use one source (my_win_stats) for every win-rate display, and phrase the denominator to match the rate (won of decided), or label the donut as all-time.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Paused or out-of-range block appears only after the whole offer is typed",
+    "where": "src/app/(dashboard)/supplier/dashboard/rfq/[id]/page.tsx:1051-1058 (only reacts to insert error); supabase/migrations/301_routing_seller_rules.sql:463-475",
+    "evidence": "check_offer_region_eligibility rejects a non-received request with RECEIVING_PAUSED or OUT_OF_SERVICE_RANGE. The pricing page never reads the pause state or the received flag up front. The form, sticky bar and send button are fully active, and the message appears only after «إرسال».",
+    "impact": "A paused seller who opens a request he did not receive (an old link, or a cached feed from before the pause) types every price before learning he cannot send. This is the 'barrier after typing' pattern the study flagged in 4.2.",
+    "fix": "On load, read get_seller_settings plus whether an rfq_recipients row exists (or a small RPC), and show the pause or range notice with «استأنف الاستقبال» above the form before pricing starts.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Team page sends kind changes to support instead of the 305 approval request",
+    "where": "src/app/(dashboard)/supplier/team/page.tsx:133-138; components/shared/KindChangeRequest.tsx (used by SellerWizard and SellerKindPicker)",
+    "evidence": "For an independent seller, the team page shows «اطلب من الدعم تغيير نوع الحساب» linking to /support?topic=kind. Since 305, kind changes go through request_seller_kind_change and admin_decide_seller_kind, rendered by KindChangeRequest.",
+    "impact": "An agent who wants a team opens a free-text support ticket that does not enter the admin's kind-request queue. The same action follows two flows.",
+    "fix": "Render <KindChangeRequest to=\"company\"/> on the team page (or link to /settings, where SellerKindPicker handles it).",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Pickup deals still read «أكّد التسليم» and ask whether goods were delivered to the buyer",
+    "where": "src/app/(dashboard)/supplier/deals/page.tsx:41-42; src/components/shared/DealProtection.tsx:298-299, 315-317",
+    "evidence": "For rfqs.delivery_required=false, DealProtection titles the step «تجهيز الطلب للاستلام». The button and its confirm still say «تأكيد التسليم» and «Have you delivered all the goods of this order to the buyer?». The deals list's next action is «أكّد التسليم» for pickup too.",
+    "impact": "Delivery vs pickup is now a required buyer choice, but the seller side contradicts itself on a pickup deal. The seller may hesitate to confirm until the buyer collects.",
+    "fix": "Use pickup wording when pickup is set (for example «الطلب جاهز للاستلام» / «أكّد تجهيز الطلب») in the button, the confirm dialog and supplierNextAction.",
+    "side": "web"
+   },
+   {
+    "severity": "low",
+    "title": "Admin accounts page uses «مشترٍ», against the «مشتري» rule",
+    "where": "src/app/(dashboard)/admin/accounts/page.tsx:68",
+    "evidence": "r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشترٍ')",
+    "impact": "Breaks the owner's MSA copy rule («مشتري» never «مشترٍ») on the newest admin page (commit f0b63d5).",
+    "fix": "Replace «مشترٍ» with «مشتري».",
+    "side": "web"
+   }
+  ]
+ },
+ {
+  "dimension": "web-vs-app",
+  "findings": [
+   {
+    "severity": "high",
+    "title": "The shipped app still offers workshop, online store and the company chips in the seller wizard; the 3-choice version exists only as uncommitted work",
+    "where": "C:\\dev\\taseerak-mobile src/shared/sellers.ts (HEAD) lines 111-122; src/components/onboarding/SellerWizard.tsx (HEAD) bigBox chips block, labels at lines 220-229",
+    "evidence": "Web 526895d cut «ما وضعك؟» down to three choices (taseerak/src/lib/sellers.ts:105-115). In the mobile repo, `git show HEAD:src/shared/sellers.ts` still lists `{ k: 'workshop' … 'ورشة أو حِرفي' }` and `{ k: 'online' … 'متجر إلكتروني أو مستودع' }`. The committed SellerWizard also still renders the «شركة تجارية أو وكيل أو مصنع؟» COMPANY_ACTIVITIES chips. The fix (removing those chips and syncing sellers.ts) appears only in `git status` as uncommitted changes to SellerWizard.tsx and shared/sellers.ts. The last app commit, b9276d9, does not include it.",
+    "impact": "Any app build made from the committed code still lets sellers pick «ورشة أو حِرفي» or «متجر إلكتروني», which goes against the owner's 2026-11-29 decision that workshops are not a feature. It also writes provider_type workshop/online_store through set_seller_kind (migration 302 accepts both values). Web and app give different first screens.",
+    "fix": "Commit the pending mobile changes to SellerWizard.tsx and src/shared/sellers.ts (after npm run sync-shared plus tsc), and make sure the next app build includes them.",
+    "side": "app"
+   },
+   {
+    "severity": "high",
+    "title": "Seller phone-signup role card still promises workshops, craftsmen and online stores on both web and app",
+    "where": "taseerak/src/components/auth/PhoneOtpForm.tsx:27 (and en :40); taseerak-mobile/src/components/auth/BuyerPhoneForm.tsx:316-317",
+    "evidence": "Web sell card: `sell: 'أبيع / أصنع / أركّب', sellSub: 'محل، أو ورشة وحِرفي، أو مصنع، أو متجر إلكتروني، أو تجلب الأسعار من السوق…'`. The app's role card uses the same title and the same «ورشة وحِرفي … متجر إلكتروني» subtitle. Right after this card the wizard offers only shop/company, employee or agent (web sellers.ts:105-115).",
+    "impact": "A new number is invited to sign up as an installer, workshop or online store, then finds no such choice on the next screen. This is contradictory copy on both platforms and goes against the decision that workshops are not a feature.",
+    "fix": "Rewrite the sell card on both sides to match the three situations, for example «أبيع» with «محل أو شركة، أو تعمل في محل، أو تجلب الأسعار من السوق». Drop «أصنع / أركّب» and «ورشة/متجر إلكتروني» in ar, en and ur.",
+    "side": "both"
+   },
+   {
+    "severity": "medium",
+    "title": "Sellers already saved as workshop/online_store now get a blank activity and a forced «Required: choose» prompt",
+    "where": "taseerak/src/lib/sellers.ts:87-100 (COMPANY_ACTIVITIES, activityLabel); taseerak/src/components/shared/SellerKindPicker.tsx:119; taseerak/src/app/(dashboard)/onboarding/page.tsx:165; app src/components/onboarding/SellerKindPicker.tsx:121-125 (same shared list)",
+    "evidence": "COMPANY_ACTIVITIES no longer includes workshop/online_store (sellers.ts:92 says they «exist in the DB (302) but are NOT offered»). activityLabel() returns '' for them. SellerKindPicker shows «Required: choose one to finish your profile» when `!COMPANY_ACTIVITIES.some(a => a.k === ptype)`. onboarding/page.tsx:165 computes hasActivity=false. Migration 302 accepts and keeps these values (302:40,50,69), and the committed app build can still write them.",
+    "impact": "Anyone who signed up as a workshop or online store between migration 302 and now, or through the current app build, sees an empty kind label and is pushed to re-pick an activity on both web and app.",
+    "fix": "Treat workshop/online_store as a known legacy activity in activityLabel and in the hasActivity / SellerKindPicker checks, or migrate those rows to retail_shop in one data migration. Then sync to the app.",
+    "side": "both"
+   },
+   {
+    "severity": "medium",
+    "title": "Choosing an offer from the app's offer-detail screen skips «لماذا اخترت هذا العرض؟», so losers get no reason",
+    "where": "taseerak-mobile/src/app/rfq/[id]/offer/[offerId].tsx:136-153 vs taseerak/src/app/(dashboard)/contractor/rfq/[id]/offer/[offerId]/page.tsx:205-212",
+    "evidence": "On web, the offer page's confirm passes `...awardReasonChips(locale), onChips: …` and calls `saveAwardReasons(supabase, String(id), reasons)` before `accept_offer`. The app's accept() on the same screen shows a plain confirmAsync with no chips and never calls saveAwardReasons. Only the app's request page (rfq/[id]/index.tsx:328-333) and ItemAwards (:220-235) do.",
+    "impact": "When a buyer picks an offer from the detail screen in the app, set_award_reasons is never written. The owner's «loss notices tell suppliers their rank and reason» comes through with a rank but no reason, while the same action on web includes one.",
+    "fix": "Add the awardReasonChips sheet (ChipsConfirm, as on rfq/[id]/index.tsx) to accept() in the app's offer/[offerId].tsx, and call saveAwardReasons before accept_offer.",
+    "side": "app"
+   },
+   {
+    "severity": "low",
+    "title": "The app throws away what a pickup buyer typed in the area field; web keeps it",
+    "where": "taseerak-mobile/src/app/rfq/quick.tsx:923 vs taseerak/src/app/(dashboard)/contractor/rfq/quick/page.tsx:1269",
+    "evidence": "Web: `delivery_location: address.trim().slice(0, 300) || null, // round-8 UX-085: what the buyer wrote is never dropped (pickup too)`. App: `delivery_location: pickup ? null : (address.trim().slice(0, 300) || null)`, even though the app still shows the district field under «منطقتك» for pickup (quick.tsx:1480-1484).",
+    "impact": "The same request saved from the app loses the buyer's district on pickup requests, so suppliers see less location context than for a request sent from web.",
+    "fix": "Match web: always save address.trim() into delivery_location.",
+    "side": "app"
+   },
+   {
+    "severity": "low",
+    "title": "The «كيف كانت تجربتك؟» award moment fires at different points on web and app for multi-item requests",
+    "where": "taseerak-mobile/src/components/buyer/ItemAwards.tsx:157 vs taseerak/src/app/(dashboard)/contractor/rfq/[id]/page.tsx:683",
+    "evidence": "The app calls askFeedback('award') after each award_rfq_item, that is on the first per-item pick and before anything is confirmed. Its finalize_rfq_awards handler (:236-244) does not ask. Web asks after finalize_rfq_awards succeeds (`setJustFinalized(true); askFeedback('award')`).",
+    "impact": "App buyers are asked to rate the award halfway through choosing, and the rating moment means something different on each platform, which skews the feedback data from migration 298.",
+    "fix": "Move askFeedback('award') in ItemAwards from award() to after a successful finalize().",
+    "side": "app"
+   },
+   {
+    "severity": "low",
+    "title": "Buyer requests list: web has «احذف كل المنتهية» bulk delete, the app has no equivalent",
+    "where": "taseerak/src/app/(dashboard)/contractor/rfqs/page.tsx:195-230,321-326 vs taseerak-mobile/src/app/contractor/requests.tsx:128-207",
+    "evidence": "Web deleteEnded() calls delete_rfq for every ended request without a deal and shows «Delete all ended (n)». The app's list only has cancelSelected(). delete_rfq is used in the app only one request at a time, from rfq/[id]/index.tsx:284.",
+    "impact": "This breaks the owner's every-feature-on-both rule: app users must open and delete ended requests one by one.",
+    "fix": "Add the same «حذف كل المنتهية» action, with the same deal check and confirm text, to the «منتهية» filter in the app.",
+    "side": "app"
+   },
+   {
+    "severity": "low",
+    "title": "Sign-up screens still send people to mailto: instead of the new «تواصل معنا» page",
+    "where": "taseerak/src/app/(auth)/register/page.tsx:498,594; taseerak-mobile/src/app/(auth)/register.tsx:417,467",
+    "evidence": "Web register keeps `mailto:${OPERATOR.email}` for the CR check and `mailto:info@taseerak.com` for «حساب شركة». The app register opens `Linking.openURL('mailto:info@taseerak.com')` at :467, even though a /contact button sits next to it at :412/:418. Login, forgot-password and the footer already link to /contact.",
+    "impact": "Contact paths are inconsistent after the decision that the contact page replaces WhatsApp and email. On a phone with no mail app the link does nothing, and these messages never reach /admin/contact.",
+    "fix": "Point these links to /contact (with a topic preset) on both platforms.",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "Admin accounts page labels buyers «مشترٍ», against the copy rule",
+    "where": "taseerak/src/app/(dashboard)/admin/accounts/page.tsx:68",
+    "evidence": "`r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشترٍ')`. The owner rule is «مشتري», never «مشترٍ». The app sends admin work to the web (admin-on-web.tsx), so this label only exists on web.",
+    "impact": "The new admin search shows the banned form on every buyer row.",
+    "fix": "Change it to 'مشتري'.",
+    "side": "web"
+   }
+  ],
+  "summary": "I compared the main screens on web and app; checked code only, changed nothing. The app follows the web closely: sell settings, the small-requests tab, the CR soft-launch warning, kind-change requests, the contact page, report/block and quick replies in chat, install and delivery choices, the home-buyer quantity question, the feedback widget and loss-reason display all exist on both sides.\n\nThe shared code is not drifting. All 43 files the app copies with `npm run sync-shared` match the web apart from the generated header, import paths and env-variable names. The files that do differ (`buyerType.ts`, `feedback.ts`, `referral.ts`, `nav.ts`, `push.ts`, `compressImage.ts`) are intentional React Native versions of the web ones.\n\nThe real gaps:\n- **Not yet in the app's commits (high):** the three-choice seller wizard sits only as uncommitted changes in `C:\\dev\\taseerak-mobile`. A build from the committed code still offers workshop, online store and the company chips.\n- **Workshop copy left on both sides (high):** the phone-signup role card on web and app still says «أبيع / أصنع / أركّب … ورشة وحِرفي … متجر إلكتروني».\n- **Legacy sellers on both sides:** anyone already saved as workshop or online store now gets a blank activity label and a «Required: choose» prompt.\n- **App award reasons:** the app's offer-detail «اختر هذا العرض» skips the reason chips, so suppliers who lose get a rank but no reason.\n- **Smaller app gaps:** a pickup buyer's district is discarded; the award feedback prompt fires on the first item pick instead of after confirming; there is no bulk «delete all ended» in the requests list.\n- **Copy:** sign-up screens on both sides still use mailto links instead of the contact page, and the web admin accounts page writes «مشترٍ».\n\nThe Supabase connection was down during this session, but nothing here needed the database.\n\nOn your question about waiting until people register before opening it: this review doesn't answer it either way. It does show that the workshop option is not fully closed: it's still promised on both signup role cards, and existing workshop/online-store accounts are left half-handled. Those should be fixed whatever you decide."
+ },
+ {
+  "dimension": "db-vs-client",
+  "findings": [
+   {
+    "severity": "high",
+    "title": "Mobile buyer request page asks profiles_public for provider_type, a column the view does not have, so the offers query can fail",
+    "where": "C:/dev/taseerak-mobile/src/lib/rfqDetail.ts:8 (SUPPLIER_COLS), used at :33; view in supabase/migrations/287_profiles_public_vat_verified.sql:2-60",
+    "evidence": "SUPPLIER_COLS ends with 'vat_verified_at, provider_type' (added in mobile commit 54812e4). The latest profiles_public view (287) lists id, role, company_name_ar/en, supplier_tier, contractor_grade, rating_*, city, region, district, verification_status, cr_verification_source, preferred_language, is_active, subscription_plan, created_at, approvals, latitude, longitude, national_short_address, vat_verified_at. provider_type is only used inside CASE expressions, never as an output column. No later migration redefines the view. rfqDetail.ts:32-34 runs `const { data: offers } = await supabase.from('offers').select(`*, cr_pending, supplier:profiles_public(${SUPPLIER_COLS})`)` and never checks the error.",
+    "impact": "PostgREST rejects the whole request when an embedded column does not exist (42703). If the live view matches the repo, offers comes back null and a buyer on the app sees no offers on the request, cannot compare or award, and gets no error. The web page (contractor/rfq/[id]/page.tsx:280) does not select provider_type and works. Please confirm against the live view: the repo has no migration that adds the column.",
+    "fix": "Remove provider_type from SUPPLIER_COLS (vat.ts:43 already falls back to supplier_tier === 'independent'), or add a masked provider_type column to profiles_public in a migration. Also handle the error at rfqDetail.ts:32.",
+    "side": "app"
+   },
+   {
+    "severity": "medium",
+    "title": "Plain decline notice tells the supplier the buyer chose another supplier when nobody was chosen",
+    "where": "supabase/migrations/299_loss_reasons.sql:194-200 (notify_supplier_offer_status, branch `not v_lost`)",
+    "evidence": "The comment there says «the buyer declined this offer without choosing another yet: the plain notice», but the body inserted is 'اختار المشتري مورداً آخر في «…».'",
+    "impact": "A supplier whose offer was declined (no offer accepted yet) is told another supplier won. That is false, and it contradicts the honest loss-notice rule.",
+    "fix": "Change the body for the `not v_lost` branch to something like «لم يقبل المشتري عرضك على «…»». Keep «اختار المشتري…» only for the lost branch.",
+    "side": "db"
+   },
+   {
+    "severity": "medium",
+    "title": "An offer declined before the award never gets its rank or reason",
+    "where": "supabase/migrations/299_loss_reasons.sql:87-100 (offers_loss_stats) and :187-193",
+    "evidence": "offers_loss_stats computes loss_rank, loss_gap_band and loss_reasons only when `new.status = 'rejected' and old.status is distinct from 'rejected'`, and only if another offer is already 'accepted'. accept_offer (177:22) and finalize_rfq_awards (191:19) reject only offers still pending (`status='pending'`). An offer the buyer declined earlier stays 'rejected' with every loss_* field null and is never recomputed after the award.",
+    "impact": "The owner rule is that loss notices give suppliers their rank and reason. Suppliers declined first and outbid later get no rank or reason: neither in a notice nor on the offer page (hasLossInfo at supplier/dashboard/rfq/[id]/page.tsx:45 is false). my_win_stats also leaves them out of avg_rank and top_reasons.",
+    "fix": "In accept_offer and finalize_rfq_awards, after the award, compute the loss stats for offers already rejected in the same request (a helper the trigger also calls) and send them the 'lost' notice.",
+    "side": "db"
+   },
+   {
+    "severity": "medium",
+    "title": "New-number role card still offers workshops, craftsmen and online stores",
+    "where": "src/components/auth/PhoneOtpForm.tsx:27 (ar) and :40 (en); C:/dev/taseerak-mobile/src/components/auth/BuyerPhoneForm.tsx:316-317",
+    "evidence": "Card title 'أبيع / أصنع / أركّب'. Subtitle 'محل، أو ورشة وحِرفي، أو مصنع، أو متجر إلكتروني، أو تجلب الأسعار من السوق' (en: 'I sell / make / install … a workshop or craftsman … an online store'). sellers.ts:92 says workshop and online_store are NOT offered, and SELLER_SITUATIONS (sellers.ts:106-113) has only shop, employee and agent.",
+    "impact": "Sign-up promises an installer, workshop or online-store account. The wizard right after it has no such choice, which goes against the owner decision of three situations and no workshops.",
+    "fix": "Rewrite the card on web and app to match the three situations, e.g. «أبيع مواد البناء» with the subtitle «محل أو شركة، أو تعمل في محل، أو تجلب الأسعار من السوق».",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "Seller wizard still has workshop and online-store branches that can no longer run",
+    "where": "src/app/(dashboard)/onboarding/SellerWizard.tsx:4, 96-100, 208, 214, 288; src/lib/sellers.ts:105, 133",
+    "evidence": "SellerSituation still includes 'workshop' and 'online'. The labels branch on sit === 'workshop' ('اسم الورشة', 'أين ورشتك؟', 'ورشة النور للنجارة'). The bad_activity retry still mentions workshop/online_store. situationOf() never returns these values and SELLER_SITUATIONS does not list them.",
+    "impact": "No user-facing breakage today. The dead branches make it easy to put workshop copy back by mistake and leave the header comment wrong.",
+    "fix": "Remove 'workshop' and 'online' from SellerSituation and delete those branches and comments on web and app.",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "Admin subscription selector calls an RPC that no migration defines",
+    "where": "src/app/(dashboard)/admin/page.tsx:1440",
+    "evidence": "`supabase.rpc('admin_set_subscription', { p_user_id, p_plan, p_months })`: no `create function … admin_set_subscription` exists in supabase/migrations. The control only shows when FEATURES.subscription is on (off for launch). The error is ignored and loadData() runs anyway.",
+    "impact": "If the subscription flag is turned on, the plan dropdown silently does nothing. subscription_plan is also locked against client writes by enforce_profile_field_locks (259).",
+    "fix": "Add the RPC (admin-only, audit log) before enabling the feature, or remove the control.",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "rfqs.award_reason_note is never written",
+    "where": "supabase/migrations/299_loss_reasons.sql:16, 33-52; src/lib/awardReasons.ts:32; C:/dev/taseerak-mobile/src/shared/awardReasons.ts:35",
+    "evidence": "set_award_reasons accepts p_note and stores award_reason_note. Both clients send only { p_rfq_id, p_reasons }, and notify_supplier_offer_status never reads the note.",
+    "impact": "A dead column and parameter. Low risk, but the 'other' reason chip gives suppliers no detail at all (loss notices drop 'other').",
+    "fix": "Either drop the note or collect it when 'other' is chosen and show it (with moderation) in the loss notice.",
+    "side": "both"
+   },
+   {
+    "severity": "low",
+    "title": "App stores the multi-item request title in the buyer's language; web always stores Arabic",
+    "where": "C:/dev/taseerak-mobile/src/app/rfq/quick.tsx:918 vs src/app/(dashboard)/contractor/rfq/quick/page.tsx:1262-1263",
+    "evidence": "Mobile: `${first.product_name} +${n} ${L('more','مزید','أصناف أخرى')}`. Web (round-7 UX-120): always `+${n} أصناف أخرى` because suppliers read it in Arabic. The app also stores delivery_location as null on pickup (quick.tsx:923), while web keeps what the buyer wrote (UX-085).",
+    "impact": "rfqs.product_name from an English or Urdu app buyer reaches suppliers as e.g. 'اسمنت +2 more' wherever rfqs.product_name is shown (feed rows, admin), and pickup notes typed on the app are lost.",
+    "fix": "Make the app's suffix always Arabic and keep the address on pickup, the same as the web.",
+    "side": "app"
+   },
+   {
+    "severity": "low",
+    "title": "Admin accounts page uses «مشترٍ», which the owner rule forbids",
+    "where": "src/app/(dashboard)/admin/accounts/page.tsx:68",
+    "evidence": "kindLabel: `r.role === 'contractor' ? L('Buyer', 'خریدار', 'مشترٍ')`",
+    "impact": "Breaks the owner copy rule («مشتري» never «مشترٍ») on the new الحسابات page.",
+    "fix": "Change it to 'مشتري'.",
+    "side": "web"
+   }
+  ],
+  "summary": "I checked every supabase.rpc name and its parameter names in web src/ and mobile src/ (141 distinct RPCs) against the latest create function in supabase/migrations. All exist with matching parameter names except admin_set_subscription, which has no migration and sits behind the subscription flag (off for launch). Grants look right: every RPC the client calls is granted to authenticated, or only had public/anon revoked.\n\nThe new 299-307 contracts match on both sides: get/save_seller_settings, set_seller_kind with KIND_NEEDS_APPROVAL, request_seller_kind_change, admin_decide_seller_kind, my_pricing_gate with the cr_missing/enforce warning, cr_pending as a computed column, admin_search_accounts and admin_account_auth, contact_messages through the service role, the get_supplier_feed small/out_of_range flags, and the RECEIVING_PAUSED / OUT_OF_SERVICE_RANGE / CR_REQUIRED hints. Locked columns (loss_*, pre_cr, provider_type, supplier_tier, ban columns) are not written by the client outside RPCs or admin paths.\n\n1. **Most serious:** the mobile buyer request page asks profiles_public for provider_type. The view in the repo does not have that column, so the whole offers query can fail without any error shown, and buyers on the app would see no offers. This needs confirming against the live view.\n2. **Wrong loss notices:** a plain decline tells the supplier \"the buyer chose another supplier\" when nobody was chosen. Offers declined before the award never get a rank or reason.\n3. **Role card copy:** the sign-up card on web and app still offers workshops, craftsmen and online stores, against the three-situation decision.\n4. **Smaller items:** dead workshop branches in the seller wizard, the missing subscription RPC, an award-reason note nobody writes, the app storing the request title in English/Urdu and dropping the pickup address, and «مشترٍ» on the admin accounts page."
+ }
+]
