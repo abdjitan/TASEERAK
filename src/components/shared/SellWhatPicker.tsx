@@ -460,7 +460,7 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
             <button key={t.id} type="button" disabled={disabled} onClick={() => tapShop(t)} aria-pressed={on}
               className={`relative flex flex-col items-start text-start gap-1 p-3 min-h-[92px] rounded-2xl border-2 transition-all disabled:cursor-default ${on ? 'shadow-sm' : 'bg-white border-gray-200 hover:border-[#D4A543]/60'}`}
               style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.10)' } : {}}>
-              <span className="w-9 h-9 grid place-items-center rounded-xl" style={on ? { background: GOLD, color: NAVY } : { background: '#0B2438', color: '#F5C55B' }}>
+              <span className="w-10 h-10 grid place-items-center rounded-full ring-2" style={{ background: 'radial-gradient(circle at 30% 25%, #164060, #0B2438 60%, #071827)', color: '#F5C55B', boxShadow: '0 4px 10px rgba(7,24,39,.18)', ['--tw-ring-color' as any]: on ? GOLD : 'rgba(212,165,67,.45)' }}>
                 <Icon className="w-5 h-5" aria-hidden="true" />
               </span>
               <span className="font-bold text-[13.5px] leading-snug" style={{ color: NAVY }}>{pick(t)}</span>

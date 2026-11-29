@@ -233,19 +233,19 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
 
   return (
     <div className="min-h-screen bg-canvas" dir={dir}>
-      <header className="bg-white/90 backdrop-blur border-b border-line sticky top-0 z-20">
+      <header className="ts-dashboard-topbar sticky top-0 z-20 border-b">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/taseerak-metallic-logo.webp" alt="تسعيرك — Taseerak" className="h-9 w-auto" />
           <div className="flex items-center gap-2">
             <LanguageSwitcher variant="minimal" />
-            <a href="/supplier/dashboard" className="inline-flex items-center min-h-[44px] px-2 text-sm font-semibold text-ink-2 hover:text-navy">{L('Later', 'بعد میں', 'لاحقاً')}</a>
+            <a href="/supplier/dashboard" className="inline-flex items-center min-h-[44px] px-2 text-sm font-semibold text-white/80 hover:text-white">{L('Later', 'بعد میں', 'لاحقاً')}</a>
           </div>
         </div>
         {/* three segments: where the seller is */}
         <div className="max-w-2xl mx-auto px-4 pb-3">
           <div className="flex gap-1.5" aria-hidden>
-            {[0, 1, 2].map(i => <div key={i} className="h-1.5 flex-1 rounded-full" style={{ background: i <= step ? '#D4A543' : '#E5E9EF' }} />)}
+            {[0, 1, 2].map(i => <div key={i} className="h-1.5 flex-1 rounded-full" style={{ background: i <= step ? 'linear-gradient(90deg,#F5C55B,#D4A543)' : 'rgba(255,255,255,.18)' }} />)}
           </div>
           <p className="text-[12px] font-semibold text-ink-2 mt-1.5">{L(`Step ${step + 1} of 3`, `مرحلہ ${step + 1} از 3`, `الخطوة ${step + 1} من 3`)}</p>
         </div>
@@ -263,7 +263,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
                 <button key={s.k} type="button" aria-pressed={on} disabled={busy}
                   onClick={() => { setSit(s.k); setErr(''); setKindLocked(false) }}
                   className={`w-full min-h-[72px] p-3.5 rounded-2xl border-2 text-start flex items-center gap-3 transition-all ${on ? 'border-[#D4A543] bg-[#D4A543]/10' : 'border-gray-200 bg-white hover:border-[#D4A543]/60'}`}>
-                  <span className="w-11 h-11 rounded-xl grid place-items-center shrink-0" style={{ background: on ? '#0B2438' : '#EEF2F6', color: on ? '#F5C55B' : '#0B2438' }}><SellerIcon name={s.icon} className="w-5 h-5" /></span>
+                  <span className="w-12 h-12 rounded-full grid place-items-center shrink-0 ring-2" style={{ background: 'radial-gradient(circle at 30% 25%, #164060, #0B2438 60%, #071827)', color: '#F5C55B', boxShadow: on ? '0 0 0 3px rgba(212,165,67,.35), 0 6px 14px rgba(7,24,39,.25)' : '0 4px 10px rgba(7,24,39,.18)', ['--tw-ring-color' as any]: on ? '#D4A543' : 'rgba(212,165,67,.45)' }}><SellerIcon name={s.icon} className="w-[22px] h-[22px]" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[15px] font-extrabold text-navy">{pick(s)}</span>
                     <span className="block text-[12.5px] text-ink-2 mt-0.5 leading-relaxed">{pick(s.sub)}</span>
