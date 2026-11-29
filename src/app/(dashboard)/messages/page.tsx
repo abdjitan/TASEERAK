@@ -46,6 +46,8 @@ function Messages() {
   const router = useRouter()
   const [me, setMe] = useState<any>(null)
   const [role, setRole] = useState('contractor')
+  // owner 2026-11-28: the admin is not a party, so he sees both real names (profiles is readable by admins)
+  const [adminNames, setAdminNames] = useState<Record<string, string>>({})
   const [isMember, setIsMember] = useState(false) // a company team member: chats belong to the owner (UX-126)
   const [vatRegistered, setVatRegistered] = useState(false)
   // a pricing agent quotes from a source shop: his ready reply never claims own stock (round-5 UX-043)
@@ -330,9 +332,20 @@ function Messages() {
   ]
 
   const active = convos.find((c: any) => c.id === activeId)
+  useEffect(() => {
+    if (role !== 'admin' || !convos.length) return
+    const ids = Array.from(new Set(convos.flatMap((c: any) => [c.contractor_id, c.supplier_id]).filter((x: any) => x && !adminNames[x])))
+    if (!ids.length) return
+    createClient().from('profiles').select('id, full_name, company_name_ar').in('id', ids).then(({ data }: any) => {
+      if (!data) return
+      setAdminNames(prev => { const n = { ...prev }; for (const p of data) n[p.id] = p.company_name_ar || p.full_name || ''; return n })
+    })
+  }, [role, convos])
   const iAmBuyer = (c: any) => c?.contractor_id === me
   // The contractor's name is masked (profiles_public) for suppliers, so say "مشتري" rather than a blank.
-  const counterpart = (c: any) => iAmBuyer(c) ? (c?.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')) : (c?.contractor?.company_name_ar || L('Buyer', 'خریدار', 'مشتري'))
+  const counterpart = (c: any) => role === 'admin'
+    ? `${adminNames[c?.contractor_id] || L('Buyer', 'خریدار', 'مشتري')} ⇄ ${adminNames[c?.supplier_id] || c?.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')}`
+    : iAmBuyer(c) ? (c?.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')) : (c?.contractor?.company_name_ar || L('Buyer', 'خریدار', 'مشتري'))
   const ctx = (c: any) => (c?.rfq ? rfqDisplayName(c.rfq, locale) : '')
   const rfqHref = (c: any) => !c?.rfq_id ? '' : iAmBuyer(c) ? `/contractor/rfq/${c.rfq_id}` : `/supplier/dashboard/rfq/${c.rfq_id}`
   // unread first, then the latest
@@ -527,6 +540,7 @@ function Messages() {
                     {/* my messages on the right in every language (round-7 UX-199) */}
                     <div className={`flex ${mine === (dir === 'rtl') ? 'justify-start' : 'justify-end'}`}>
                       <div className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${mine ? 'text-white' : 'bg-white border border-gray-100 text-gray-800'}`} style={mine ? { background: m._status === 'failed' ? '#B42318' : '#0B2438' } : {}}>
+                        {role === 'admin' && !mine && <div className="text-[11px] font-bold text-[#8F6820] mb-0.5" dir="auto">{adminNames[m.sender_id] || (m.sender_id === active?.contractor_id ? L('Buyer', 'خریدار', 'مشتري') : L('Supplier', 'سپلائر', 'مورد'))}</div>}
                         <div className="whitespace-pre-wrap break-words">{mine ? m.body : <AutoTr text={m.body} locale={locale} />}</div>
                         <div className={`text-xs mt-1 ${mine ? 'text-white/80' : 'text-gray-500'}`}>
                           {m._status === 'pending' ? `${L('Sending…', 'بھیجا جا رہا ہے…', 'جارٍ الإرسال…')}`
