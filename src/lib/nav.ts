@@ -26,6 +26,7 @@ export function getNav(role: string | undefined, locale: string, active: string,
     const sec = L('Admin', 'ایڈمن', 'الإدارة')
     items = [
       { href: '/admin', icon: '🛡️', label: L('Dashboard', 'ڈیش بورڈ', 'لوحة الإدارة'), section: sec, mobile: 1 },
+      { href: '/admin/accounts', icon: '👥', label: L('Accounts', 'اکاؤنٹس', 'الحسابات'), section: sec },
       { href: '/admin/overview', icon: createElement(Glyph, { e: '📊' }), label: L('Owner dashboard', 'مالک ڈیش بورڈ', 'لوحة المالك'), section: sec },
       { href: '/admin/report', icon: createElement(Glyph, { e: '📄' }), label: L('Performance report', 'کارکردگی رپورٹ', 'تقرير الأداء'), section: sec },
       { href: '/admin/discover', icon: '🔍', label: L('Discover suppliers', 'سپلائرز تلاش', 'اكتشاف موردين'), section: sec, mobile: 2 },

@@ -20,6 +20,28 @@ import { countryAr, outsideSaudi } from '@/lib/countries'
 const RFQ_STATUS: Record<string, string> = { open: 'مفتوح', closed: 'مغلق', awarded: 'تمّ اختيار العرض', cancelled: '✕ ملغي', expired: 'منتهي' }
 const OFFER_STATUS: Record<string, string> = { pending: 'بانتظار', submitted: 'مُقدّم', accepted: '✓ مقبول', rejected: '✕ مرفوض', withdrawn: '↩ مسحوب' }
 
+// The request's real state, read from rfqs.status + expires_at: an offer stays «pending» in the DB after its
+// request expired or was cancelled (owner 2026-11-29). Display only, no status is changed.
+const pastDeadline = (r: any) => !!r?.expires_at && new Date(r.expires_at).getTime() < Date.now()
+function rfqStateLabel(r: any): string {
+  if (!r) return '—'
+  if (r.status === 'expired') return 'انتهى الطلب دون اختيار'
+  if (r.status === 'cancelled') return 'أُلغي الطلب'
+  if (r.status === 'closed') return 'مغلق'
+  if (r.status === 'draft') return 'مسودة'
+  if (r.status === 'open') return pastDeadline(r) ? 'انتهى التسعير، بانتظار اختيار المشتري' : 'مفتوح للتسعير'
+  return RFQ_STATUS[r.status] || r.status
+}
+function offerStateLabel(o: any): string {
+  if (o.status === 'accepted' || o.status === 'rejected' || o.status === 'withdrawn') return OFFER_STATUS[o.status]
+  const r = o.rfqs
+  if (r?.status === 'expired') return 'انتهى الطلب دون اختيار'
+  if (r?.status === 'cancelled') return 'أُلغي الطلب'
+  if (r?.status === 'closed') return 'لم يُختر'
+  if (r?.status === 'open' && pastDeadline(r)) return 'انتهى التسعير، بانتظار اختيار المشتري'
+  return OFFER_STATUS[o.status] || o.status
+}
+
 export default function AdminUserDetail() {
   const params = useParams()
   const id = params?.id as string
@@ -31,6 +53,8 @@ export default function AdminUserDetail() {
   const [rfqs, setRfqs] = useState<any[]>([])
   const [projects, setProjects] = useState<any[]>([])
   const [myOffers, setMyOffers] = useState<any[]>([])
+  const [convs, setConvs] = useState<any[]>([])
+  const [convNames, setConvNames] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState('')
   const [rejecting, setRejecting] = useState(false)
@@ -58,11 +82,23 @@ export default function AdminUserDetail() {
     const c = supabase || createClient()
     const { data: prof } = await c.from('profiles').select('*').eq('id', id).single()
     setP(prof)
-    // email/auth info via privileged function
-    try {
-      const { data: ed } = await c.functions.invoke('admin', { body: { action: 'list_emails' } })
-      if (ed?.emails?.[id]) setAuthInfo(ed.emails[id])
-    } catch {}
+    // sign-in facts (e-mail, phone, confirmations, last sign-in) via the admin RPC (migration 307)
+    const { data: au } = await c.rpc('admin_account_auth', { p_user: id })
+    setAuthInfo(Array.isArray(au) ? au[0] || null : au || null)
+    // this account's conversations (the admin reads them through RLS: is_admin())
+    const { data: cv } = await c.from('conversations')
+      .select('id, contractor_id, supplier_id, rfq_id, last_message, last_message_at, created_at')
+      .or(`contractor_id.eq.${id},supplier_id.eq.${id}`)
+      .order('last_message_at', { ascending: false, nullsFirst: false }).limit(200)
+    const list: any[] = cv || []
+    setConvs(list)
+    const others = Array.from(new Set(list.map((x: any) => (x.contractor_id === id ? x.supplier_id : x.contractor_id)).filter(Boolean)))
+    if (others.length) {
+      const { data: op } = await c.from('profiles').select('id, company_name_ar, full_name, company_name_en').in('id', others)
+      const m: Record<string, string> = {}
+      for (const o of (op || []) as any[]) m[o.id] = o.company_name_ar || o.full_name || o.company_name_en || '—'
+      setConvNames(m)
+    } else setConvNames({})
     // activity
     if (prof?.role === 'contractor') {
       const [{ data: rf }, { data: pr }] = await Promise.all([
@@ -71,7 +107,7 @@ export default function AdminUserDetail() {
       ])
       setRfqs(rf || []); setProjects(pr || [])
     } else if (prof?.role === 'supplier') {
-      const { data: of } = await c.from('offers').select('*, rfqs(product_name, sector, region)').eq('supplier_id', id).order('created_at', { ascending: false })
+      const { data: of } = await c.from('offers').select('*, rfqs(product_name, sector, region, status, expires_at, ref_no)').eq('supplier_id', id).order('created_at', { ascending: false })
       setMyOffers(of || [])
     }
   }
@@ -204,7 +240,7 @@ export default function AdminUserDetail() {
             <div className="flex items-center gap-2 flex-wrap justify-end">
               {p.role !== 'contractor' && !isVerified && <button onClick={() => setStatus('verified')} disabled={busy === 'verified'} className="text-xs px-4 py-2 rounded-xl font-semibold text-white disabled:opacity-50" style={{ background: '#0F6E56' }}>{busy === 'verified' ? '...' : '✓ موافقة'}</button>}
               {p.role !== 'contractor' && p.verification_status !== 'rejected' && <button onClick={() => setRejecting(!rejecting)} className="text-xs px-4 py-2 rounded-xl font-semibold text-white bg-red-500 hover:bg-red-600">✕ رفض</button>}
-              <Link href={`/admin/users/${id}/support`} className="text-xs px-3 py-2 rounded-xl border font-semibold hover:bg-amber-50" style={{ borderColor: '#D4A543', color: '#8F6820' }}><Glyph e="👁" /> عرض الحساب للدعم</Link>
+              <Link href={`/admin/users/${id}/support`} className="text-sm px-4 py-2.5 rounded-xl font-bold shadow-sm hover:shadow-md" style={{ background: '#D4A543', color: '#071827' }}><Glyph e="👁" /> افتح الحساب كما يراه</Link>
               <button onClick={() => setShowPw(!showPw)} className="text-xs px-3 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50"><Glyph e="🔑" /> كلمة المرور</button>
               {active
                 ? <button onClick={() => setModerating(!moderating)} className="text-xs px-3 py-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50">إيقاف / إلغاء الحساب</button>
@@ -293,8 +329,13 @@ export default function AdminUserDetail() {
           </Section>
 
           <Section title="التواصل والحساب" icon={<Glyph e="✉" />}>
-            <Field label="البريد الإلكتروني">{authInfo?.email ? <span dir="ltr">{authInfo.email}{authInfo.email_confirmed ? ' ✓' : ' (غير مؤكد)'}</span> : '—'}</Field>
-            <Field label="رقم الجوال">{p.phone}</Field>
+            <Field label="البريد الإلكتروني">{authInfo?.email
+              ? <><a href={'mailto:' + authInfo.email} dir="ltr" className="text-[#8F6820] hover:underline">{authInfo.email}</a> <span className="text-xs text-gray-500">{authInfo.email_confirmed_at ? '(مؤكد ' + dt(authInfo.email_confirmed_at) + ')' : '(غير مؤكد)'}</span></>
+              : authInfo?.placeholder_email ? <span className="text-gray-500">لا يوجد بريد (سُجّل بالجوال)</span> : '—'}</Field>
+            <Field label="رقم الجوال (الملف)">{p.phone ? <><a href={'tel:' + String(p.phone).replace(/[^\d+]/g, '')} dir="ltr" className="text-[#0B2438] hover:underline">{p.phone}</a>{p.phone_verified_at ? <span className="text-xs text-gray-500"> (موثّق {dt(p.phone_verified_at)})</span> : null}</> : null}</Field>
+            {authInfo?.phone && <Field label="رقم الجوال (الدخول)"><a href={'tel:+' + String(authInfo.phone).replace(/\D/g, '')} dir="ltr" className="text-[#0B2438] hover:underline">{authInfo.phone}</a><span className="text-xs text-gray-500">{authInfo.phone_confirmed_at ? ' (مؤكد ' + dt(authInfo.phone_confirmed_at) + ')' : ' (غير مؤكد)'}</span></Field>}
+            {p.contact_phone && p.contact_phone !== p.phone && <Field label="جوال التواصل"><a href={'tel:' + String(p.contact_phone).replace(/[^\d+]/g, '')} dir="ltr" className="text-[#0B2438] hover:underline">{p.contact_phone}</a></Field>}
+            <Field label="طرق الدخول">{Array.isArray(authInfo?.providers) && authInfo.providers.length ? authInfo.providers.join('، ') : null}</Field>
             <Field label="آخر دخول">{dtt(authInfo?.last_sign_in_at)}</Field>
             <Field label="تاريخ التسجيل">{dtt(p.created_at)}</Field>
             <Field label="آخر تحديث">{dtt(p.updated_at)}</Field>
@@ -394,7 +435,9 @@ export default function AdminUserDetail() {
                     <div key={r.id} className="flex items-center justify-between gap-2 text-xs bg-[#f4f6f9] rounded-lg p-2.5 flex-wrap">
                       <span className="font-semibold" style={{ color: '#0B2438' }}>{r.product_name}</span>
                       <span className="text-gray-500">{r.quantity} {r.unit}</span>
-                      <span className="badge text-xs badge-gray">{RFQ_STATUS[r.status] || r.status}</span>
+                      {r.ref_no && <span className="text-gray-500 font-mono" dir="ltr">RFQ-{r.ref_no}</span>}
+                      <span className="badge text-xs badge-gray">{rfqStateLabel(r)}</span>
+                      <span className="text-gray-500">ينتهي التسعير: {dtt(r.expires_at)}</span>
                       <span className="text-warn-text">{r.offer_count || 0} عرض</span>
                       <span className="text-gray-400">{dt(r.created_at)}</span>
                     </div>
@@ -418,7 +461,9 @@ export default function AdminUserDetail() {
                       <span className="font-semibold" style={{ color: '#0B2438' }}>{o.rfqs?.product_name || 'طلب'}</span>
                       <span className="text-emerald-700 font-bold">{sar(o.total_price)}</span>
                       {o.delivery_days != null && <span className="text-gray-500"><Glyph e="⏱" /> {o.delivery_days} يوم</span>}
-                      <span className="badge text-xs badge-gray">{OFFER_STATUS[o.status] || o.status}</span>
+                      {o.rfqs?.ref_no && <span className="text-gray-500 font-mono" dir="ltr">RFQ-{o.rfqs.ref_no}</span>}
+                      <span className="badge text-xs badge-gray">{offerStateLabel(o)}</span>
+                      <span className="text-gray-500">ينتهي التسعير: {dtt(o.rfqs?.expires_at)}</span>
                       <span className="text-gray-400">{dt(o.created_at)}</span>
                     </div>
                   ))}
@@ -426,6 +471,30 @@ export default function AdminUserDetail() {
               )}
             </Section>
           ) : null}
+        </div>
+
+        {/* This account's conversations with buyers / suppliers (owner 2026-11-29: full access) */}
+        <div className="mt-5">
+          <Section title={`محادثاته (${convs.length})`} icon={<Glyph e="💬" />}>
+            {convs.length === 0 ? <div className="text-sm text-gray-400 py-2">لا توجد محادثات</div> : (
+              <div className="space-y-2">
+                {convs.map((cv: any) => {
+                  const other = cv.contractor_id === id ? cv.supplier_id : cv.contractor_id
+                  return (
+                    <div key={cv.id} className="flex items-center justify-between gap-2 text-xs bg-[#f4f6f9] rounded-lg p-2.5 flex-wrap">
+                      <span className="font-semibold" style={{ color: '#0B2438' }}>
+                        {cv.contractor_id === id ? 'مع المورد: ' : 'مع المشتري: '}
+                        {other ? <Link href={`/admin/users/${other}`} className="hover:underline">{convNames[other] || '—'}</Link> : '—'}
+                      </span>
+                      <span className="text-gray-500 truncate max-w-[16rem]">{cv.last_message || ''}</span>
+                      <span className="text-gray-400">{dtt(cv.last_message_at || cv.created_at)}</span>
+                      <Link href={`/messages?c=${cv.id}`} className="font-bold text-[#8F6820] hover:underline">فتح المحادثة</Link>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </Section>
         </div>
 
         {/* Support / internal messaging with this user */}

@@ -523,7 +523,7 @@ export default function AdminPanel() {
   const filteredProjects = projects.filter((p: any) => !search || p.title?.includes(search) || nameOf(p.contractor_id)?.includes(search))
 
   const filtered = users.filter((u: any) => {
-    const matchSearch = !search || u.company_name_ar?.includes(search) || u.phone?.includes(search) || emails[u.id]?.email?.includes(search)
+    const matchSearch = !search || u.company_name_ar?.includes(search) || u.phone?.includes(search) || emails[u.id]?.email?.toLowerCase().includes(search.trim().toLowerCase())
     const matchRole = !roleFilter || u.role === roleFilter
     if (!matchSearch || !matchRole) return false
     if (tab === 'pending') return u.verification_status === 'pending' && u.role !== 'contractor'
@@ -618,7 +618,11 @@ export default function AdminPanel() {
               <button onClick={exportCSV} className="text-xs px-3 py-2 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 whitespace-nowrap transition-all">تصدير CSV</button>
             )}
             <input value={search} onChange={(e: any) => setSearch(e.target.value)}
-              className="input-field w-full sm:max-w-xs text-sm" placeholder={tab === 'rfqs' ? 'بحث برقم الطلب (RFQ-2688) أو الاسم أو المدينة' : 'بحث بالاسم أو الجوال'} />
+              className="input-field w-full sm:max-w-xs text-sm" placeholder={tab === 'rfqs' ? 'بحث برقم الطلب (RFQ-2688) أو الاسم أو المدينة' : 'بحث بالاسم أو الجوال أو البريد'} />
+            {tab !== 'rfqs' && tab !== 'materials' && (
+              <Link href={search.trim() ? `/admin/accounts?q=${encodeURIComponent(search.trim())}` : '/admin/accounts'}
+                className="text-xs px-3 py-2 rounded-xl font-semibold whitespace-nowrap border border-[#D4A543] text-[#8F6820] hover:bg-amber-50">بحث متقدم في الحسابات</Link>
+            )}
           </div>
         </div>
 
