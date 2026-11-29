@@ -216,6 +216,9 @@ export default function AdminUserDetail() {
   return (
     <AppShell title="تفاصيل المستخدم" nav={getNav('admin', 'ar', '/admin')} dir="rtl">
       <div className="max-w-5xl mx-auto">
+        {/* owner 2026-11-29: a way back to where the admin came from (or the accounts list) */}
+        <button type="button" onClick={() => { if (typeof window !== 'undefined' && window.history.length > 1) window.history.back(); else window.location.href = '/admin/accounts' }}
+          className="mb-3 inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-gray-200 bg-white text-sm font-bold text-[#0B2438] hover:border-[#D4A543]"><span aria-hidden>→</span> رجوع</button>
         {msg && <div role={msgIsErr ? 'alert' : 'status'} className={`mb-4 border text-sm rounded-xl p-3 ${msgIsErr ? 'bg-red-50 border-red-200 text-red-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`}>{msg}</div>}
 
         {/* Header */}
