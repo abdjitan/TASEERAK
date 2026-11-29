@@ -277,16 +277,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
                 </button>
               )
             })}
-            {/* an employee: the owner invites him to the shop's account; or he opens a shop account now */}
-            {sit === 'employee' && (
-              <div className="rounded-2xl border border-[#0B2438]/15 bg-[#0B2438]/5 p-4 text-[13.5px] text-navy leading-relaxed space-y-2" role="status">
-                <p className="font-bold">{L('Is the shop owner on Taseerak?', 'کیا دکان کا مالک تسعیرک پر ہے؟', 'هل صاحب المحل مسجّل في تسعيرك؟')}</p>
-                <p>{L('Ask him to invite you from «Team» in his account, then open the invitation link with this mobile number: you will price requests in the shop’s name.', 'اس سے کہیں کہ اپنے اکاؤنٹ میں «ٹیم» سے آپ کو دعوت بھیجے، پھر دعوتی لنک اسی موبائل نمبر سے کھولیں: آپ دکان کے نام پر قیمتیں دیں گے۔', 'اطلب منه أن يدعوك من «فريق العمل» في حسابه، ثم افتح رابط الدعوة برقم جوالك هذا، فتسعّر الطلبات باسم المحل.')}</p>
-                <p>{L('Not registered yet? Continue now as a shop; the commercial registration can be added later.', 'ابھی رجسٹرڈ نہیں؟ ابھی دکان کے طور پر جاری رکھیں؛ تجارتی رجسٹریشن بعد میں شامل ہو سکتا ہے۔', 'لم يسجّل بعد؟ تابع الآن كمحل، ويمكن إضافة السجل التجاري لاحقاً.')}</p>
-                {/* #16: accept_company_invite refuses an account that already has offers or requests */}
-                <p className="font-bold text-[#8F6820]">{L('Note: once you send offers from this account, it can no longer join the shop’s team. If the owner will invite you soon, wait for his invitation before pricing.', 'نوٹ: اس اکاؤنٹ سے آفرز بھیجنے کے بعد یہ دکان کی ٹیم میں شامل نہیں ہو سکے گا۔ اگر مالک جلد دعوت دے گا تو قیمت دینے سے پہلے اس کی دعوت کا انتظار کریں۔', 'تنبيه: إذا أرسلت عروضاً من هذا الحساب فلن يمكن ضمّه إلى فريق المحل لاحقاً. وإن كان صاحب المحل سيدعوك قريباً فانتظر دعوته قبل أن تسعّر.')}</p>
-              </div>
-            )}
+
             {/* #1: the activity in one tap under «لدي محل أو شركة»; nothing is rewritten unless he taps another one */}
             {sit === 'shop' && (
               <div className="pt-1">

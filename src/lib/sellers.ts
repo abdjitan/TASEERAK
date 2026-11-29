@@ -122,8 +122,7 @@ export const SELLER_SITUATIONS: { k: SellerSituation; icon: string; ar: string; 
   // the difference that changes the rules is shop/company vs agent; the shop card offers the activity in one tap
   { k: 'shop', icon: 'store', ar: 'لدي محل أو شركة', en: 'I have a shop or a company', ur: 'میری دکان یا کمپنی ہے',
     sub: { ar: 'محل أدوات صحية أو كهرباء أو دهانات أو مواد بناء، أو شركة أو وكيل أو مصنع', en: 'A plumbing, electrical, paint or building-materials shop, or a company, agent or factory', ur: 'سینیٹری، بجلی، پینٹ یا تعمیراتی سامان کی دکان، یا کمپنی، ایجنٹ یا فیکٹری' } },
-  { k: 'employee', icon: 'user', ar: 'أعمل في محل', en: 'I work in a shop', ur: 'میں کسی دکان میں کام کرتا ہوں',
-    sub: { ar: 'موظف مبيعات أو مسؤول في محل أو شركة', en: 'A salesperson or manager in a shop or company', ur: 'کسی دکان یا کمپنی میں سیلز یا منیجر' } },
+  // owner 2026-11-29: no «أعمل في محل» choice — an employee joins through the owner's team invitation link
   { k: 'agent', icon: 'handshake', ar: 'ليس لدي محل، أجلب الأسعار من السوق', en: 'No shop: I bring prices from the market', ur: 'دکان نہیں: میں مارکیٹ سے قیمتیں لاتا ہوں',
     sub: { ar: 'وسيط تسعير: تتم الصفقة بفاتورة المحل باسم المشتري', en: 'A pricing agent: the deal is done with the shop’s invoice in the buyer’s name', ur: 'قیمت ایجنٹ: سودا دکان کی خریدار کے نام انوائس سے ہوتا ہے' } },
 ]
