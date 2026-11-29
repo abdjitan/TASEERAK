@@ -480,9 +480,12 @@ export default function DealProtection({
           )}
         </div>
       )}
-      {deliverOverdue && !pickup && (
+      {deliverOverdue && (!pickup || isSupplier) && (
         <div className="mb-4 rounded-xl bg-warn-bg border border-warn-border text-warn-text text-xs font-semibold px-3 py-2 leading-relaxed">
-          <Glyph e="⏰" /> {isSupplier
+          <Glyph e="⏰" /> {isSupplier && pickup
+            // a pickup deal: the seller is late getting the order ready, not delivering it (mobile parity)
+            ? (observer ? L('The agreed date to have the order ready for pickup has passed; the account owner follows it up.', 'آرڈر وصولی کے لیے تیار کرنے کی طے شدہ تاریخ گزر گئی؛ اکاؤنٹ کا مالک اسے دیکھ رہا ہے۔', 'تجاوز موعد تجهيز الطلب للاستلام المتّفق عليه، ويتابعه صاحب الحساب.') : L('You are past the date you committed to have the order ready for pickup. Please confirm the order is ready or contact the buyer.', 'آپ آرڈر وصولی کے لیے تیار کرنے کی طے کردہ تاریخ سے لیٹ ہیں۔ براہ کرم آرڈر تیار ہونے کی تصدیق کریں یا خریدار سے رابطہ کریں۔', 'تأخّر تجهيز الطلب للاستلام عن الموعد الذي التزمتَ به. يُرجى تأكيد تجهيز الطلب أو التواصل مع المشتري.'))
+            : isSupplier
             ? (observer ? L('The agreed delivery date has passed; the account owner follows it up.', 'طے شدہ ڈیلیوری کی تاریخ گزر گئی؛ اکاؤنٹ کا مالک اسے دیکھ رہا ہے۔', 'تجاوز موعد التوصيل المتّفق عليه، ويتابعه صاحب الحساب.') : L('You are past the agreed delivery date. Please confirm delivery or contact the buyer.', 'آپ طے شدہ ڈیلیوری کی تاریخ سے لیٹ ہیں۔ براہ کرم ڈیلیوری کنفرم کریں یا خریدار سے رابطہ کریں۔', 'تأخّرت عن موعد التوصيل المتّفق عليه. يُرجى تأكيد التسليم أو التواصل مع المشتري.'))
             : L('The supplier is past the agreed delivery date. Follow up with them, or report a problem below.', 'سپلائر طے شدہ ڈیلیوری کی تاریخ سے لیٹ ہے۔ اس سے رابطہ کریں یا نیچے مسئلہ بتائیں۔', 'تأخّر المورد عن موعد التوصيل المتّفق عليه. تابع معه، أو أبلغ عن مشكلة أدناه.')}
         </div>

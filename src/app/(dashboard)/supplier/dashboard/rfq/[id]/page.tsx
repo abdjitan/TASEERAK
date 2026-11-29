@@ -1885,14 +1885,26 @@ export default function SupplierRFQPage() {
                 <p className="text-[13px] font-semibold text-gray-600 mt-2 leading-relaxed">{memberDealsNote(locale)}</p>
               ) : (
                 <div className="mt-3">
-                  <p className="text-[13px] font-semibold text-gray-700 mb-2">{advanceDue
+                  <p className="text-[13px] font-semibold text-gray-700 mb-2">{rfq?.delivery_required === false && (advanceDue || existingOffer.supplier_delivered_at || existingOffer.invoice_url || existingOffer.supplier_invoice_url)
+                    // a pickup deal: the seller gets the order ready, the buyer collects it (mobile parity)
+                    ? (advanceDue
+                      ? L('Waiting for the buyer’s advance payment. You can upload your invoice now, and have the order ready for pickup after you receive the payment.', 'خریدار کی پیشگی ادائیگی کا انتظار ہے۔ آپ ابھی اپنی انوائس اپ لوڈ کر سکتے ہیں، اور ادائیگی ملنے کے بعد آرڈر وصولی کے لیے تیار کریں۔', 'بانتظار دفعة المشتري المقدّمة. يمكنك رفع فاتورتك الآن، وجهّز الطلب للاستلام بعد استلام الدفعة.')
+                      : existingOffer.supplier_delivered_at
+                      ? L('Order ready confirmed. Follow the buyer’s pickup and the payment in the deal.', 'آرڈر تیار ہونے کی تصدیق ہو گئی۔ خریدار کی وصولی اور ادائیگی سودے میں دیکھیں۔', 'تمّ تأكيد تجهيز الطلب. تابِع استلام المشتري والدفع في الصفقة.')
+                      : L('You uploaded the invoice — confirm the order once it is ready for pickup.', 'آپ نے انوائس اپ لوڈ کر دی، آرڈر وصولی کے لیے تیار ہونے پر تصدیق کریں۔', 'رفعتَ الفاتورة، أكّد تجهيز الطلب عندما يصبح جاهزاً للاستلام.'))
+                    : advanceDue
                     ? L('Waiting for the buyer’s advance payment. You can upload your invoice now, and deliver the goods after you receive the payment.', 'خریدار کی پیشگی ادائیگی کا انتظار ہے۔ آپ ابھی اپنی انوائس اپ لوڈ کر سکتے ہیں، اور ادائیگی ملنے کے بعد سامان پہنچائیں۔', 'بانتظار دفعة المشتري المقدّمة. يمكنك رفع فاتورتك الآن، وسلّم البضاعة بعد استلام الدفعة.')
                     : existingOffer.supplier_delivered_at
                     ? L('Delivery confirmed. Follow the receipt and payment in the deal.', 'ڈیلیوری کی تصدیق ہو گئی۔ وصولی اور ادائیگی سودے میں دیکھیں۔', 'تمّ تأكيد التسليم. تابِع الاستلام والدفع في الصفقة.')
                     : (existingOffer.invoice_url || existingOffer.supplier_invoice_url)
                       ? L('You uploaded the invoice — confirm the delivery once you deliver the goods.', 'آپ نے انوائس اپ لوڈ کر دی، مال پہنچانے پر ڈیلیوری کی تصدیق کریں۔', 'رفعتَ الفاتورة، أكّد التسليم عند إيصال البضاعة.')
+                      : rfq?.delivery_required === false
+                        // a pickup deal: the seller gets the order ready, the buyer collects it (mobile parity)
+                        ? (isIndependent
+                          ? L('Next step: ask the source shop for an invoice in the buyer\'s name at your offer price, then upload it in the invoice step and confirm the order is ready for pickup.', 'اگلا قدم: ماخذ دکان سے خریدار کے نام اور آپ کی آفر کی قیمت پر انوائس لیں، پھر اسے انوائس کے مرحلے میں اپ لوڈ کریں اور آرڈر وصولی کے لیے تیار ہونے کی تصدیق کریں۔', 'الخطوة التالية: اطلب من المحل المصدر فاتورة باسم المشتري وبسعر عرضك، ثم ارفعها في خطوة الفاتورة وأكّد تجهيز الطلب للاستلام.')
+                          : L('Next step: upload the invoice, then confirm the order is ready for pickup.', 'اگلا قدم: انوائس اپ لوڈ کریں، پھر آرڈر وصولی کے لیے تیار ہونے کی تصدیق کریں۔', 'الخطوة التالية: ارفع الفاتورة، ثم أكّد تجهيز الطلب للاستلام.'))
                       : isIndependent
-                        ? L('Next step: ask the source shop for an invoice in the buyer\'s name at your offer price, then upload it in the invoice step and confirm the delivery.', 'اگلا قدم: ماخذ دکان سے خریدار کے نام اور آپ کی آفر کی قیمت پر انوائس لیں، پھر اسے انوائس کے مرحلے میں اپ لوڈ کریں اور ڈیلیوری کی تصدیق کریں۔', 'الخطوة التالية: اطلب من المحل المصدر فاتورة باسم المشتري وبسعر عرضك، ثم ارفعها في خطوة الفاتورة وأكّد التسليم.')
+                        ? L('Next step: ask the source shop for an invoice in the buyer\'s name at your offer price, then upload it in the invoice step and confirm the delivery.','اگلا قدم: ماخذ دکان سے خریدار کے نام اور آپ کی آفر کی قیمت پر انوائس لیں، پھر اسے انوائس کے مرحلے میں اپ لوڈ کریں اور ڈیلیوری کی تصدیق کریں۔', 'الخطوة التالية: اطلب من المحل المصدر فاتورة باسم المشتري وبسعر عرضك، ثم ارفعها في خطوة الفاتورة وأكّد التسليم.')
                         : L('Next step: upload your invoice in the invoice step first, then confirm the delivery.', 'اگلا قدم: پہلے انوائس کے مرحلے میں اپنی انوائس اپ لوڈ کریں، پھر ڈیلیوری کی تصدیق کریں۔', 'الخطوة التالية: ارفع فاتورتك في خطوة الفاتورة أولاً، ثم أكّد التسليم.')}</p>
                   <a href="#deal" className="inline-flex items-center justify-center gap-1 min-h-[44px] px-6 rounded-xl font-extrabold text-[#071827]" style={{ background: 'linear-gradient(135deg,#F5C55B,#D4A543)' }}>
                     {L('Open the deal', 'سودا کھولیں', 'افتح الصفقة')} <span aria-hidden="true">{FWD}</span>
@@ -2014,12 +2026,19 @@ export default function SupplierRFQPage() {
                     ...(Array.isArray(asked?.attachments) ? asked.attachments : []),
                   ]
                   const hasAsked = !!(asked?.specification || asked?.photo_url || askedFiles.length || it.specification)
+                  // #4: the quantity is in the buyer's unit; my own unit is price_unit (older offers wrote it into unit,
+                  // so compare with the request line), shown as «price per <my unit>», never multiplied
+                  const reqUnit = String(asked?.unit || it.unit || '')
+                  const myUnit = String(it.price_unit || (it.unit && it.unit !== reqUnit ? it.unit : '') || '')
+                  const perMine = !!myUnit && myUnit !== reqUnit && Number(it.unit_price) > 0
                   return (
                   <div key={idx} className={`border-t border-gray-100 ${won === false ? 'opacity-60' : ''}`}>
                   <div className="px-3 py-2.5 flex items-center justify-between gap-3">
                     <span className="text-sm text-gray-800 font-medium min-w-0">
                       <AutoTr text={getProductLabel(it.product_name, locale)} locale={locale} />
-                      <span className="text-gray-500 text-[12px] font-normal"> ({(Number(it.quantity) || 0).toLocaleString('en-US')} {getUnitLabel(it.unit, locale)}{it.delivery_days ? ` · ${L(`delivery within ${daysText(it.delivery_days, 'en')}`, `${daysText(it.delivery_days, 'ur')} میں ڈیلیوری`, `التوصيل خلال ${daysText(it.delivery_days, 'ar', 'obl')}`)}` : ''})</span>
+                      <span className="text-gray-500 text-[12px] font-normal"> ({(Number(it.quantity) || 0).toLocaleString('en-US')} {getUnitLabel(reqUnit, locale)}{perMine ? ` · ${L(`${(Number(it.unit_price) || 0).toLocaleString('en-US')} ${SAR} per ${getUnitLabel(myUnit, 'en')}`, `${(Number(it.unit_price) || 0).toLocaleString('en-US')} ${SAR} فی ${getUnitLabel(myUnit, 'ur')}`, `${(Number(it.unit_price) || 0).toLocaleString('en-US')} ${SAR} لكل ${getUnitLabel(myUnit, 'ar')}`)}` : ''}{it.delivery_days ? ` · ${rfq?.delivery_required === false
+                        ? L(`ready for pickup within ${daysText(it.delivery_days, 'en')}`, `${daysText(it.delivery_days, 'ur')} میں وصولی کے لیے تیار`, `جاهز للاستلام خلال ${daysText(it.delivery_days, 'ar', 'obl')}`)
+                        : L(`delivery within ${daysText(it.delivery_days, 'en')}`, `${daysText(it.delivery_days, 'ur')} میں ڈیلیوری`, `التوصيل خلال ${daysText(it.delivery_days, 'ar', 'obl')}`)}` : ''})</span>
                     </span>
                     <span className="flex flex-wrap justify-end items-center gap-2 shrink-0">
                       {won === true && <span className="inline-flex items-center gap-1 text-[12px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700"><Check className="w-3.5 h-3.5" aria-hidden />{L('Chosen', 'منتخب', 'اختيرت')}</span>}
