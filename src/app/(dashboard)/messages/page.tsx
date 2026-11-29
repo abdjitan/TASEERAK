@@ -476,7 +476,14 @@ function Messages() {
               <div className="px-2 py-1.5 border-b border-gray-100 flex items-center gap-1">
                 <button onClick={() => openConvo('')} aria-label={L('Back to conversations', 'گفتگو کی فہرست پر واپس', 'رجوع إلى المحادثات')} className="lg:hidden min-w-[44px] min-h-[44px] grid place-items-center rounded-lg hover:bg-gray-100">{BACK}</button>
                 <div className="min-w-0 ps-1">
-                  <div className="font-bold text-sm truncate" style={{ color: '#0B2438' }}>{counterpart(active)}</div>
+                  {role === 'admin' && active ? (
+                    // owner 2026-11-29: the admin opens either party's full profile from the thread
+                    <div className="font-bold text-sm truncate flex flex-wrap items-center gap-x-1.5" style={{ color: '#0B2438' }}>
+                      <Link href={`/admin/users/${active.contractor_id}`} className="underline decoration-[#D4A543] underline-offset-2 hover:text-[#8F6820]">{adminNames[active.contractor_id] || L('Buyer', 'خریدار', 'مشتري')}</Link>
+                      <span aria-hidden>⇄</span>
+                      <Link href={`/admin/users/${active.supplier_id}`} className="underline decoration-[#D4A543] underline-offset-2 hover:text-[#8F6820]">{adminNames[active.supplier_id] || active?.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')}</Link>
+                    </div>
+                  ) : <div className="font-bold text-sm truncate" style={{ color: '#0B2438' }}>{counterpart(active)}</div>}
                   {ctx(active) && (rfqHref(active)
                     ? <Link href={rfqHref(active)} className="flex items-center gap-1 min-h-[44px] -my-2.5 text-xs text-[#8F6820] truncate hover:underline" dir="auto"><Glyph e="📦" /> {ctx(active)} · <span className="font-bold">{L('View request', 'درخواست دیکھیں', 'عرض الطلب')}</span></Link>
                     : <div className="text-xs text-gray-500 truncate"><Glyph e="📦" /> {ctx(active)}</div>)}
@@ -540,7 +547,7 @@ function Messages() {
                     {/* my messages on the right in every language (round-7 UX-199) */}
                     <div className={`flex ${mine === (dir === 'rtl') ? 'justify-start' : 'justify-end'}`}>
                       <div className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${mine ? 'text-white' : 'bg-white border border-gray-100 text-gray-800'}`} style={mine ? { background: m._status === 'failed' ? '#B42318' : '#0B2438' } : {}}>
-                        {role === 'admin' && !mine && <div className="text-[11px] font-bold text-[#8F6820] mb-0.5" dir="auto">{adminNames[m.sender_id] || (m.sender_id === active?.contractor_id ? L('Buyer', 'خریدار', 'مشتري') : L('Supplier', 'سپلائر', 'مورد'))}</div>}
+                        {role === 'admin' && !mine && <Link href={`/admin/users/${m.sender_id}`} className="block text-[11px] font-bold text-[#8F6820] mb-0.5 hover:underline" dir="auto">{adminNames[m.sender_id] || (m.sender_id === active?.contractor_id ? L('Buyer', 'خریدار', 'مشتري') : L('Supplier', 'سپلائر', 'مورد'))}</Link>}
                         <div className="whitespace-pre-wrap break-words">{mine ? m.body : <AutoTr text={m.body} locale={locale} />}</div>
                         <div className={`text-xs mt-1 ${mine ? 'text-white/80' : 'text-gray-500'}`}>
                           {m._status === 'pending' ? `${L('Sending…', 'بھیجا جا رہا ہے…', 'جارٍ الإرسال…')}`
