@@ -114,7 +114,7 @@ export function hasCompanyActivity(providerType: string | null | undefined): boo
   return COMPANY_ACTIVITIES.some(x => x.k === p) || Object.prototype.hasOwnProperty.call(LEGACY_ACTIVITIES, p)
 }
 
-// ── «ما وضعك؟» (seller sign-up wizard, screen 1; owner 2026-11-28, supplier study §3 B) ───────────
+// ── «ما نوع نشاطك التجاري؟» (seller sign-up wizard, screen 1; owner 2026-11-28, supplier study §3 B) ───────────
 // People's words, not account types. Each situation maps to a kind + activity for set_seller_kind.
 // Shared with the mobile app. Owner 2026-11-29: three choices only (no workshop, no online store).
 export type SellerSituation = 'shop' | 'employee' | 'agent'

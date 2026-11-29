@@ -1,7 +1,7 @@
 'use client'
 
 // Seller onboarding as a 3-screen wizard (owner 2026-11-28, supplier study §3 B / P2-B):
-//   1. «ما وضعك؟»  — shop or company (+ its activity in one tap) · works in a shop · pricing agent
+//   1. «ما نوع نشاطك التجاري؟» — shop or company (+ its activity in one tap) · pricing agent
 //                     (→ set_seller_kind, only when the kind or activity really changes)
 //   2. «أين محلك؟» — «استخدم موقعي» fills the city, district and pin in one tap (pin optional for a pricing
 //                     agent: one rule with the seller home, sellerLocationDone in lib/sellers)
@@ -219,7 +219,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
   const legacyName = sit === 'shop' && !coAct && !!providerType && sellerKindOf(providerType) === 'company' && !isChip(providerType)
     ? activityLabel(providerType, locale) : ''
   const titles = [
-    L('What describes you?', 'آپ کی صورتحال کیا ہے؟', 'ما وضعك؟'),
+    L('What type of business do you run?', 'آپ کا کاروبار کس قسم کا ہے؟', 'ما نوع نشاطك التجاري؟'),
     locTitle,
     agent ? L('What do you price?', 'آپ کس چیز کی قیمت دیتے ہیں؟', 'ماذا تسعّر؟') : L('What do you sell?', 'آپ کیا بیچتے ہیں؟', 'ماذا تبيع؟'),
   ]
@@ -281,7 +281,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
             {/* #1: the activity in one tap under «لدي محل أو شركة»; nothing is rewritten unless he taps another one */}
             {sit === 'shop' && (
               <div className="pt-1">
-                <p id="sw-act" className="text-[13px] font-bold text-navy mb-1.5">{L('What is your activity?', 'آپ کی سرگرمی کیا ہے؟', 'ما نشاطك؟')}</p>
+                <p id="sw-act" className="text-[13px] font-bold text-navy mb-1.5">{L('Type of business', 'کاروبار کی قسم', 'نوع المنشأة')}</p>
                 {legacyName && (
                   <p className="text-[12.5px] text-ink-2 mb-1.5">{L(`Saved now: «${legacyName}». Tap another one only to change it.`, `ابھی محفوظ: «${legacyName}»۔ صرف بدلنے کے لیے کوئی اور منتخب کریں۔`, `المحفوظ حالياً: «${legacyName}». اختر غيره فقط إن أردت تغييره.`)}</p>
                 )}
