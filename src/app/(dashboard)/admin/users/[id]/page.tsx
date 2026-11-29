@@ -17,6 +17,16 @@ import AccountModeration from '@/components/admin/AccountModeration'
 import ResetLinkButton from '@/components/admin/ResetLinkButton'
 import { countryAr, outsideSaudi } from '@/lib/countries'
 
+// the privileged admin actions go through /api/admin/action (owner 2026-11-29: the edge function's CORS blocked taseerak.com)
+async function adminAction(body: any): Promise<{ data: any; error: any }> {
+  try {
+    const r = await fetch('/api/admin/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const j = await r.json().catch(() => ({}))
+    return r.ok ? { data: j, error: null } : { data: j, error: { message: j?.error || String(r.status) } }
+  } catch (e: any) { return { data: null, error: { message: e?.message || 'network' } } }
+}
+
+
 const RFQ_STATUS: Record<string, string> = { open: 'مفتوح', closed: 'مغلق', awarded: 'تمّ اختيار العرض', cancelled: '✕ ملغي', expired: 'منتهي' }
 const OFFER_STATUS: Record<string, string> = { pending: 'بانتظار', submitted: 'مُقدّم', accepted: '✓ مقبول', rejected: '✕ مرفوض', withdrawn: '↩ مسحوب' }
 
@@ -144,7 +154,7 @@ export default function AdminUserDetail() {
     if (!(await askConfirm(next ? 'إعادة تفعيل هذا الحساب والسماح له بتسجيل الدخول؟' : 'إيقاف هذا الحساب؟ لن يتمكّن صاحبه من تسجيل الدخول حتى يُعاد تفعيله.', { danger: !next }))) return
     // is_active alone hid the account but did not stop sign-in: also ban/unban in Auth (admin function)
     try {
-      const { data, error } = await createClient().functions.invoke('admin', { body: { action: 'set_banned', userId: id, banned: !next } })
+      const { data, error } = await adminAction({ action: 'set_banned', userId: id, banned: !next })
       if (error || !data?.ok) { setMsg('تعذّر تغيير حالة الدخول: ' + (data?.error || error?.message || '')); return }
     } catch (e: any) { setMsg('تعذّر تغيير حالة الدخول: ' + (e?.message || '')); return }
     await setField('is_active', next)
@@ -156,7 +166,7 @@ export default function AdminUserDetail() {
     setBusy('pw')
     try {
       const c = createClient()
-      const { data, error } = await c.functions.invoke('admin', { body: { action: 'set_password', userId: id, newPassword: pw } })
+      const { data, error } = await adminAction({ action: 'set_password', userId: id, newPassword: pw })
       if (data?.ok) { setMsg('✓ تم تغيير كلمة المرور'); setShowPw(false); setPw(''); setPwConfirm(''); clearMsg() }
       else setPwMsg('تعذّر: ' + (data?.error || error?.message || 'حاول مجدداً'))
     } catch (e: any) { setPwMsg('خطأ: ' + (e?.message || '')) }

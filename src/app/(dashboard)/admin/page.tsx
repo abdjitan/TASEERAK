@@ -19,6 +19,16 @@ import { getNav } from '@/lib/nav'
 import { FEATURES } from '@/lib/features'
 import { askConfirm } from '@/lib/askConfirm'
 
+// the privileged admin actions go through /api/admin/action (owner 2026-11-29: the edge function's CORS blocked taseerak.com)
+async function adminAction(body: any): Promise<{ data: any; error: any }> {
+  try {
+    const r = await fetch('/api/admin/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    const j = await r.json().catch(() => ({}))
+    return r.ok ? { data: j, error: null } : { data: j, error: { message: j?.error || String(r.status) } }
+  } catch (e: any) { return { data: null, error: { message: e?.message || 'network' } } }
+}
+
+
 // Free official checks for the manual CR review (no scraping: the admin opens them himself).
 // ZATCA's public VAT-registration check searches by VAT number OR the unified CR number (700…).
 const ZATCA_VAT_CHECK = 'https://zatca.gov.sa/ar/eServices/Pages/eServices-007.aspx'
@@ -144,7 +154,7 @@ export default function AdminPanel() {
     // Auth emails via the privileged edge function (non-blocking — cards still
     // render if this fails, e.g. function not yet deployed).
     try {
-      const { data: ed } = await client.functions.invoke('admin', { body: { action: 'list_emails' } })
+      const { data: ed } = await adminAction({ action: 'list_emails' })
       if (ed?.emails) setEmails(ed.emails)
     } catch {}
 
@@ -251,9 +261,7 @@ export default function AdminPanel() {
     setActionLoading('pw-' + pwModal.id)
     try {
       const supabase = createClient()
-      const { data, error } = await supabase.functions.invoke('admin', {
-        body: { action: 'set_password', userId: pwModal.id, newPassword: pwValue },
-      })
+      const { data, error } = await adminAction({ action: 'set_password', userId: pwModal.id, newPassword: pwValue })
       if (data?.ok) {
         setMsg(`✓ تم تغيير كلمة المرور لـ ${pwModal.name}`)
         setTimeout(() => setMsg(''), 3500)
