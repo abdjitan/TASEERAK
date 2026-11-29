@@ -272,23 +272,6 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
                 </button>
               )
             })}
-            {/* a bigger business: trading company, agent / distributor, factory */}
-            <div className={`rounded-2xl border-2 p-3 ${sit === 'company' ? 'border-[#D4A543] bg-[#D4A543]/10' : 'border-dashed border-gray-200 bg-white'}`}>
-              <p className="text-[13px] font-bold text-navy mb-2">{L('A trading company, an agent or a factory?', 'تجارتی کمپنی، ایجنٹ یا فیکٹری؟', 'شركة تجارية أو وكيل أو مصنع؟')}</p>
-              <div className="flex flex-wrap gap-2">
-                {COMPANY_ACTIVITIES.filter(a => BIG_ACTIVITIES.includes(a.k)).map(a => {
-                  const on = sit === 'company' && coAct === a.k
-                  return (
-                    <button key={a.k} type="button" aria-pressed={on} disabled={busy}
-                      onClick={() => { setSit('company'); setCoAct(a.k); setErr(''); setKindLocked(false) }}
-                      className={`inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border text-[13px] font-bold ${on ? 'border-[#0B2438] bg-[#0B2438] text-white' : 'border-gray-300 bg-white text-navy hover:border-[#0B2438]'}`}>
-                      <SellerIcon name={a.icon} /> {pick(a)}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-
             {/* an employee: the owner invites him to the shop's account; or he opens a shop account now */}
             {sit === 'employee' && (
               <div className="rounded-2xl border border-[#0B2438]/15 bg-[#0B2438]/5 p-4 text-[13.5px] text-navy leading-relaxed space-y-2" role="status">
