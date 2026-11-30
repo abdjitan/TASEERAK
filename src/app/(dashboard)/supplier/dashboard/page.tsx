@@ -91,6 +91,7 @@ export default function SupplierDashboard() {
   // migration 305 (launch period): a shop/company without a CR prices normally but is warned that pricing will
   // stop soon (my_pricing_gate().cr_missing while enforce is off)
   const [crWarn, setCrWarn] = useState(false)
+  const [crLeft, setCrLeft] = useState<number | null>(null) // 312: offers left before the CR is needed
   // «إعدادات البيع» (migrations 300/301): pause, delivery range, soft minimum order
   const [sellSettings, setSellSettings] = useState<SellerSettings | null>(null)
   const [sellOpen, setSellOpen] = useState(false)
@@ -231,7 +232,7 @@ export default function SupplierDashboard() {
       const cacheKey = 'sup_' + session.user.id
       const snap = readPageCache(cacheKey)
       if (snap) {
-        setProfile(snap.p); setIsMember(!!snap.isMember); setCrRequired(!!snap.crRequired); setCrWarn(snap.crWarn === true); setSmallRfqs(snap.smallRfqs || []); setLaunchUntil(snap.launchUntil ?? null); setPricesCount(snap.pricesCount ?? 0)
+        setProfile(snap.p); setIsMember(!!snap.isMember); setCrRequired(!!snap.crRequired); setCrWarn(snap.crWarn === true); setCrLeft(typeof snap.crLeft === 'number' ? snap.crLeft : null); setSmallRfqs(snap.smallRfqs || []); setLaunchUntil(snap.launchUntil ?? null); setPricesCount(snap.pricesCount ?? 0)
         setMyOffers(snap.offers || []); setHasSectors(snap.hasSectors !== false); setHasSpecialties(snap.hasSpecialties !== false)
         if (Array.isArray(snap.savedNames)) setSavedNames(new Set(snap.savedNames))
         if (Array.isArray(snap.specs)) setMySpecList(snap.specs)
@@ -255,9 +256,10 @@ export default function SupplierDashboard() {
         setTeam({ me: session.user.id, company: actId, names })
       }).catch(() => {})
       // round-5 UX-007: the pricing gate (reads the company for a team member through acting_uid)
-      const gatePromise: Promise<{ req: boolean; warn: boolean }> = Promise.resolve(supabase.rpc('my_pricing_gate')).then(
-        (r: any) => ({ req: r?.data?.cr_required === true, warn: r?.data?.cr_missing === true && r?.data?.enforce !== true }),
-        () => ({ req: false, warn: false }))
+      const gatePromise: Promise<{ req: boolean; warn: boolean; left: number | null }> = Promise.resolve(supabase.rpc('my_pricing_gate')).then(
+        (r: any) => ({ req: r?.data?.cr_required === true, warn: r?.data?.cr_missing === true && r?.data?.enforce !== true,
+                       left: typeof r?.data?.pre_cr_left === 'number' ? r.data.pre_cr_left : null }),
+        () => ({ req: false, warn: false, left: null }))
       // Speed: the database is far from our users (~1 s a request), so everything that only needs
       // the company id goes out at once instead of one after another (was 11 sequential requests).
       const [
@@ -289,6 +291,7 @@ export default function SupplierDashboard() {
       const crReq = gate.req
       setCrRequired(crReq)
       setCrWarn(gate.warn)
+      setCrLeft(gate.left)
       if (p && sellerKindOf(p.provider_type) === 'independent') {
         Promise.resolve(supabase.rpc('my_agent_deal_cap')).then(({ data }: any) => { const row = Array.isArray(data) ? data[0] : data; if (row) setAgentCap({ cap: row.cap, deals: row.deals }) }, () => {})
       }
@@ -393,7 +396,7 @@ export default function SupplierDashboard() {
       setLoading(false)
       if ((await actPromise) !== actId) { writePageCache(cacheKey, null); return load() }
       writePageCache(cacheKey, {
-        actId, isMember: actId !== session.user.id, crRequired: crReq, crWarn: gate.warn, smallRfqs: smallList, p, launchUntil: cfg?.launch_free_until || null, pricesCount: lpCount ?? 0,
+        actId, isMember: actId !== session.user.id, crRequired: crReq, crWarn: gate.warn, crLeft: gate.left, smallRfqs: smallList, p, launchUntil: cfg?.launch_free_until || null, pricesCount: lpCount ?? 0,
         offers: offers || [], hasSectors: mySectors.length > 0, hasSpecialties: mySpecialties.length > 0, openRfqs: mainList, savedNames: savedList,
         specs: mySpecialties, sectors: mySectors, branchCount: (myBranches || []).length,
       })
@@ -880,8 +883,8 @@ export default function SupplierDashboard() {
           <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 border border-amber-300 bg-amber-50 text-[13px] text-[#0B2438] leading-relaxed">
             <span className="flex items-start gap-2 min-w-0"><ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-[#8F6820]" aria-hidden />
               <span className="font-semibold">{isMember
-                ? L('The account owner must add the commercial registration; without it the company will soon stop being able to price.', 'اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی؛ اس کے بغیر کمپنی جلد قیمت نہیں دے سکے گی۔', 'على صاحب الحساب إضافة السجل التجاري، فبدونه سيتوقف حساب الشركة عن التسعير قريباً.')
-                : L('Add your commercial registration; without it your account will soon stop pricing.', 'اپنی تجارتی رجسٹریشن شامل کریں؛ اس کے بغیر آپ کا اکاؤنٹ جلد قیمت دینا بند کر دے گا۔', 'أضف سجلك التجاري، فبدونه سيتوقف حسابك عن التسعير قريباً.')}</span>
+                ? (crLeft != null ? L(`The account owner must add the commercial registration: ${crLeft} offer(s) left before pricing stops.`, `اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی: قیمت رکنے سے پہلے ${crLeft} آفر باقی۔`, `على صاحب الحساب إضافة السجل التجاري: بقي ${crLeft === 1 ? 'عرض واحد' : crLeft === 2 ? 'عرضان' : crLeft + ' عروض'} قبل أن يتوقف تسعير الشركة.`) : L('The account owner must add the commercial registration; without it the company will soon stop being able to price.', 'اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی؛ اس کے بغیر کمپنی جلد قیمت نہیں دے سکے گی۔', 'على صاحب الحساب إضافة السجل التجاري، فبدونه سيتوقف حساب الشركة عن التسعير قريباً.'))
+                : (crLeft != null ? L(`Add your commercial registration: ${crLeft} offer(s) left before pricing stops.`, `اپنی تجارتی رجسٹریشن شامل کریں: قیمت رکنے سے پہلے ${crLeft} آفر باقی۔`, `أضف سجلك التجاري: بقي لك ${crLeft === 1 ? 'عرض واحد' : crLeft === 2 ? 'عرضان' : crLeft + ' عروض'} قبل أن يتوقف التسعير.`) : L('Add your commercial registration; without it your account will soon stop pricing.', 'اپنی تجارتی رجسٹریشن شامل کریں؛ اس کے بغیر آپ کا اکاؤنٹ جلد قیمت دینا بند کر دے گا۔', 'أضف سجلك التجاري، فبدونه سيتوقف حسابك عن التسعير قريباً.'))}</span>
             </span>
             {!isMember && <Link href="/settings?tab=docs" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[13px] font-bold whitespace-nowrap" style={{ background: '#D4A543', color: '#0B2438' }}>{L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link>}
           </div>

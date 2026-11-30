@@ -73,6 +73,8 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
   const [bizName, setBizName] = useState(initial.bizName || '')
   // owner 2026-11-30: the name (as on the CR) and the CR number are required for a shop/company (migration 311)
   const [crNo, setCrNo] = useState(initial.cr || '')
+  // 312: the CR may be added later; until then the seller can send 3 offers (offers_require_company_cr)
+  const [crLater, setCrLater] = useState(false)
   const [taken, setTaken] = useState<{ name: boolean; cr: boolean } | null>(null)
   const [claimOpen, setClaimOpen] = useState(false)
   const [claimNote, setClaimNote] = useState('')
@@ -113,9 +115,9 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
     const cr = normalizeCrInput(crNo)
     if (!agent) {
       if (name.length < 2) { fail(L('Write the name exactly as it appears on the commercial registration.', 'نام بالکل ویسا لکھیں جیسا تجارتی رجسٹریشن میں ہے۔', 'اكتب الاسم كما هو في السجل التجاري.')); return }
-      if (!isUnifiedCr(cr)) { fail(L('Enter the unified national number: 10 digits starting with 7 (on the commercial registration certificate).', 'ادارے کا متحدہ قومی نمبر لکھیں: 7 سے شروع ہونے والے 10 ہندسے۔', 'أدخل الرقم الوطني الموحد للمنشأة: 10 أرقام يبدأ بـ7 (تجده في شهادة السجل التجاري).')); return }
+      if (!(crLater && !cr) && !isUnifiedCr(cr)) { fail(L('Enter the unified national number: 10 digits starting with 7 (on the commercial registration certificate).', 'ادارے کا متحدہ قومی نمبر لکھیں: 7 سے شروع ہونے والے 10 ہندسے۔', 'أدخل الرقم الوطني الموحد للمنشأة: 10 أرقام يبدأ بـ7 (تجده في شهادة السجل التجاري).')); return }
       setBusy(true)
-      const { data: chk, error: chkErr } = await supabase.rpc('check_business_identity', { p_name: name, p_cr: cr })
+      const { data: chk, error: chkErr } = await supabase.rpc('check_business_identity', { p_name: name, p_cr: cr || null })
       setBusy(false)
       if (chkErr) { netFail(); return }
       const t = { name: !!(chk as any)?.name_taken, cr: !!(chk as any)?.cr_taken }
@@ -139,7 +141,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
       }
       rememberSellerKind(kind)
       if (!agent) {
-        const { error } = await supabase.from('profiles').update({ company_name_ar: name.slice(0, 120), commercial_registration: cr }).eq('id', uid)
+        const { error } = await supabase.from('profiles').update(cr ? { company_name_ar: name.slice(0, 120), commercial_registration: cr } : { company_name_ar: name.slice(0, 120) }).eq('id', uid)
         const hint = (error as any)?.hint
         if (hint === 'NAME_TAKEN' || hint === 'CR_TAKEN') { setTaken({ name: hint === 'NAME_TAKEN', cr: hint === 'CR_TAKEN' }); setBusy(false); return }
         if (hint === 'CR_FORMAT') { fail(String((error as any).message)); setBusy(false); return }
@@ -347,8 +349,13 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
               <div className="pt-1">
                 <label htmlFor="sw-cr" className="block text-[13px] font-bold text-navy mb-1">{L('Commercial registration number', 'تجارتی رجسٹریشن نمبر', 'رقم السجل التجاري')} *</label>
                 <p className="text-[12px] text-ink-2 mb-1.5">{L('The unified national number: 10 digits starting with 7.', 'متحدہ قومی نمبر: 7 سے شروع ہونے والے 10 ہندسے۔', 'الرقم الوطني الموحد للمنشأة: 10 أرقام يبدأ بـ7.')}</p>
-                <input id="sw-cr" value={crNo} inputMode="numeric" dir="ltr" maxLength={14} required aria-required
-                  onChange={(e) => { setCrNo(e.target.value); setTaken(null); setClaimSent(false) }} className="input-field font-mono" placeholder="7XXXXXXXXX" />
+                {!crLater && <input id="sw-cr" value={crNo} inputMode="numeric" dir="ltr" maxLength={14} required aria-required
+                  onChange={(e) => { setCrNo(e.target.value); setTaken(null); setClaimSent(false) }} className="input-field font-mono" placeholder="7XXXXXXXXX" />}
+                <label className="mt-2 flex items-start gap-2 min-h-[44px] cursor-pointer text-[13px] text-navy">
+                  <input type="checkbox" checked={crLater} onChange={(e) => { setCrLater(e.target.checked); if (e.target.checked) setCrNo(''); setTaken(null); setClaimSent(false) }} className="mt-1 w-4 h-4 accent-[#0B2438]" />
+                  <span>{L('I will add it later', 'بعد میں شامل کروں گا', 'سأضيفه لاحقاً')}</span>
+                </label>
+                {crLater && <p className="text-[12px] text-warn-text bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">{L('You can send 3 offers without it; after that, pricing stops until you add it from Settings → Documents.', 'اس کے بغیر آپ 3 آفرز بھیج سکتے ہیں؛ اس کے بعد ترتیبات ← دستاویزات سے شامل کرنے تک قیمت دینا رک جائے گا۔', 'تستطيع إرسال 3 عروض بدونه، وبعدها يتوقف التسعير حتى تضيفه من الإعدادات ← المستندات.')}</p>}
               </div>
             )}
             {taken && !agent && (

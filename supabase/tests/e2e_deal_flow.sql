@@ -24,7 +24,8 @@ begin
   update profiles set phone_verified_at = coalesce(phone_verified_at, now()), email_verified_at = coalesce(email_verified_at, now()) where id in (buyer, sup, company, emp);
   -- the company account is also the owner's manual test account (bbb): put it back to a verified distributor
   -- for this run, whatever the owner last chose in the wizard (rolled back)
-  update profiles set provider_type = 'distributor', verification_status = 'verified' where id = company;
+  update profiles set provider_type = 'distributor', verification_status = 'verified',
+         commercial_registration = coalesce(nullif(commercial_registration, ''), '7999999907') where id = company;  -- 312: a CR so the 3-offer cap does not apply
   perform set_config('app.bypass_locks', 'off', true);
   perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -742,8 +743,8 @@ begin
   if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL no-estimate request held back by the minimum (301)'; end if;
   update profiles set min_order_value = 0 where id = company;
 
-  -- 305 (replaces 303): cr_enforce off (launch) = a shop with no CR prices normally, nothing blocks and
-  -- the buyer never sees a pending offer; on = refused outright, launch-period offers stay unchoosable until the CR
+  -- 305 + 312: cr_enforce off (launch) = a shop with no CR sends 3 offers, the 4th is refused (CR_REQUIRED);
+  -- those 3 can be chosen and the buyer never sees a pending offer; on = refused outright, launch-period offers stay unchoosable until the CR
   update notify_config set cr_enforce = false where id = true;
   perform set_config('app.bypass_locks', 'on', true);
   update profiles set provider_type = 'retail_shop', commercial_registration = null where id = sup;
@@ -762,17 +763,17 @@ begin
       values (v_rfq, sup, 300, 'own_stock', '[{"item_index":0,"product_name":"أسمنت","quantity":10,"unit":"كيس","unit_price":30,"total":300}]'::jsonb)
       returning id into v_offer;
       n := n + 1; v_rfqs := v_rfqs || v_rfq; v_offs := v_offs || v_offer;
-    exception when others then t := sqlerrm;
+    exception when others then get stacked diagnostics t = pg_exception_hint;
     end;
   end loop;
   select count(*) into n2 from offers where supplier_id = sup and pre_cr and id = any(v_offs);
-  if n = 4 and n2 = 4 and t is null then ok := ok + 1;
-  else bad := bad + 1; log := log || ' FAIL launch: no-CR offers sent=' || n || ' flagged=' || n2 || ' err=' || coalesce(t, 'none') || ' (305)'; end if;
+  if n = 3 and n2 = 3 and t = 'CR_REQUIRED' then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL launch: no-CR offers sent=' || n || ' flagged=' || n2 || ' hint=' || coalesce(t, 'none') || ' (312)'; end if;
   set local role authenticated;
   r := public.my_pricing_gate();
   select count(*) into n from offers o where o.id = any(v_offs) and public.cr_pending(o);
   reset role;
-  if (r->>'cr_missing')::boolean and not (r->>'cr_required')::boolean and not (r->>'enforce')::boolean and r->'pre_cr_left' = 'null'::jsonb and n = 0
+  if (r->>'cr_missing')::boolean and (r->>'cr_required')::boolean and not (r->>'enforce')::boolean and (r->>'pre_cr_left')::int = 0 and n = 0
   then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL launch gate=' || coalesce(r::text, 'null') || ' pending=' || n || ' (305)'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
   begin
@@ -815,7 +816,7 @@ begin
     if sqlerrm like 'لا يمكن اختيار هذا العرض قبل أن يضيف المورد سجله التجاري%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL enforce: pre-CR award error=' || sqlerrm; end if;
   end;
   begin
-    perform public.accept_offer(v_offs[4]);
+    perform public.accept_offer(v_offs[3]);
     bad := bad + 1; log := log || ' FAIL enforce: pre-CR offer accepted without a CR (305)';
   exception when others then
     if sqlerrm like 'لا يمكن اختيار هذا العرض%' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL enforce: pre-CR accept error=' || sqlerrm; end if;

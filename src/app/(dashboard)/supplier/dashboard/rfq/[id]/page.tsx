@@ -64,6 +64,7 @@ export default function SupplierRFQPage() {
   const [gate, setGate] = useState<{ region: boolean; sectors: boolean; contact: boolean } | null>(null) // UX-114: what blocks quoting
   const [crRequired, setCrRequired] = useState(false) // company/shop without a CR cannot price yet (244; only while cr_enforce is on, 305)
   const [crWarn, setCrWarn] = useState(false) // 305 launch period: no CR yet, pricing works but will stop soon
+  const [crLeft, setCrLeft] = useState<number | null>(null) // 312: offers left before the CR is needed
   const [rfq, setRfq] = useState<any>(null)
   const [buyerBudgets, setBuyerBudgets] = useState<Record<number, number>>({}) // R23: only budgets the buyer chose to show (before VAT)
   const [existingOffer, setExistingOffer] = useState<any>(null)
@@ -399,6 +400,7 @@ export default function SupplierRFQPage() {
       if (rfqErr) throw rfqErr
       setCrRequired((gateRes as any)?.data?.cr_required === true)
       setCrWarn((gateRes as any)?.data?.cr_missing === true && (gateRes as any)?.data?.enforce !== true)
+      setCrLeft(typeof (gateRes as any)?.data?.pre_cr_left === 'number' ? (gateRes as any).data.pre_cr_left : null)
       setVerified(canQuote === true)
       if (canQuote !== true) {
         const aid: string = (actRaw as any) || session.user.id
@@ -3120,8 +3122,8 @@ export default function SupplierRFQPage() {
               {crWarn && (
                 <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 border border-amber-300 bg-amber-50 text-[12.5px] font-semibold text-[#0B2438]">
                   <span className="min-w-0">{isMember
-                    ? L('The account owner must add the commercial registration; without it the company will soon stop being able to price.', 'اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی؛ اس کے بغیر کمپنی جلد قیمت نہیں دے سکے گی۔', 'على صاحب الحساب إضافة السجل التجاري، فبدونه سيتوقف حساب الشركة عن التسعير قريباً.')
-                    : L('Add your commercial registration; without it your account will soon stop pricing.', 'اپنی تجارتی رجسٹریشن شامل کریں؛ اس کے بغیر آپ کا اکاؤنٹ جلد قیمت دینا بند کر دے گا۔', 'أضف سجلك التجاري، فبدونه سيتوقف حسابك عن التسعير قريباً.')}</span>
+                    ? (crLeft != null ? L(`The account owner must add the commercial registration: ${crLeft} offer(s) left before pricing stops.`, `اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی: قیمت رکنے سے پہلے ${crLeft} آفر باقی۔`, `على صاحب الحساب إضافة السجل التجاري: بقي ${crLeft === 1 ? 'عرض واحد' : crLeft === 2 ? 'عرضان' : crLeft + ' عروض'} قبل أن يتوقف تسعير الشركة.`) : L('The account owner must add the commercial registration; without it the company will soon stop being able to price.', 'اکاؤنٹ کے مالک کو تجارتی رجسٹریشن شامل کرنی ہوگی؛ اس کے بغیر کمپنی جلد قیمت نہیں دے سکے گی۔', 'على صاحب الحساب إضافة السجل التجاري، فبدونه سيتوقف حساب الشركة عن التسعير قريباً.'))
+                    : (crLeft != null ? L(`Add your commercial registration: ${crLeft} offer(s) left before pricing stops.`, `اپنی تجارتی رجسٹریشن شامل کریں: قیمت رکنے سے پہلے ${crLeft} آفر باقی۔`, `أضف سجلك التجاري: بقي لك ${crLeft === 1 ? 'عرض واحد' : crLeft === 2 ? 'عرضان' : crLeft + ' عروض'} قبل أن يتوقف التسعير.`) : L('Add your commercial registration; without it your account will soon stop pricing.', 'اپنی تجارتی رجسٹریشن شامل کریں؛ اس کے بغیر آپ کا اکاؤنٹ جلد قیمت دینا بند کر دے گا۔', 'أضف سجلك التجاري، فبدونه سيتوقف حسابك عن التسعير قريباً.'))}</span>
                   {!isMember && <Link href="/settings?tab=docs" className="inline-flex items-center min-h-[44px] px-3 rounded-lg text-[12.5px] font-bold underline underline-offset-2 text-[#8F6820] whitespace-nowrap">{L('Add the commercial registration', 'تجارتی رجسٹریشن شامل کریں', 'أضف السجل التجاري')}</Link>}
                 </div>
               )}
