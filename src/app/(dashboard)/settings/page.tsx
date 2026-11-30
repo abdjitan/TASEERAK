@@ -457,7 +457,7 @@ export default function SettingsPage() {
       setVatConfirm(false)
     }
     // the database refuses a malformed VAT number (migration 286 constraint)
-    setProfileMsg(error ? (/vat_number_format/.test(String(error.message || '')) ? L('The VAT number is 15 digits, starting with 3 and ending with 3.', 'ٹیکس نمبر 15 ہندسوں کا ہوتا ہے، جو 3 سے شروع اور 3 پر ختم ہوتا ہے۔', 'الرقم الضريبي 15 رقماً يبدأ بـ3 وينتهي بـ3.') : t.error) : t.saved)
+    setProfileMsg(error ? ((error as any).hint === 'NAME_TAKEN' ? L('This name is already registered to another business. Write the name exactly as on your commercial registration, or contact support if the business is yours.', 'یہ نام کسی دوسرے ادارے کے نام رجسٹرڈ ہے۔ نام بالکل تجارتی رجسٹریشن کے مطابق لکھیں، یا اگر ادارہ آپ کا ہے تو سپورٹ سے رابطہ کریں۔', 'هذا الاسم مسجّل بالفعل لمنشأة أخرى. اكتب الاسم كما هو في سجلك التجاري، أو تواصل مع الدعم إن كانت المنشأة لك.') : /vat_number_format/.test(String(error.message || '')) ? L('The VAT number is 15 digits, starting with 3 and ending with 3.', 'ٹیکس نمبر 15 ہندسوں کا ہوتا ہے، جو 3 سے شروع اور 3 پر ختم ہوتا ہے۔', 'الرقم الضريبي 15 رقماً يبدأ بـ3 وينتهي بـ3.') : t.error) : t.saved)
     setTimeout(() => setProfileMsg(''), 3000)
   }
 

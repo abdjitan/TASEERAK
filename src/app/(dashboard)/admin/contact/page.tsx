@@ -9,6 +9,7 @@ import AppShell from '@/components/shared/AppShell'
 import { getNav } from '@/lib/nav'
 import PageLoader from '@/components/shared/PageLoader'
 import { useTranslation } from '@/i18n'
+import ClaimsList from './ClaimsList'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -21,6 +22,8 @@ export default function AdminContactPage() {
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+  // migration 311: «مطالبات الملكية» (?tab=claims, the link in the admins' notice)
+  const [tab, setTab] = useState<'messages' | 'claims'>(() => { try { return new URLSearchParams(window.location.search).get('tab') === 'claims' ? 'claims' : 'messages' } catch { return 'messages' } })
 
   const topicLabel = (k: string | null) => k === 'question' ? L('Question', 'سوال', 'استفسار')
     : k === 'problem' ? L('Problem', 'مسئلہ', 'مشكلة')
@@ -71,7 +74,14 @@ export default function AdminContactPage() {
         <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
           <h1 className="text-xl font-extrabold text-navy">{L('Contact messages', 'رابطہ پیغامات', 'رسائل التواصل')}</h1>
           <p className="text-sm text-gray-500 mt-1">{L('Messages from the public «Contact us» page. Reply by phone or email, then mark the message answered.', 'عوامی «ہم سے رابطہ کریں» صفحے سے آنے والے پیغامات۔ فون یا ای میل سے جواب دیں، پھر پیغام کو «جواب دیا گیا» نشان زد کریں۔', 'رسائل صفحة «تواصل معنا» العامة. ردّ عبر الجوال أو البريد، ثم علّم الرسالة «تم الرد».')}</p>
-          <div className="flex gap-2 mt-3 flex-wrap text-xs">
+          <div className="flex gap-2 mt-3 flex-wrap text-sm" role="tablist">
+            {(['messages', 'claims'] as const).map((k) => (
+              <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-[40px] px-4 rounded-xl font-bold border-2 ${tab === k ? 'border-[#D4A543] bg-[#D4A543]/10 text-[#0B2438]' : 'border-gray-200 text-gray-600'}`}>
+                {k === 'messages' ? L('Messages', 'پیغامات', 'الرسائل') : L('Ownership claims', 'ملکیت کے دعوے', 'مطالبات الملكية')}
+              </button>
+            ))}
+          </div>
+          {tab === 'messages' && <div className="flex gap-2 mt-3 flex-wrap text-xs">
             {(['new', 'answered', 'all'] as const).map((s) => (
               <button key={s} type="button" onClick={() => setFilter(s)} className={`min-h-[36px] px-3 py-1.5 rounded-lg border ${filter === s ? 'bg-[#0B2438] text-white border-[#0B2438]' : 'border-gray-200 text-gray-600'}`}>
                 {s === 'all' ? `${L('All', 'سب', 'الكل')} (${rows.length})`
@@ -79,11 +89,11 @@ export default function AdminContactPage() {
                   : `${L('Answered', 'جواب دیا گیا', 'تم الرد')} (${count('answered')})`}
               </button>
             ))}
-          </div>
+          </div>}
           {err && <div className="mt-3 text-sm text-red-600" role="alert">{err}</div>}
         </div>
 
-        {shown.length === 0 ? (
+        {tab === 'claims' ? <ClaimsList locale={locale} /> : shown.length === 0 ? (
           <div className="bg-white rounded-2xl p-8 border border-gray-100 text-center text-sm text-gray-500">{L('No messages.', 'کوئی پیغام نہیں۔', 'لا توجد رسائل.')}</div>
         ) : shown.map((r: any) => (
           <div key={r.id} className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">

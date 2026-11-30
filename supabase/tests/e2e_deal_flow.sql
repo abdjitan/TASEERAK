@@ -22,6 +22,9 @@ begin
   update notify_config set phone_verify_required = true, sms_down = false where id = true;  -- the test runs with SMS up (rolled back)
   perform set_config('app.bypass_locks', 'on', true);
   update profiles set phone_verified_at = coalesce(phone_verified_at, now()), email_verified_at = coalesce(email_verified_at, now()) where id in (buyer, sup, company, emp);
+  -- the company account is also the owner's manual test account (bbb): put it back to a verified distributor
+  -- for this run, whatever the owner last chose in the wizard (rolled back)
+  update profiles set provider_type = 'distributor', verification_status = 'verified' where id = company;
   perform set_config('app.bypass_locks', 'off', true);
   perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
   set local role authenticated;

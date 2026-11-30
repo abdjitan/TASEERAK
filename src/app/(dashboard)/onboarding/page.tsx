@@ -421,7 +421,7 @@ export default function OnboardingPage() {
   // owner 2026-11-28 (supplier study P2-B): a seller sets up in a 3-screen wizard; the long page below stays for
   // buyers (and for a seller whose saved data could not be loaded: it shows the error and blocks saving)
   if (role === 'supplier' && !loadFailed) {
-    return <SellerWizard uid={uid} initial={{ providerType, region, city, district, lat, lng, bizName, specialties, excluded: excludedProducts }} />
+    return <SellerWizard uid={uid} initial={{ providerType, region, city, district, lat, lng, bizName, cr: crNo, specialties, excluded: excludedProducts }} />
   }
   const roleHome = role === 'supplier' ? '/supplier/dashboard' : '/contractor'
   // round-6 UX-017: «لاحقاً» keeps the destination saved at sign-up (e.g. a bathroom pack) when it suits the role,

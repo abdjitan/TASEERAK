@@ -7,7 +7,8 @@
 //                     agent: one rule with the seller home, sellerLocationDone in lib/sellers)
 //   3. «ماذا تبيع؟» — the shared SellWhatPicker
 // Each screen saves on «التالي», so a seller who leaves comes back to the first unfinished screen.
-// No CR, VAT or email here: they move to the «قوِّ ملفك» card later (settings). The CR is not needed to
+// Owner 2026-11-30: the business name (as on the CR) and the CR number are required on screen 1 (migration 311).
+// No VAT or email here: they move to the «قوِّ ملفك» card later (settings). The CR is not needed to
 // finish (owner decision: a shop may send its first offers before its CR is verified; server side elsewhere).
 // TODO(supplier home owner): show a «قوِّ ملفك» card on /supplier/dashboard (CR, VAT, exact map pin, photos,
 // email) linking to /settings?tab=profile and /settings?tab=docs.
@@ -25,6 +26,7 @@ import KindChangeRequest from '@/components/shared/KindChangeRequest'
 import { nearestSaCity } from '@/lib/saCityCoords'
 import { districtsFor } from '@/lib/districts'
 import { normalizeText } from '@/lib/normalize'
+import { normalizeCrInput, isUnifiedCr } from '@/lib/cr'
 import { SECTOR_LABELS } from '@/types'
 import {
   SELLER_SITUATIONS, situationOf, kindForSituation, situationNeedsPin, sectorsFor, sellerKindOf,
@@ -40,6 +42,7 @@ export type SellerWizardInitial = {
   lat: number | null
   lng: number | null
   bizName: string
+  cr: string
   specialties: string[]
   excluded: string[]
 }
@@ -68,6 +71,13 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
     return isChip(p) ? p : p ? '' : 'retail_shop'
   })
   const [bizName, setBizName] = useState(initial.bizName || '')
+  // owner 2026-11-30: the name (as on the CR) and the CR number are required for a shop/company (migration 311)
+  const [crNo, setCrNo] = useState(initial.cr || '')
+  const [taken, setTaken] = useState<{ name: boolean; cr: boolean } | null>(null)
+  const [claimOpen, setClaimOpen] = useState(false)
+  const [claimNote, setClaimNote] = useState('')
+  const [claimBusy, setClaimBusy] = useState(false)
+  const [claimSent, setClaimSent] = useState(false)
   const [region, setRegion] = useState(initial.region || '')
   const [city, setCity] = useState(initial.city || '')
   const [district, setDistrict] = useState(initial.district || '')
@@ -99,6 +109,19 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
   async function saveSituation() {
     setErr(''); setKindReqTo(null)
     if (!sit) { fail(L('Choose what describes you.', 'منتخب کریں کہ آپ پر کیا صادق آتا ہے۔', 'اختر ما يصف وضعك.')); return }
+    const name = bizName.replace(/\s+/g, ' ').trim()
+    const cr = normalizeCrInput(crNo)
+    if (!agent) {
+      if (name.length < 2) { fail(L('Write the name exactly as it appears on the commercial registration.', 'نام بالکل ویسا لکھیں جیسا تجارتی رجسٹریشن میں ہے۔', 'اكتب الاسم كما هو في السجل التجاري.')); return }
+      if (!isUnifiedCr(cr)) { fail(L('Enter the unified national number: 10 digits starting with 7 (on the commercial registration certificate).', 'ادارے کا متحدہ قومی نمبر لکھیں: 7 سے شروع ہونے والے 10 ہندسے۔', 'أدخل الرقم الوطني الموحد للمنشأة: 10 أرقام يبدأ بـ7 (تجده في شهادة السجل التجاري).')); return }
+      setBusy(true)
+      const { data: chk, error: chkErr } = await supabase.rpc('check_business_identity', { p_name: name, p_cr: cr })
+      setBusy(false)
+      if (chkErr) { netFail(); return }
+      const t = { name: !!(chk as any)?.name_taken, cr: !!(chk as any)?.cr_taken }
+      if (t.name || t.cr) { setTaken(t); setClaimSent(false); setTimeout(() => { try { document.getElementById('sw-taken')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) } catch {} }, 30); return }
+      setTaken(null)
+    }
     // null = the saved kind and activity already match: set_seller_kind is not called at all (#1)
     const change = kindForSituation(sit, sit === 'shop' ? coAct : null, providerType)
     const kind = change ? change.kind : sellerKindOf(providerType)
@@ -115,15 +138,27 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
         setProviderType(String(data || (change.kind === 'independent' ? 'individual' : change.activity || 'company')))
       }
       rememberSellerKind(kind)
-      const name = bizName.trim()
-      if (!agent && name.length >= 2) {
-        const { error } = await supabase.from('profiles').update({ company_name_ar: name.slice(0, 120) }).eq('id', uid)
+      if (!agent) {
+        const { error } = await supabase.from('profiles').update({ company_name_ar: name.slice(0, 120), commercial_registration: cr }).eq('id', uid)
+        const hint = (error as any)?.hint
+        if (hint === 'NAME_TAKEN' || hint === 'CR_TAKEN') { setTaken({ name: hint === 'NAME_TAKEN', cr: hint === 'CR_TAKEN' }); setBusy(false); return }
+        if (hint === 'CR_FORMAT') { fail(String((error as any).message)); setBusy(false); return }
         if (error) { netFail(); setBusy(false); return }
       }
       setStep(1)
       window.scrollTo({ top: 0 })
     } catch { netFail() }
     setBusy(false)
+  }
+
+  // «هذه المنشأة لي»: a message to the admins (in-app + email), migration 311
+  async function sendClaim() {
+    setClaimBusy(true); setErr('')
+    const { error } = await supabase.rpc('claim_business', { p_name: bizName.replace(/\s+/g, ' ').trim(), p_cr: normalizeCrInput(crNo) || null, p_note: claimNote.trim() || null })
+    setClaimBusy(false)
+    if ((error as any)?.hint === 'RATE') { fail(L('You have sent several requests today. Try again tomorrow.', 'آپ آج کئی درخواستیں بھیج چکے ہیں۔ کل دوبارہ کوشش کریں۔', 'أرسلت عدة طلبات اليوم. حاول مرة أخرى غداً.')); return }
+    if (error) { netFail(); return }
+    setClaimSent(true); setClaimOpen(false)
   }
 
   // ── screen 2: «استخدم موقعي» → city + district + pin in one tap ─────────────────────────────
@@ -302,9 +337,43 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
 
             {sit && !agent && (
               <div className="pt-2">
-                <label htmlFor="sw-biz" className="block text-[13px] font-bold text-navy mb-1">{bizLabel} <span className="font-normal text-ink-2">{L('(optional, shown to buyers on your offers)', '(اختیاری، آپ کی آفرز پر خریداروں کو دکھتا ہے)', '(اختياري، ويظهر للمشترين على عروضك)')}</span></label>
-                <input id="sw-biz" value={bizName} onChange={(e) => setBizName(e.target.value.slice(0, 120))} autoComplete="organization" className="input-field"
+                <label htmlFor="sw-biz" className="block text-[13px] font-bold text-navy mb-1">{bizLabel} *</label>
+                <p className="text-[12px] text-ink-2 mb-1.5">{L('Must match the name on the commercial registration. Shown to buyers on your offers.', 'تجارتی رجسٹریشن والے نام سے مطابقت ضروری ہے۔ آپ کی آفرز پر خریداروں کو دکھتا ہے۔', 'يجب أن يطابق الاسم المسجّل في السجل التجاري، ويظهر للمشترين على عروضك.')}</p>
+                <input id="sw-biz" value={bizName} onChange={(e) => { setBizName(e.target.value.slice(0, 120)); setTaken(null); setClaimSent(false) }} required aria-required autoComplete="organization" className="input-field"
                   placeholder={isCo ? L('e.g. Al-Sakhr Trading Co.', 'مثلاً الصخر ٹریڈنگ کمپنی', 'مثال: شركة الصخر التجارية') : L('e.g. Al-Noor Sanitary Ware', 'مثلاً النور سینیٹری', 'مثال: محل النور للأدوات الصحية')} />
+              </div>
+            )}
+            {sit && !agent && (
+              <div className="pt-1">
+                <label htmlFor="sw-cr" className="block text-[13px] font-bold text-navy mb-1">{L('Commercial registration number', 'تجارتی رجسٹریشن نمبر', 'رقم السجل التجاري')} *</label>
+                <p className="text-[12px] text-ink-2 mb-1.5">{L('The unified national number: 10 digits starting with 7.', 'متحدہ قومی نمبر: 7 سے شروع ہونے والے 10 ہندسے۔', 'الرقم الوطني الموحد للمنشأة: 10 أرقام يبدأ بـ7.')}</p>
+                <input id="sw-cr" value={crNo} inputMode="numeric" dir="ltr" maxLength={14} required aria-required
+                  onChange={(e) => { setCrNo(e.target.value); setTaken(null); setClaimSent(false) }} className="input-field font-mono" placeholder="7XXXXXXXXX" />
+              </div>
+            )}
+            {taken && !agent && (
+              <div id="sw-taken" role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-3.5 text-[13px] text-red-800 leading-relaxed">
+                <p className="font-bold">{taken.cr && taken.name
+                  ? L('This name and commercial registration are already registered to another account.', 'یہ نام اور تجارتی رجسٹریشن پہلے سے کسی دوسرے اکاؤنٹ میں رجسٹرڈ ہیں۔', 'هذا الاسم والسجل التجاري مسجّلان بالفعل بحساب آخر.')
+                  : taken.cr ? L('This commercial registration is already registered to another account.', 'یہ تجارتی رجسٹریشن پہلے سے کسی دوسرے اکاؤنٹ میں رجسٹرڈ ہے۔', 'هذا السجل التجاري مسجّل بالفعل بحساب آخر.')
+                  : L('This name is already registered.', 'یہ نام پہلے سے رجسٹرڈ ہے۔', 'هذا الاسم مسجّل بالفعل.')}</p>
+                {claimSent ? (
+                  <p className="mt-1.5 font-semibold text-[#0F6E56]">{L('Your request reached the administration. We will review it and contact you.', 'آپ کی درخواست انتظامیہ تک پہنچ گئی۔ ہم جائزہ لے کر آپ سے رابطہ کریں گے۔', 'وصل طلبك إلى الإدارة، وسنراجعه ونتواصل معك.')}</p>
+                ) : (
+                  <>
+                    <p className="mt-1">{L('Check the spelling. If this business is yours, tell us and the administration will review it.', 'ہجے چیک کریں۔ اگر یہ ادارہ آپ کا ہے تو ہمیں بتائیں، انتظامیہ جائزہ لے گی۔', 'تحقّق من كتابة الاسم. وإن كانت المنشأة لك فأخبرنا لتراجع الإدارة الأمر.')}</p>
+                    {!claimOpen ? (
+                      <button type="button" onClick={() => setClaimOpen(true)} className="mt-2 min-h-[44px] px-4 rounded-xl bg-white border border-red-300 font-bold text-navy hover:border-navy">{L('This business is mine', 'یہ ادارہ میرا ہے', 'هذه المنشأة لي')}</button>
+                    ) : (
+                      <div className="mt-2 space-y-2">
+                        <label htmlFor="sw-claim" className="block text-[12.5px] font-bold text-navy">{L('A note for the administration (optional)', 'انتظامیہ کے لیے نوٹ (اختیاری)', 'ملاحظة للإدارة (اختياري)')}</label>
+                        <textarea id="sw-claim" value={claimNote} onChange={(e) => setClaimNote(e.target.value.slice(0, 500))} rows={3} className="input-field bg-white"
+                          placeholder={L('e.g. I am the owner; I can send the registration certificate.', 'مثلاً میں مالک ہوں؛ رجسٹریشن سرٹیفکیٹ بھیج سکتا ہوں۔', 'مثال: أنا صاحب المنشأة، ويمكنني إرسال شهادة السجل.')} />
+                        <button type="button" onClick={sendClaim} disabled={claimBusy} className="min-h-[44px] px-4 rounded-xl btn-orange font-extrabold disabled:opacity-60">{claimBusy ? L('Sending…', 'بھیجا جا رہا ہے…', 'جارٍ الإرسال…') : L('Send to the administration', 'انتظامیہ کو بھیجیں', 'أرسل إلى الإدارة')}</button>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
             {kindReqTo && <KindChangeRequest to={kindReqTo} locale={locale} onCancel={() => setKindReqTo(null)} />}
@@ -363,7 +432,7 @@ export default function SellerWizard({ uid, initial }: { uid: string; initial: S
               <p className="font-bold">{L('Later: strengthen your profile', 'بعد میں: اپنی پروفائل مضبوط کریں', 'لاحقاً: قوِّ ملفك')}</p>
               <p className="text-ink-2 mt-0.5">{agent
                 ? L('Your email and a photo can be added from Settings whenever you like.', 'ای میل اور تصویر جب چاہیں ترتیبات سے شامل کریں۔', 'يمكنك إضافة بريدك الإلكتروني وصورتك من الإعدادات متى شئت.')
-                : L('The commercial registration, the VAT number, the exact map location and photos are added from Settings when you are ready; buyers trust a verified profile more.', 'تجارتی رجسٹریشن، VAT نمبر، نقشے پر درست مقام اور تصاویر جب آپ تیار ہوں ترتیبات سے شامل کریں؛ خریدار تصدیق شدہ پروفائل پر زیادہ بھروسہ کرتے ہیں۔', 'السجل التجاري والرقم الضريبي والموقع الدقيق على الخريطة والصور تضيفها من الإعدادات حين تكون جاهزاً، ويثق المشترون أكثر بالملف الموثّق.')}</p>
+                : L('The VAT number, the registration certificate, the exact map location and photos are added from Settings when you are ready; buyers trust a verified profile more.', 'VAT نمبر، رجسٹریشن سرٹیفکیٹ، نقشے پر درست مقام اور تصاویر جب آپ تیار ہوں ترتیبات سے شامل کریں؛ خریدار تصدیق شدہ پروفائل پر زیادہ بھروسہ کرتے ہیں۔', 'الرقم الضريبي وصورة شهادة السجل والموقع الدقيق على الخريطة والصور تضيفها من الإعدادات حين تكون جاهزاً، ويثق المشترون أكثر بالملف الموثّق.')}</p>
             </div>
           </div>
         )}
