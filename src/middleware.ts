@@ -15,6 +15,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { isSellerVerified } from '@/components/shared/verifyRule'
+import { guardPublic, isPublicCatalogPath } from '@/lib/publicGuard'
 
 // ─── Route lists ─────────────────────────────────────────────────────────────
 
@@ -72,6 +73,16 @@ function sameText(a: string, b: string) {
 // ─── Middleware ───────────────────────────────────────────────────────────────
 
 export async function middleware(request: NextRequest) {
+  // the public catalog: open to people and search/AI crawlers, bulk copying slowed down (owner 2026-11-30)
+  if (isPublicCatalogPath(request.nextUrl.pathname)) {
+    const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || request.headers.get('x-real-ip') || ''
+    const g = guardPublic(ip, request.headers.get('user-agent') || '')
+    if (g.ok) return NextResponse.next()
+    return new NextResponse(g.status === 429 ? 'طلبات كثيرة في وقت قصير. حاول بعد دقيقة.' : 'غير مسموح.', {
+      status: g.status,
+      headers: { 'content-type': 'text/plain; charset=utf-8', ...(g.status === 429 ? { 'retry-after': '60' } : {}), 'cache-control': 'no-store' },
+    })
+  }
   // the public home: a visitor with no session cookie is never slowed down (only a signed-in user is sent to his account)
   if (request.nextUrl.pathname === '/' && !request.cookies.getAll().some(c => c.name.startsWith('sb-'))) return NextResponse.next()
   // We must create a new response object and forward cookies properly
@@ -302,5 +313,6 @@ export const config = {
     '/', '/contractor/:path*', '/supplier/:path*', '/settings/:path*', '/admin/:path*', '/location/:path*',
     '/market/:path*', '/onboarding/:path*', '/welcome/:path*', '/messages/:path*', '/notifications/:path*',
     '/verification/:path*', '/suggestions/:path*', '/invite-friends/:path*', '/support/:path*', '/verify/:path*', '/banned/:path*', '/login', '/register',
+    '/materials', '/materials/:path*', '/faq', '/llms.txt', '/img/m/:path*',
   ],
 }

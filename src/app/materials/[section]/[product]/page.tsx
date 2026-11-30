@@ -3,10 +3,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import PublicHeader from '@/components/public/PublicHeader'
 import PublicFooter from '@/components/public/PublicFooter'
-import { sectionInfo, sectionCatalog, findProduct, productPath, requestHref, jsonLd } from '@/lib/publicCatalog'
+import { sectionInfo, sectionCatalog, findProduct, productPath, publicImagePath, requestHref, jsonLd } from '@/lib/publicCatalog'
 import type { BrowseSection } from '@/lib/browseCategories'
 import { getProductSpecs, getDefaultUnit, getProductLabel } from '@/types'
-import { productImageUrl } from '@/lib/productImage'
 import { siteUrl } from '@/lib/siteUrl'
 
 // one public page per catalog material (owner 2026-11-30). Rendered on first visit, then cached a day.
@@ -26,7 +25,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
     title: `سعر ${p.name}: اطلب عروض أسعار من عدة موردين | تسعيرك`,
     description: `تبحث عن سعر ${p.name} في السعودية؟ أرسل طلب تسعير مجاناً على تسعيرك، فيصلك أكثر من عرض من موردين متخصصين في ${p.groupAr} في منطقتك، شامل ضريبة القيمة المضافة.${en !== p.name ? ` (${en})` : ''}`,
     alternates: { canonical: productPath(s.key, p) },
-    openGraph: { title: `سعر ${p.name} | تسعيرك`, url: productPath(s.key, p), images: [productImageUrl(p.name, 600)].filter(Boolean) },
+    openGraph: { title: `سعر ${p.name} | تسعيرك`, url: productPath(s.key, p), images: [publicImagePath(s.key, p)] },
   }
 }
 
@@ -43,7 +42,7 @@ export default async function ProductPage({ params }: P) {
   const unitField = getProductSpecs(p.name).find(f => f.key === 'unit')
   const units = unitField?.options?.length ? unitField.options : unit ? [unit] : []
   const related = sectionCatalog(s.key as BrowseSection).products.filter(x => x.group === p.group && x.slug !== p.slug).slice(0, 16)
-  const img = productImageUrl(p.name, 480)
+  const img = `${base}${publicImagePath(s.key, p)}`
 
   const faq: [string, string][] = [
     [`كيف أعرف سعر ${p.name} اليوم؟`, `أرسل طلب تسعير على تسعيرك تذكر فيه الكمية ومدينة التسليم${specs.length ? ' والمواصفات التي تريدها' : ''}. يصل الطلب إلى الموردين المتخصصين في ${p.groupAr} في منطقتك، فيرسلون أسعارهم، وتقارن بينها وتختار الأنسب.`],

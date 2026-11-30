@@ -13,6 +13,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       { userAgent: '*', allow: '/', disallow: PRIVATE },
       { userAgent: AI_BOTS, allow: ['/', '/materials', '/faq', '/llms.txt'], disallow: PRIVATE },
+      // SEO-spy and bulk-copy crawlers: nothing (they are also refused by the middleware on the catalog)
+      { userAgent: ['SemrushBot', 'AhrefsBot', 'MJ12bot', 'DotBot', 'BLEXBot', 'DataForSeoBot', 'serpstatbot', 'Bytespider', 'PetalBot'], disallow: '/' },
     ],
     sitemap: `${base}/sitemap.xml`,
     host: base,

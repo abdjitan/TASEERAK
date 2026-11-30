@@ -54,6 +54,11 @@ export function productPath(section: string, p: PublicProduct): string {
   return `/materials/${section}/${encodeURIComponent(p.slug)}`
 }
 
+// the material's picture on the public pages: the marked copy (src/app/img/m), never the storage original
+export function publicImagePath(section: string, p: PublicProduct): string {
+  return `/img/m/${section}/${encodeURIComponent(p.slug)}`
+}
+
 export function totalPublicProducts(): number {
   return PUBLIC_SECTIONS.reduce((n, s) => n + sectionCatalog(s.key).products.length, 0)
 }
