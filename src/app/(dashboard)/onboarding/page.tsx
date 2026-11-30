@@ -125,6 +125,9 @@ export default function OnboardingPage() {
   const [lng, setLng] = useState<number | null>(null)
   const [sectors, setSectors] = useState<string[]>([])
   const [specialties, setSpecialties] = useState<string[]>([])
+  // the seller wizard starts from what the seller really chose: old sector rows are not expanded into
+  // every list there (owner 2026-11-30: a seller with no specialties saw 87 lists already ticked)
+  const [savedSpecialties, setSavedSpecialties] = useState<string[]>([])
   // owner 2026-11-27: the materials a seller unticked inside his chosen lists (migration 297)
   const [excludedProducts, setExcludedProducts] = useState<string[]>([])
   const [supplierTier, setSupplierTier] = useState<string | null>(null)
@@ -241,6 +244,7 @@ export default function OnboardingPage() {
       if (ps) setSectors(ps.map((r: any) => r.sector))
       // a seller chooses by section: old rows with sectors and no specialty show as every specialty of them
       const isSup = (p?.role || metaRole) === 'supplier'
+      if (psp) setSavedSpecialties(psp.map((r: any) => String(r.specialty)))
       if (psp) setSpecialties(isSup ? legacySpecialties((ps || []).map((r: any) => r.sector), psp.map((r: any) => r.specialty)) : psp.map((r: any) => r.specialty))
       setLoading(false)
     })()
@@ -421,7 +425,7 @@ export default function OnboardingPage() {
   // owner 2026-11-28 (supplier study P2-B): a seller sets up in a 3-screen wizard; the long page below stays for
   // buyers (and for a seller whose saved data could not be loaded: it shows the error and blocks saving)
   if (role === 'supplier' && !loadFailed) {
-    return <SellerWizard uid={uid} initial={{ providerType, region, city, district, lat, lng, bizName, cr: crNo, specialties, excluded: excludedProducts }} />
+    return <SellerWizard uid={uid} initial={{ providerType, region, city, district, lat, lng, bizName, cr: crNo, specialties: savedSpecialties, excluded: excludedProducts }} />
   }
   const roleHome = role === 'supplier' ? '/supplier/dashboard' : '/contractor'
   // round-6 UX-017: «لاحقاً» keeps the destination saved at sign-up (e.g. a bathroom pack) when it suits the role,

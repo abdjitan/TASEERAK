@@ -19,9 +19,9 @@ function thumb(path: string, size: number): string {
   return `${base}/storage/v1/render/image/public/product-images/${path}?width=${size}&height=${size}&resize=contain&quality=70`
 }
 
-export function productImageUrl(name: string): string {
+export function productImageUrl(name: string, size = 200): string {
   if (!name) return ''
-  return thumb(`catalog/${productSlug(name)}.png`, 200)
+  return thumb(`catalog/${productSlug(name)}.png`, size)
 }
 
 // صورة مخصّصة لتخصص المورّد (بمفتاح التخصص) — على product-images/specialty/.

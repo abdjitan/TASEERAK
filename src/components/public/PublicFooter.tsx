@@ -23,6 +23,9 @@ export default function PublicFooter() {
             <Link href="/prices" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('Material prices', 'سامان کی قیمتیں', 'أسعار المواد')}</Link>
           </>)}
           <span className="hidden sm:inline text-gray-300" aria-hidden>·</span>
+          <Link href="/materials" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('Materials guide', 'مواد کی گائیڈ', 'دليل المواد')}</Link>
+          <span className="hidden sm:inline text-gray-300" aria-hidden>·</span>
+          <Link href="/faq" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('FAQ', 'عام سوالات', 'الأسئلة الشائعة')}</Link>          <span className="hidden sm:inline text-gray-300" aria-hidden>·</span>
           <Link href="/deal-protection" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('How we protect your deal', 'ہم آپ کے سودے کی حفاظت کیسے کرتے ہیں', 'كيف نحمي صفقتك')}</Link>
           <span className="hidden sm:inline text-gray-300" aria-hidden>·</span>
           <Link href="/privacy" className="inline-flex items-center min-h-[44px] px-2 hover:text-[#0B2438]">{L('Privacy policy', 'رازداری کی پالیسی', 'سياسة الخصوصية')}</Link>

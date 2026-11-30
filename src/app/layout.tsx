@@ -37,6 +37,16 @@ export const viewport = {
   viewportFit: 'cover' as const,
 }
 
+const SITE_LD = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'Organization', '@id': siteUrl() + '/#org', name: 'تسعيرك', alternateName: 'Taseerak', url: siteUrl(), logo: siteUrl() + '/icon.png',
+      areaServed: { '@type': 'Country', name: 'Saudi Arabia' },
+      description: 'منصة سعودية لطلب عروض أسعار مواد البناء من عدة موردين بطلب واحد مجاني، والأسعار شاملة ضريبة القيمة المضافة.' },
+    { '@type': 'WebSite', '@id': siteUrl() + '/#site', name: 'تسعيرك', alternateName: 'Taseerak', url: siteUrl(), inLanguage: ['ar', 'en', 'ur'], publisher: { '@id': siteUrl() + '/#org' } },
+  ],
+}).replace(/</g, '\\u003c')
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ar" dir="rtl">
@@ -49,6 +59,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="antialiased">
+        {/* who we are, for search engines and AI assistants (owner 2026-11-30) */}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: SITE_LD }} />
         <LanguageProvider>
           {children}
         </LanguageProvider>
