@@ -1,18 +1,18 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AirVent, Armchair, Bath, BrickWall, Check, ChevronDown, Droplets, Fence, Hammer, PaintRoller, PlugZap, Search, SlidersHorizontal, X, Zap } from 'lucide-react'
+import { Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { SUB_CATEGORIES, hydrateTaxonomy, getProductLabel, taxonomyVersion } from '@/types'
 import { BROWSE_SECTIONS, pickerSubsOfSection, sectionOfSub, productsOfSub, type BrowseSection } from '@/lib/browseCategories'
-import { SUPPLIER_PACKS, SHOP_TYPES, packSpecialties, shopTypeKeys, type SupplierPack, type ShopType, type ShopTypeIcon } from '@/lib/supplierPacks'
+import { SUPPLIER_PACKS, SHOP_TYPES, packSpecialties, shopTypeKeys, type SupplierPack, type ShopType } from '@/lib/supplierPacks'
 import { sectionName, sectorsFor } from '@/lib/sellers'
 import { normalizeText } from '@/lib/normalize'
 import { arCount, arMaterials } from '@/lib/text'
 
 // «ماذا تبيع؟» — the one way a seller chooses what he sells, used by onboarding and /supplier/specialties.
 // Third version (supplier study 2026-11-28, P1-C):
-//   0. «ما نوع محلك؟»: plain shop types (SHOP_TYPES), one tap each, combinable; a tap ticks the type's
+//   0. «اختر أنواع المواد الموجودة عندك» (was «ما نوع محلك؟»; a factory or company is not a shop, owner 2026-11-30): plain shop types (SHOP_TYPES), one tap each, combinable; a tap ticks the type's
 //      lists (and narrows broad lists, e.g. heaters without water tanks) and the live line shows what reaches him;
 //   1. a search box over material names and list names / keywords in every section; a result is ticked in place;
 //   2. «عدّل بالتفصيل» opens the 10 browse sections; a section has «أبيع كل ما في القسم», its lists, and
@@ -40,11 +40,6 @@ type Props = {
   showMatches?: boolean
   /** extra content under the picker (e.g. «لا تجد ما تبيعه؟») */
   extra?: React.ReactNode
-}
-
-const SHOP_ICONS: Record<ShopTypeIcon, React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>> = {
-  hammer: Hammer, zap: Zap, droplets: Droplets, plug: PlugZap, paint: PaintRoller,
-  bath: Bath, ac: AirVent, brick: BrickWall, sofa: Armchair, fence: Fence,
 }
 
 // The section where most of a pack's keys sit: the pack is offered inside that section.
@@ -448,20 +443,23 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
       {/* Step 0: the shop type */}
       <div className="mb-1.5">
         <h3 id="swp-shop-title" className="font-bold text-[15px]" style={{ color: NAVY }}>
-          {independent ? L('What do you usually price?', 'آپ عام طور پر کس چیز کی قیمت دیتے ہیں؟', 'ماذا تسعّر عادةً؟') : L('What kind of shop do you have?', 'آپ کی دکان کس قسم کی ہے؟', 'ما نوع محلك؟')}
+          {independent ? L('Choose the kinds of materials you price', 'جن چیزوں کی قیمت دیتے ہیں ان کی قسمیں چنیں', 'اختر أنواع المواد التي تسعّرها') : L('Choose the kinds of materials you have', 'آپ کے پاس موجود سامان کی قسمیں چنیں', 'اختر أنواع المواد الموجودة عندك')}
         </h3>
-        <p className="text-[12.5px] text-gray-600">{L('Tap what fits you; you can combine more than one.', 'جو آپ کے مطابق ہو اسے دبائیں؛ ایک سے زیادہ بھی چن سکتے ہیں۔', 'اضغط ما يناسبك، ويمكنك الجمع بين أكثر من نوع.')}</p>
+        <p className="text-[12.5px] text-gray-600">{L('Tap every kind you have; we tick its materials for you, and requests for them reach you. You can fix the details after.', 'جو قسمیں آپ کے پاس ہیں سب دبائیں؛ ہم ان کا سامان منتخب کر دیں گے اور اس کی درخواستیں آپ تک پہنچیں گی۔ تفصیل بعد میں درست کر سکتے ہیں۔', 'اضغط كل نوع عندك، فنعلّم لك موادّه وتصلك طلباتها. يمكنك تعديل التفاصيل بعد ذلك.')}</p>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2" role="group" aria-labelledby="swp-shop-title">
         {SHOP_TYPES.map(t => {
           const on = shopOn(t)
-          const Icon = SHOP_ICONS[t.line]
           return (
             <button key={t.id} type="button" disabled={disabled} onClick={() => tapShop(t)} aria-pressed={on}
               className={`relative flex flex-col items-start text-start gap-1 p-3 min-h-[92px] rounded-2xl border-2 transition-all disabled:cursor-default ${on ? 'shadow-sm' : 'bg-white border-gray-200 hover:border-[#D4A543]/60'}`}
               style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.10)' } : {}}>
-              <span className="w-10 h-10 grid place-items-center rounded-full ring-2" style={{ background: 'radial-gradient(circle at 30% 25%, #164060, #0B2438 60%, #071827)', color: '#F5C55B', boxShadow: '0 4px 10px rgba(7,24,39,.18)', ['--tw-ring-color' as any]: on ? GOLD : 'rgba(212,165,67,.45)' }}>
-                <Icon className="w-5 h-5" aria-hidden="true" />
+              <span className="flex items-center h-12" aria-hidden="true">
+                {t.art.map((a, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={a} src={`/images/section-icons/${a}.webp`} alt="" loading="lazy"
+                    className={`w-12 h-12 object-contain drop-shadow-sm ${i > 0 ? '-ms-4' : ''}`} />
+                ))}
               </span>
               <span className="font-bold text-[13.5px] leading-snug" style={{ color: NAVY }}>{pick(t)}</span>
               <span className="text-[11.5px] text-gray-500 leading-snug line-clamp-2">{pick(t.hint)}</span>
@@ -477,6 +475,7 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
 
       {/* search across every section */}
       <div className="mt-3">
+        <p className="text-[12.5px] font-semibold text-gray-700 mb-1">{independent ? L('Something missing? Type the material name:', 'کچھ رہ گیا؟ سامان کا نام لکھیں:', 'ينقصك شيء؟ اكتب اسم المادة:') : L('Something missing, or you sell one item? Type its name:', 'کچھ رہ گیا یا ایک ہی چیز بیچتے ہیں؟ اس کا نام لکھیں:', 'ينقصك شيء، أو تبيع مادة بعينها؟ اكتب اسمها:')}</p>
         <label htmlFor="swp-search" className="sr-only">{independent ? L('Search what you price', 'جس کی قیمت دیتے ہیں تلاش کریں', 'ابحث عمّا تسعّره') : L('Search what you sell', 'جو بیچتے ہیں تلاش کریں', 'ابحث عمّا تبيعه')}</label>
         <div className="relative">
           <Search className="w-[18px] h-[18px] absolute top-1/2 -translate-y-1/2 start-3 text-gray-400 pointer-events-none" aria-hidden="true" />
