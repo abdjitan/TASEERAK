@@ -222,7 +222,7 @@ export function SellSettingsPanel({ initial, onSaved, showTitle = true }: {
       <section className={card} aria-labelledby="ss-range">
         <div id="ss-range" className={h}>{L('Where do you deliver?', 'آپ کہاں تک ڈیلیور کرتے ہیں؟', 'إلى أين توصّل؟')}</div>
         <p className={sub}>{s.service_mode == null
-          ? L('Not set: requests from your usual regions reach you.', 'مقرر نہیں: آپ کے معمول کے علاقوں کی درخواستیں آتی ہیں۔', 'لم تحدّده بعد، فتصلك طلبات مناطقك المعتادة.')
+          ? L('Not set yet, so requests from all over Saudi Arabia reach you. Choose your range to receive only the requests you can deliver.', 'ابھی مقرر نہیں، اس لیے پورے سعودی عرب کی درخواستیں آپ تک آتی ہیں۔ اپنی حد منتخب کریں تاکہ صرف وہی درخواستیں آئیں جن کی آپ ڈیلیوری کر سکتے ہیں۔', 'لم تحدّده بعد، فتصلك الطلبات من كل المملكة. اختر نطاقك لتصلك الطلبات التي تستطيع توصيلها فقط.')
           : L('Only requests inside this range reach you. If nobody covers a request, it may still reach you marked «Outside your usual range».', 'صرف اس حد کے اندر کی درخواستیں آپ تک پہنچتی ہیں۔ اگر کوئی درخواست کسی کی حد میں نہ ہو تو «آپ کی معمول کی حد سے باہر» کے نشان کے ساتھ آ سکتی ہے۔', 'تصلك الطلبات داخل هذا النطاق فقط. وإن لم يغطِّ أحدٌ طلباً فقد يصلك بشارة «خارج نطاقك المعتاد».')}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           {RADII.map(km => (
@@ -233,14 +233,18 @@ export function SellSettingsPanel({ initial, onSaved, showTitle = true }: {
           ))}
           <button type="button" disabled={!canEdit || !!busy || !homeCityOk} aria-pressed={isMyCity}
             onClick={() => save('city', { service_mode: 'cities', service_cities: [s.home_city] })} className={chip(isMyCity)}>
-            {busy === 'city' ? '…' : L('My city', 'میرا شہر', 'مدينتي')}{homeCityOk && s.home_city ? ` (${cityLabel(s.home_city, locale)})` : ''}
+            {busy === 'city' ? '…' : homeCityOk && s.home_city
+              ? L(`${cityLabel(s.home_city, locale)} city only`, `صرف ${cityLabel(s.home_city, locale)} شہر`, `مدينة ${cityLabel(s.home_city, locale)} فقط`)
+              : L('My city', 'میرا شہر', 'مدينتي')}
           </button>
           <button type="button" disabled={!canEdit || !!busy || !homeRegionOk} aria-pressed={isMyRegion}
             onClick={() => save('region', { service_mode: 'regions', service_regions: [s.home_region] })} className={chip(isMyRegion)}>
-            {busy === 'region' ? '…' : L('My region', 'میرا علاقہ', 'منطقتي')}{homeRegionOk && s.home_region ? ` (${getRegionLabel(s.home_region, locale as Loc)})` : ''}
+            {busy === 'region' ? '…' : homeRegionOk && s.home_region
+              ? L(`All of ${getRegionLabel(s.home_region, locale as Loc)} region`, `پورا ${getRegionLabel(s.home_region, locale as Loc)} علاقہ`, `كل ${/^منطقة/.test(getRegionLabel(s.home_region, 'ar' as Loc)) ? '' : 'منطقة '}${getRegionLabel(s.home_region, 'ar' as Loc)}`)
+              : L('My region', 'میرا علاقہ', 'منطقتي')}
           </button>
-          <button type="button" disabled={!canEdit || !!busy} aria-pressed={s.service_mode === 'kingdom'}
-            onClick={() => save('kingdom', { service_mode: 'kingdom' })} className={chip(s.service_mode === 'kingdom')}>
+          <button type="button" disabled={!canEdit || !!busy} aria-pressed={s.service_mode === 'kingdom' || s.service_mode == null}
+            onClick={() => save('kingdom', { service_mode: 'kingdom' })} className={chip(s.service_mode === 'kingdom' || s.service_mode == null)}>
             {busy === 'kingdom' ? '…' : L('All of Saudi Arabia', 'پورا سعودی عرب', 'كل المملكة')}
           </button>
         </div>
