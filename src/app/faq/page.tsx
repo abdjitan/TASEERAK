@@ -11,6 +11,7 @@ export const metadata: Metadata = {
   title: 'الأسئلة الشائعة: كيف تحصل على أسعار مواد البناء من عدة موردين | تسعيرك',
   description: 'كيف تقارن أسعار مواد البناء في السعودية، وكيف تصلك عروض من عدة موردين بطلب واحد مجاني، وكيف تنضم مورداً أو محلاً لتستقبل طلبات التسعير.',
   alternates: { canonical: '/faq' },
+  robots: { index: false, follow: true }, // owner 2026-11-30: Google shows only the home page
 }
 
 const BUYER: [string, string][] = [

@@ -17,8 +17,7 @@ export function GET() {
     '## روابط أساسية',
     `- [الصفحة الرئيسية](${base}/): ما هي تسعيرك وكيف تعمل`,
     `- [اطلب تسعيراً](${base}/contractor/rfq/quick): إرسال طلب تسعير (كتابة، صورة قائمة، جدول كميات، أو من الدليل)`,
-    `- [دليل المواد](${base}/materials): أكثر من ${totalPublicProducts()} مادة في ${PUBLIC_SECTIONS.length} أقسام، لكل مادة صفحة`,
-    `- [الأسئلة الشائعة](${base}/faq)`,
+    `- أكثر من ${totalPublicProducts()} مادة في ${PUBLIC_SECTIONS.length} أقسام، تُطلب كلها من الصفحة الرئيسية`,
     `- [انضم كمورد](${base}/join/seller): للمحلات والشركات ووسطاء التسعير`,
     `- [كيف نحمي صفقتك](${base}/deal-protection)`,
     `- [الشروط والأحكام](${base}/terms) · [سياسة الخصوصية](${base}/privacy) · [تواصل معنا](${base}/contact)`,
@@ -27,7 +26,7 @@ export function GET() {
   ]
   for (const s of PUBLIC_SECTIONS) {
     const c = sectionCatalog(s.key)
-    lines.push(`- [${s.ar} (${s.en})](${base}/materials/${s.key}): ${s.hint.ar}. ${c.products.length} مادة.`)
+    lines.push(`- ${s.ar} (${s.en}): ${s.hint.ar}. ${c.products.length} مادة.`)
   }
   lines.push('', '## حقائق', '- كل الأسعار المعروضة للمشتري شاملة ضريبة القيمة المضافة 15%.', '- طلب التسعير مجاني للمشتري.',
     '- الدفع والتسليم بين المشتري والمورد مباشرة؛ المنصة توثّق الصفقة ولا تحتفظ بالمبالغ.',

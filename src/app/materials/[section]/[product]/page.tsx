@@ -25,6 +25,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
     title: `سعر ${p.name}: اطلب عروض أسعار من عدة موردين | تسعيرك`,
     description: `تبحث عن سعر ${p.name} في السعودية؟ أرسل طلب تسعير مجاناً على تسعيرك، فيصلك أكثر من عرض من موردين متخصصين في ${p.groupAr} في منطقتك، شامل ضريبة القيمة المضافة.${en !== p.name ? ` (${en})` : ''}`,
     alternates: { canonical: productPath(s.key, p) },
+    robots: { index: false, follow: true }, // owner 2026-11-30: Google shows only the home page
     openGraph: { title: `سعر ${p.name} | تسعيرك`, url: productPath(s.key, p), images: [publicImagePath(s.key, p)] },
   }
 }

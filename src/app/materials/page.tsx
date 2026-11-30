@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   title: 'دليل مواد البناء — اطلب عروض أسعار من عدة موردين في السعودية | تسعيرك',
   description: 'تصفّح مواد البناء والتشطيب والكهرباء والسباكة والتكييف والعدد والآليات، واطلب تسعير أي مادة مجاناً لتصلك عروض أسعار من عدة موردين في منطقتك، شاملة ضريبة القيمة المضافة.',
   alternates: { canonical: '/materials' },
+  robots: { index: false, follow: true }, // owner 2026-11-30: Google shows only the home page
   openGraph: { title: 'دليل مواد البناء | تسعيرك', description: 'اطلب تسعير أي مادة بناء من عدة موردين في السعودية مجاناً.', url: '/materials' },
 }
 

@@ -36,6 +36,9 @@ const nextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // owner 2026-11-30: a search result is always the official home page, never an inner link.
+      // Every page except "/" is noindex (the logo/og pictures stay indexable for the result card).
+      { source: '/:path((?!icon|og\\.png|apple-touch-icon|favicon|_next/|images/|taseerak-metallic-logo).+)', headers: [{ key: 'X-Robots-Tag', value: 'noindex' }] },
       // iOS universal links (mobile R5): served without an extension, as JSON, no redirect
       { source: '/.well-known/apple-app-site-association', headers: [{ key: 'Content-Type', value: 'application/json' }] },
     ]

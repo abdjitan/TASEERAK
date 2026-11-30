@@ -22,6 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ section: 
     title: `${s.ar}: اطلب عروض أسعار من عدة موردين | تسعيرك`,
     description: `أسعار ${s.hint.ar} من موردين ومحلات في السعودية. أرسل طلب تسعير مجاناً على تسعيرك وقارن العروض شاملة الضريبة.`,
     alternates: { canonical: `/materials/${s.key}` },
+    robots: { index: false, follow: true }, // owner 2026-11-30: Google shows only the home page
     openGraph: { title: `${s.ar} | تسعيرك`, url: `/materials/${s.key}` },
   }
 }
