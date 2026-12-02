@@ -925,7 +925,10 @@ export default function RFQDetailPage() {
       return offerComparable(a) - offerComparable(b) // price_asc (default), VAT-inclusive basis (B4)
     })
   // Comparison badges (UX-187): why an offer stands out, among the offers still in play
-  const minPrice = liveOffers.length ? Math.min(...liveOffers.map((o: any) => offerComparable(o))) : 0
+  // owner batch 2: on a one-material request «الأقل سعراً» goes to an offer that matches the request when there is one
+  const isAlt1 = (o: any) => !isMulti && Array.isArray(o?.item_prices) && o.item_prices[0]?.alternative === true
+  const pricePool = liveOffers.some((o: any) => !isAlt1(o)) ? liveOffers.filter((o: any) => !isAlt1(o)) : liveOffers
+  const minPrice = pricePool.length ? Math.min(...pricePool.map((o: any) => offerComparable(o))) : 0
   const dayList = activeOffers.map((o: any) => Number(o.delivery_days)).filter((d: number) => d > 0)
   const minDays = dayList.length ? Math.min(...dayList) : 0
   const scoreList = activeOffers.map((o: any) => supplierScore(o.supplier, supplierStats[o.supplier_id]))
@@ -934,8 +937,8 @@ export default function RFQDetailPage() {
     if (activeOffers.length < 2 || o.status === 'rejected') return [] as { k: string; label: string; gold?: boolean; sub?: string }[]
     const out: { k: string; label: string; gold?: boolean; sub?: string }[] = []
     // round-7 UX-240: a short line with the difference that matters (hidden under 1 SAR)
-    if (!priceGone(o) && liveOffers.length > 1 && Math.round(offerComparable(o)) === Math.round(minPrice)) {
-      const others = liveOffers.filter((x: any) => x.id !== o.id).map((x: any) => offerComparable(x))
+    if (!priceGone(o) && liveOffers.length > 1 && pricePool.includes(o) && Math.round(offerComparable(o)) === Math.round(minPrice)) {
+      const others = pricePool.filter((x: any) => x.id !== o.id).map((x: any) => offerComparable(x))
       const gap = others.length ? Math.min(...others) - offerComparable(o) : 0
       out.push({ k: 'cheap', label: L('Lowest price', 'سب سے کم قیمت', 'الأقل سعراً'), gold: true,
         sub: gap >= 1 ? L(`${money(gap)} SAR less than the next offer`, `اگلی آفر سے ${money(gap)} ریال کم`, `أقل من العرض التالي بـ ${money(gap)} ر.س`) : undefined })
