@@ -485,6 +485,8 @@ export default function OfferDetailPage() {
                     </div>
                   )}
                   {it.install_offered === false && <p className="text-xs font-semibold text-gray-600 mt-1">{L('Without installation (the supplier does not install)', 'تنصیب کے بغیر (سپلائر تنصیب نہیں کرتا)', 'بدون تركيب (المورد لا يقدّم التركيب)')}</p>}
+                  {/* owner batch 2 (2026-11-28): the seller offers an alternative, not what was asked */}
+                  {it.alternative === true && <p className="text-xs font-bold text-[#8F6820] bg-[#D4A543]/10 border border-[#D4A543]/50 rounded-lg p-1.5 mt-1.5">{L('Alternative: differs from your request', 'متبادل: آپ کی درخواست سے مختلف', 'بديل: يختلف عن طلبك')}</p>}
                   {(it.specification || it.notes) && <p className="text-xs text-gray-600 bg-gray-50 rounded-lg p-1.5 mt-1.5"><Glyph e="📝" /> <AutoTr text={it.specification || it.notes} locale={locale} /></p>}
                   {it.specification && it.notes && String(it.notes).trim() !== String(it.specification).trim() && <p className="text-xs text-gray-600 bg-gray-50 rounded-lg p-1.5 mt-1"><AutoTr text={it.notes} locale={locale} /></p>}
                   {it.warranty && <p className="text-xs font-semibold text-[#0F6E56] mt-1"><Glyph e="🛡" /> {L('Warranty:', 'وارنٹی:', 'الضمان:')} <AutoTr text={it.warranty} locale={locale} /></p>}

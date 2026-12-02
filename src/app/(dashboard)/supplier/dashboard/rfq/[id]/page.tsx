@@ -246,6 +246,7 @@ export default function SupplierRFQPage() {
         unit_price: p.unit_price != null ? String(p.unit_price) : '', line_total: material ? String(material) : '',
         saved: false, specs: p.specification || '', priceDetails: false, delivery_days: p.delivery_days ? String(p.delivery_days) : '',
         warranty: p.warranty || '', source_type: fixSourceFor(isIndependent, p.source_type), ...(customUnit ? { priceUnit: customUnit } : {}),
+        ...(p.alternative === true ? { alt: true } : {}),
         ...(it.with_install ? (p.install_offered === false ? { no_install: true, install_total: '' } : { install_total: String(p.install_total ?? 0) }) : {}),
       }
     })
@@ -892,6 +893,15 @@ export default function SupplierRFQPage() {
       setError(L('Enter the installation price, or choose «I don\'t install», for each item the buyer asked to be installed.', 'جن اشیاء کی خریدار نے تنصیب مانگی ہے، ان کی تنصیب کی قیمت درج کریں یا «میں تنصیب نہیں کرتا» منتخب کریں۔', 'أدخل سعر التركيب، أو اختر «لا أقدّم التركيب»، لكل مادة طلب المشتري تركيبها.'))
       return
     }
+    // owner batch 2 (2026-11-28): an alternative must say what differs from the request
+    if (isMultiItem) {
+      const k = myItems.findIndex((_: any, i: number) => !skipped.has(i) && itemForms[i]?.alt && parseFloat(itemForms[i]?.line_total) > 0 && !String(itemForms[i]?.specs || '').trim())
+      if (k >= 0) {
+        setOpenItem(k)
+        setError(L(`You marked «${getProductLabel(myItems[k].product_name, locale)}» as an alternative: write what differs from the request (colour, brand, size…).`, `آپ نے «${getProductLabel(myItems[k].product_name, locale)}» کو متبادل بتایا ہے: لکھیں کہ یہ درخواست سے کیسے مختلف ہے (رنگ، برانڈ، سائز…)۔`, `اخترت «${myItems[k].product_name}» بديلاً: اكتب ما يختلف عن الطلب (اللون، العلامة، المقاس…).`))
+        return
+      }
+    }
     if (rfq?.delivery_required && (!delivMode || (delivMode === 'amount' && !(parseFloat(delivAmount) > 0)))) {
       setError(L('Say how you charge the delivery the buyer requested.', 'خریدار نے ڈیلیوری مانگی ہے، بتائیں اس کی لاگت کیسے ہوگی۔', 'حدّد تكلفة التوصيل الذي طلبه المشتري.'))
       return
@@ -1034,6 +1044,7 @@ export default function SupplierRFQPage() {
           delivery_days: parseInt(form.delivery_days) || parseInt(allDays) || null,
           warranty: (form.warranty || '').trim() || null,
           specification: (form.specs || '').trim() || null,
+          ...(form.alt ? { alternative: true } : {}),
           source_type: form.source_type || null,
           attachment_url: upUrl, attachment_name: upName,
         })
@@ -2079,6 +2090,7 @@ export default function SupplierRFQPage() {
                           ))}
                         </div>
                       )}
+                      {it.alternative === true && <p className="text-[12px] font-bold text-[#8F6820]">{L('You offered an alternative', 'آپ نے متبادل پیش کیا', 'قدّمت بديلاً')}</p>}
                       {it.specification && <p className="text-gray-700"><span className="font-bold text-[#0B2438]">{L('Your offer: ', 'آپ کی آفر: ', 'عرضك: ')}</span><span dir="auto">{it.specification}</span></p>}
                     </div>
                   )}
@@ -2679,9 +2691,28 @@ export default function SupplierRFQPage() {
                                   </select>
                                 </div>
                               )}
+                              {/* owner batch 2 (2026-11-28): does the offer match the request, or is it an alternative? */}
                               <div className="sm:col-span-2">
-                                <label htmlFor={`specs-${i}`} className="block text-xs font-bold text-gray-600 mb-1"><Glyph e="📝" /> {L('What you offer (type, origin, brand…)', 'آپ کیا دے رہے ہیں (قسم، برانڈ…)', 'ما تقدّمه (النوع، المنشأ، العلامة…)')}</label>
-                                <textarea id={`specs-${i}`} value={form.specs || ''} onChange={(e: any) => setItemField(i, 'specs', e.target.value)} rows={2} className="input-field text-sm" />
+                                <div id={`match-${i}`} className="block text-xs font-bold text-gray-600 mb-1">{L('Does your offer match the request?', 'کیا آپ کی آفر درخواست کے مطابق ہے؟', 'هل يطابق عرضك الطلب؟')}</div>
+                                <div role="radiogroup" aria-labelledby={`match-${i}`} className="grid grid-cols-2 gap-2">
+                                  {([[false, L('Matches the request', 'درخواست کے مطابق', 'مطابق للطلب')], [true, L('An alternative', 'متبادل', 'بديل')]] as const).map(([v, t]) => {
+                                    const on = !!form.alt === v
+                                    return (
+                                      <button key={String(v)} type="button" role="radio" aria-checked={on} onClick={() => setItemField(i, 'alt', v)}
+                                        className={`min-h-[44px] rounded-xl border-2 px-3 text-sm font-bold inline-flex items-center justify-center gap-1.5 ${on ? 'border-[#D4A543] bg-[#D4A543]/10 text-[#0B2438]' : 'border-gray-200 bg-white text-gray-700'}`}>
+                                        {on && <Check className="w-4 h-4" aria-hidden />}{t}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                              <div className="sm:col-span-2">
+                                <label htmlFor={`specs-${i}`} className="block text-xs font-bold text-gray-600 mb-1"><Glyph e="📝" /> {form.alt
+                                  ? L('What differs from the request? (required)', 'درخواست سے کیا مختلف ہے؟ (ضروری)', 'ما الذي يختلف عن الطلب؟ (مطلوب)')
+                                  : L('What you offer (type, origin, brand…)', 'آپ کیا دے رہے ہیں (قسم، برانڈ…)', 'ما تقدّمه (النوع، المنشأ، العلامة…)')}</label>
+                                <textarea id={`specs-${i}`} value={form.specs || ''} onChange={(e: any) => setItemField(i, 'specs', e.target.value)} rows={2}
+                                  className={`input-field text-sm ${form.alt && !String(form.specs || '').trim() ? 'border-[#D4A543]' : ''}`}
+                                  placeholder={form.alt ? L('e.g. brown instead of white, another brand of the same quality', 'مثال: سفید کی جگہ بھورا، اسی معیار کا دوسرا برانڈ', 'مثال: اللون بني بدل الأبيض، علامة أخرى بالجودة نفسها') : undefined} />
                               </div>
                               <div>
                                 <label htmlFor={`days-${i}`} className="block text-xs font-bold text-gray-600 mb-1"><Glyph e="⏱" /> {L('Delivery time for this material (days)', 'اس مال کی ڈیلیوری (دن)', 'مدة توصيل هذه المادة (أيام)')}</label>

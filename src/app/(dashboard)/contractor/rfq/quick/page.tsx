@@ -29,6 +29,7 @@ import { TIERS, tierLabel, tierHint } from '@/lib/sellers'
 import LineSpecialty, { choiceDone } from '@/components/shared/LineSpecialty'
 import { askFeedback } from '@/lib/feedback'
 import { isInstallable } from '@/lib/installation'
+import { COLORS, colorLabel, asksColor, isFurnitureSub, optionsText } from '@/lib/lineOptions'
 import { qtyQuestion } from '@/lib/qtyQuestion'
 import { useEnsureVerified } from '@/components/shared/VerifyGate'
 import { askConfirm } from '@/lib/askConfirm'
@@ -100,6 +101,11 @@ type Line = {
   with_install?: boolean // «اطلب السعر مع التركيب» (only on an installable specialty, src/lib/installation.ts)
   // owner 2026-11-28: on an installable line the buyer must choose «مع التركيب» or «بدون تركيب» (undefined = not chosen yet)
   install_choice?: 'with' | 'without'
+  // owner batch 2 (2026-11-28, src/lib/lineOptions.ts): optional colour; furniture ready-made or made to order (+ dimensions)
+  color?: string
+  colorOther?: boolean // «لون آخر» opened: the buyer writes the colour
+  furniture?: 'ready' | 'custom'
+  dims?: string
   unitAuto?: boolean      // home buyer: the unit was set automatically (no picker), re-derived when the material changes
   budget?: string         // R23: «أقصى مبلغ للوحدة شامل الضريبة (اختياري)», SAR incl. VAT; saved before VAT to rfq_item_budgets, never in items
   budgetVisible?: boolean // shown to suppliers only when ticked (off by default)
@@ -145,6 +151,14 @@ const wantsInstall = (l: Line) => installChoice(l) === 'with' && isInstallable(l
 // the buyer's explicit choice; a line that asked «مع التركيب» (pack, reorder, draft) counts as chosen 'with'
 const installChoice = (l: Line): 'with' | 'without' | undefined => l.install_choice || (l.with_install ? 'with' : undefined)
 const installDeclined = (l: Line) => installChoice(l) === 'without' && isInstallable(l.sector, lineSub(l))
+// colour / furniture kind only while the line's specialty asks for them (src/lib/lineOptions.ts)
+const lineColor = (l: Line) => (asksColor(l.product_name.trim(), lineSub(l)) ? (l.color || '').trim().slice(0, 40) : '')
+const lineFurniture = (l: Line) => (isFurnitureSub(lineSub(l)) ? l.furniture : undefined)
+const lineOpts = (l: Line) => ({ color: lineColor(l), furniture: lineFurniture(l), dims: lineFurniture(l) === 'custom' ? (l.dims || '').trim().slice(0, 80) : '' })
+const optFields = (l: Line) => {
+  const o = lineOpts(l)
+  return { ...(o.color ? { color: o.color } : {}), ...(o.furniture ? { furniture: o.furniture } : {}), ...(o.dims ? { dims: o.dims } : {}) }
+}
 // home buyer: the unit is set for him (no picker), from the product's order unit, else its specialty's
 const autoUnitOf = (l: Line) => getDefaultUnit(l.product_name.trim(), l.sector as any) || 'حبة'
 const isImageName = (n?: string) => /\.(jpe?g|png|webp)$/i.test(n || '')
@@ -158,6 +172,9 @@ function lineFromItem(it: any): Line {
   const brand = String(it.brand || '').trim()
   if (brand && details.startsWith(`الماركة: ${brand}`)) details = details.slice(`الماركة: ${brand}`.length).replace(/^\s*—\s*/, '')
   if (st && details.startsWith(st)) details = details.slice(st.length).replace(/^\s*—\s*/, '')
+  const furniture = it.furniture === 'ready' || it.furniture === 'custom' ? it.furniture : undefined
+  const ot = optionsText({ color: it.color, furniture, dims: it.dims })
+  if (ot && details.startsWith(ot)) details = details.slice(ot.length).replace(/^\s*—\s*/, '')
   const name = String(it.product_name || '').trim()
   const sector = it.sector || 'supply_store'
   // a hand-written item keeps the specialty the buyer chose, so a reorder never asks again (round-2 UX-040)
@@ -178,6 +195,9 @@ function lineFromItem(it: any): Line {
     // with_install → chosen «مع التركيب»; install_declined → chosen «بدون تركيب»; neither (older requests) → the buyer chooses again
     ...(it.with_install ? { with_install: true, install_choice: 'with' as const } : it.install_declined ? { install_choice: 'without' as const } : {}),
     ...(spec ? { spec } : {}),
+    ...(typeof it.color === 'string' && it.color.trim() ? { color: it.color.trim(), colorOther: !COLORS.some(c => c.ar === it.color.trim()) } : {}),
+    ...(furniture ? { furniture } : {}),
+    ...(typeof it.dims === 'string' && it.dims.trim() ? { dims: it.dims.trim() } : {}),
     ...(prev.length ? { prevFiles: prev.slice(0, 5) } : {}),
     done: !!(name && Number(it.quantity) > 0 && it.unit),
   }
@@ -600,7 +620,8 @@ export default function QuickRequestPage() {
         for (const [k, v] of Object.entries(l.specs || {})) if ((v || '').trim()) specsObj[k] = v.trim()
         return {
           sector: l.sector, product_name: l.product_name.trim(), sub_category: lineSub(l),
-          specification: [specText(l.product_name, l.specs), l.details.trim()].filter(Boolean).join(' — '),
+          specification: [specText(l.product_name, l.specs), optionsText(lineOpts(l)), l.details.trim()].filter(Boolean).join(' — '),
+          ...optFields(l),
           ...((l.brand || '').trim() ? { brand: l.brand!.trim().slice(0, 80) } : {}),
           ...(installChoice(l) === 'with' ? { with_install: true } : installChoice(l) === 'without' ? { install_declined: true } : {}),
           quantity: parseFloat(l.quantity) || null, unit: simple && !l.unit && l.product_name.trim() ? autoUnitOf(l) : l.unit, specsObj,
@@ -1245,7 +1266,8 @@ export default function QuickRequestPage() {
           sector: l.sector,
           product_name: l.product_name.trim(),
           sub_category: lineSub(l),
-          specification: withBrand([st, l.details.trim()].filter(Boolean).join(' — '), l.brand),
+          specification: withBrand([st, optionsText(lineOpts(l)), l.details.trim()].filter(Boolean).join(' — '), l.brand),
+          ...optFields(l),
           ...((l.brand || '').trim() ? { brand: l.brand!.trim().slice(0, 80) } : {}),
           ...(wantsInstall(l) ? { with_install: true } : installDeclined(l) ? { install_declined: true } : {}),
           quantity: parseFloat(l.quantity),
@@ -1791,6 +1813,7 @@ export default function QuickRequestPage() {
                           {l.brand?.trim() ? ' · ' + L('Brand: ', 'برانڈ: ', 'الماركة: ') + l.brand.trim() : ''}
                           {l.details.trim() ? ' · ' + l.details.trim() : ''}
                           {wantsInstall(l) ? ' · ' + L('with installation', 'تنصیب سمیت', 'مع التركيب') : installDeclined(l) ? ' · ' + L('without installation', 'تنصیب کے بغیر', 'بدون تركيب') : ''}
+                          {lineColor(l) ? ' · ' + L('colour: ', 'رنگ: ', 'اللون: ') + colorLabel(lineColor(l), locale) : ''}{lineFurniture(l) === 'custom' ? ' · ' + L('made to order', 'آرڈر پر', 'تفصيل') : lineFurniture(l) === 'ready' ? ' · ' + L('ready-made', 'تیار', 'جاهز') : ''}
                           {l.fileId ? ' · ' + fileWord(l.fileName) : l.prevFiles?.length ? ' · ' + L('Attachment from the earlier request', 'پچھلی درخواست کی فائل', 'مرفق من الطلب السابق') : ''}
                         </span>
                       </span>
@@ -2094,6 +2117,59 @@ export default function QuickRequestPage() {
                       </div>
                     )
                   })()}
+                  {/* owner batch 2 (2026-11-28): furniture ready-made or made to order, then the colour (both optional) */}
+                  {isFurnitureSub(lineSub(l)) && (
+                    <div>
+                      <div id={'furn-q-' + l.key} className="text-[13px] font-bold text-[#0B2438] mb-1.5">{L('Ready-made or made to order?', 'تیار یا آرڈر پر بنوانا؟', 'جاهز أم تفصيل حسب الطلب؟')} <span className="font-normal text-gray-500">{L('(optional)', '(اختیاری)', '(اختياري)')}</span></div>
+                      <div role="radiogroup" aria-labelledby={'furn-q-' + l.key} className="grid grid-cols-2 gap-2">
+                        {([['ready', L('Ready-made', 'تیار شدہ', 'جاهز من المعرض')], ['custom', L('Made to order', 'آرڈر پر بنوانا', 'تفصيل حسب الطلب')]] as const).map(([v, t]) => (
+                          <button key={v} type="button" role="radio" aria-checked={l.furniture === v}
+                            onClick={() => updateLine(l.key, { furniture: l.furniture === v ? undefined : v })}
+                            className={`min-h-[44px] rounded-2xl border-2 px-3 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all ${l.furniture === v ? CHOICE_ON : CHOICE_OFF}`}>
+                            {l.furniture === v && <Check className="w-4 h-4" aria-hidden />}{t}
+                          </button>
+                        ))}
+                      </div>
+                      {l.furniture === 'custom' && (
+                        <div className="mt-2">
+                          <label htmlFor={'dims-' + l.key} className="block text-[13px] font-semibold text-gray-700 mb-1">{L('Dimensions (optional)', 'پیمائش (اختیاری)', 'المقاسات (اختياري)')}</label>
+                          <input id={'dims-' + l.key} value={l.dims || ''} maxLength={80} onChange={e => updateLine(l.key, { dims: e.target.value })}
+                            className="input-field text-base sm:text-sm" placeholder={L('e.g. length 200 × width 90 × height 75 cm', 'مثال: لمبائی 200 × چوڑائی 90 × اونچائی 75 سم', 'مثال: الطول 200 × العرض 90 × الارتفاع 75 سم')} />
+                          <p className="text-[12px] text-gray-500 mt-1">{L('Attach a photo of the design you want, if you have one.', 'اگر ہو تو مطلوبہ ڈیزائن کی تصویر لگائیں۔', 'أرفق صورة التصميم الذي تريده إن وُجدت.')}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {asksColor(l.product_name.trim(), lineSub(l)) && (
+                    <div>
+                      <div id={'color-q-' + l.key} className="text-[13px] font-bold text-[#0B2438] mb-1.5">{L('Colour', 'رنگ', 'اللون')} <span className="font-normal text-gray-500">{L('(optional, otherwise any colour)', '(اختیاری، ورنہ کوئی بھی رنگ)', '(اختياري، وإلا فأي لون)')}</span></div>
+                      <div role="radiogroup" aria-labelledby={'color-q-' + l.key} className="flex flex-wrap gap-2">
+                        {COLORS.map(c => {
+                          const on = !l.colorOther && l.color === c.ar
+                          return (
+                            <button key={c.ar} type="button" role="radio" aria-checked={on}
+                              onClick={() => updateLine(l.key, on ? { color: undefined, colorOther: false } : { color: c.ar, colorOther: false })}
+                              className={`min-h-[40px] rounded-full border-2 ps-1.5 pe-3 text-[13px] font-bold inline-flex items-center gap-1.5 transition-all ${on ? CHOICE_ON : CHOICE_OFF}`}>
+                              <span className="w-6 h-6 rounded-full border border-black/15 shrink-0 grid place-items-center" style={{ background: c.hex }} aria-hidden>
+                                {on && <Check className={`w-3.5 h-3.5 ${['أبيض', 'بيج', 'فضي'].includes(c.ar) ? 'text-[#0B2438]' : 'text-white'}`} />}
+                              </span>
+                              {colorLabel(c.ar, locale)}
+                            </button>
+                          )
+                        })}
+                        <button type="button" role="radio" aria-checked={!!l.colorOther}
+                          onClick={() => updateLine(l.key, l.colorOther ? { colorOther: false, color: undefined } : { colorOther: true, color: '' })}
+                          className={`min-h-[40px] rounded-full border-2 px-3 text-[13px] font-bold inline-flex items-center gap-1.5 transition-all ${l.colorOther ? CHOICE_ON : CHOICE_OFF}`}>
+                          {l.colorOther && <Check className="w-4 h-4" aria-hidden />}{L('Another colour', 'دوسرا رنگ', 'لون آخر')}
+                        </button>
+                      </div>
+                      {l.colorOther && (
+                        <input value={l.color || ''} maxLength={40} autoFocus onChange={e => updateLine(l.key, { color: e.target.value })}
+                          aria-label={L('Write the colour', 'رنگ لکھیں', 'اكتب اللون')}
+                          className="input-field text-base sm:text-sm mt-2" placeholder={L('Write the colour, e.g. light oak', 'رنگ لکھیں، مثلاً ہلکا اوک', 'اكتب اللون، مثل: بلوطي فاتح')} />
+                      )}
+                    </div>
+                  )}
                   {ph && (
                     <label className="flex items-center gap-2 min-h-[44px] text-[13px] text-gray-700 cursor-pointer select-none">
                       <input type="checkbox" checked={ph.share} onChange={e => setPhotos(prev => prev.map(p => p.id === ph.id ? { ...p, share: e.target.checked } : p))} className="w-5 h-5 accent-[#0B2438]" />
@@ -2402,6 +2478,9 @@ export default function QuickRequestPage() {
                         )}
                         {installDeclined(l) && (
                           <div className="text-[12px] font-semibold text-gray-600 mt-1">{L('Without installation', 'تنصیب کے بغیر', 'بدون تركيب')}</div>
+                        )}
+                        {(lineColor(l) || lineFurniture(l)) && (
+                          <div className="text-[12px] font-semibold text-gray-600 mt-1">{[lineFurniture(l) === 'custom' ? L('Made to order', 'آرڈر پر بنوانا', 'تفصيل حسب الطلب') + (lineOpts(l).dims ? ' (' + lineOpts(l).dims + ')' : '') : lineFurniture(l) === 'ready' ? L('Ready-made', 'تیار شدہ', 'جاهز من المعرض') : '', lineColor(l) ? L('Colour: ', 'رنگ: ', 'اللون: ') + colorLabel(lineColor(l), locale) : ''].filter(Boolean).join(' · ')}</div>
                         )}
                       </li>
                     )

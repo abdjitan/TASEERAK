@@ -16,6 +16,7 @@ import { offerComparable, lineComparable, vatTag, showsVatBreakdown, totalLabel,
 import { inviteLink } from '@/lib/referral'
 import EnablePush from '@/components/shared/EnablePush'
 import { installTotalOf } from '@/lib/installation'
+import { colorLabel } from '@/lib/lineOptions'
 import { fileHref } from '@/lib/fileHref'
 import AppShell from '@/components/shared/AppShell'
 import { getNav } from '@/lib/nav'
@@ -157,6 +158,8 @@ export default function RFQDetailPage() {
   const [offerMore, setOfferMore] = useState<Record<string, boolean>>({})
   const [allBidsFor, setAllBidsFor] = useState<Record<number, boolean>>({})
   const [onlyVerified, setOnlyVerified] = useState(false)
+  // owner batch 2 (2026-11-28): show only bids that match the request (offers.item_prices[i].alternative = an alternative)
+  const [matchOnly, setMatchOnly] = useState(false)
   // owner 2026-11-25: on a request that needs a tax invoice, offers from sellers without a VAT number sit in a collapsed group
   const [showNoTax, setShowNoTax] = useState(false)
   const [vatVerified, setVatVerified] = useState<Record<string, boolean>>({}) // supplier_id → «يُصدر فاتورة ضريبية» (profiles.vat_verified_at, 286)
@@ -544,14 +547,16 @@ export default function RFQDetailPage() {
   function bidRank(a: any, b: any, it: any) {
     const gone = (o: any) => (o?.price_valid_until && new Date(o.price_valid_until) < new Date() ? 1 : 0)
     const inst = (x: any) => (it?.with_install && x.entry.install_offered !== true ? 1 : 0)
-    return gone(a.offer) - gone(b.offer) || inst(a) - inst(b) || lineComparable(a.entry.total, a.offer) - lineComparable(b.entry.total, b.offer)
+    // owner batch 2 (2026-11-28): «الأرخص» is taken from the bids that match the request; an alternative comes after them
+    const alt = (x: any) => (x.entry.alternative === true ? 1 : 0)
+    return gone(a.offer) - gone(b.offer) || inst(a) - inst(b) || alt(a) - alt(b) || lineComparable(a.entry.total, a.offer) - lineComparable(b.entry.total, b.offer)
   }
   // the cheapest offer for one item (same matching and comparable price as the matrix below)
   function cheapestFor(it: any, idx: number, offersList: any[]) {
     const bids = offersList.map((o: any) => {
       const list = Array.isArray(o.item_prices) ? o.item_prices : []
       const entry = list.find((ip: any) => ip.item_index === idx) || (list.some((ip: any) => ip.item_index != null) ? undefined : list.find((ip: any) => ip.product_name === it.product_name && (!it.sub_category || (ip.sub_category || null) === (it.sub_category || null)))) // by name only for old offers without line numbers (two «حديد تسليح» lines must not share a price)
-      return entry ? { offer: o, entry } : null
+      return entry && !(matchOnly && entry.alternative === true) ? { offer: o, entry } : null
     }).filter(Boolean) as any[]
     // a price still valid comes before an expired one (UX-134), installation when asked (round-4 UX-029)
     bids.sort((a: any, b: any) => bidRank(a, b, it))
@@ -831,6 +836,17 @@ export default function RFQDetailPage() {
         })()}
     </button>
   ) : null
+  // owner batch 2 (2026-11-28): «مطابق لطلبي» / «كل العروض مع البدائل», only when some seller sent an alternative
+  const altN = activeOffers.filter((o: any) => (Array.isArray(o.item_prices) ? o.item_prices : []).some((e: any) => e?.alternative === true)).length
+  const altFilter = altN > 0 ? (
+    <div className="mb-3 flex flex-wrap items-center gap-2" role="radiogroup" aria-label={L('Which offers to show', 'کون سی آفرز دکھائیں', 'العروض المعروضة')}>
+      {([[false, L('All offers, with alternatives', 'متبادل سمیت تمام آفرز', 'كل العروض مع البدائل')], [true, L('Matching my request only', 'صرف میری درخواست کے مطابق', 'المطابقة لطلبي فقط')]] as const).map(([v, t]) => (
+        <button key={String(v)} type="button" role="radio" aria-checked={matchOnly === v} onClick={() => setMatchOnly(v)}
+          className={`min-h-[40px] px-3 rounded-full border text-[13px] font-bold ${matchOnly === v ? 'border-[#0B2438] bg-[#0B2438] text-white' : 'border-gray-300 bg-white text-gray-700'}`}>{t}</button>
+      ))}
+      <span className="text-xs text-gray-600">{L(`${altN} offer${altN === 1 ? '' : 's'} include an alternative; the cheapest is taken from matching offers first.`, `${altN} آفرز میں متبادل ہے؛ سب سے سستی پہلے مطابق آفرز میں سے لی جاتی ہے۔`, `${arCount(altN, 'عرض واحد فيه', 'عرضان فيهما', 'عروض فيها', 'عرضاً فيها')} بديل، والأرخص يُحسب من العروض المطابقة أولاً.`)}</span>
+    </div>
+  ) : null
   // round-6 UX-012: an offer whose price has expired goes after the valid ones and never gets «الأقل سعراً»
   const priceGone = offerPriceGone
   const liveOffers = activeOffers.filter((o: any) => !priceGone(o))
@@ -859,6 +875,8 @@ export default function RFQDetailPage() {
     // cheapest: never on an expired price or a bid without the installation asked for (round-4 UX-029)
     if (priceGone(a.offer) || (it?.with_install && a.entry.install_offered !== true)) return false
     if (priceGone(b.offer) || (it?.with_install && b.entry.install_offered !== true)) return true
+    if (a.entry.alternative === true && b.entry.alternative !== true) return false
+    if (b.entry.alternative === true && a.entry.alternative !== true) return true
     return Math.round(lineComparable(a.entry.total, a.offer)) < Math.round(lineComparable(b.entry.total, b.offer))
   }
   // «خلال يومين» after the preposition (round-5 UX-078) — the buyer's own «within N days» limit
@@ -894,6 +912,7 @@ export default function RFQDetailPage() {
   const displayedOffers = offers.filter((o: any) => !(vatReq && !showNoTax && noTaxOffers.includes(o)))
     .filter((o: any) => !onlyVerified || o.supplier?.verification_status === 'verified')
     .filter((o: any) => !tierFilter || normTier(o.supplier?.supplier_tier) === tierFilter)
+    .filter((o: any) => !matchOnly || isMulti || o.status === 'accepted' || !(Array.isArray(o.item_prices) && o.item_prices[0]?.alternative === true))
     .sort((a: any, b: any) => {
       const ra = a.status === 'rejected' ? 1 : 0, rb = b.status === 'rejected' ? 1 : 0
       if (ra !== rb) return ra - rb
@@ -1593,6 +1612,7 @@ export default function RFQDetailPage() {
               </div>
             )}
             {noTaxToggle}
+            {altFilter}
             {activeOffers.length === 0 && noTaxOffers.length === 0 ? (
               noOffersCard
             ) : (
@@ -1602,6 +1622,7 @@ export default function RFQDetailPage() {
                   const rowOffers = awards[idx] && !activeOffers.some((o: any) => o.id === awards[idx].offer_id) ? [...activeOffers, ...activeOffersAll.filter((o: any) => o.id === awards[idx].offer_id)] : activeOffers
                   const bids = rowOffers.map((o: any) => {
                     const entry = entryFor(o, it, idx)
+                    if (entry && matchOnly && entry.alternative === true && awards[idx]?.offer_id !== o.id) return null
                     return entry ? { offer: o, entry } : null
                   }).filter(Boolean).sort((a: any, b: any) => {
                     if (awardSort === 'rated') {
@@ -1621,7 +1642,9 @@ export default function RFQDetailPage() {
                   // round-7 UX-029: «أقل عرض» among valid prices that include the installation asked for
                   const validBids = bids.filter((b: any) => !priceGone(b.offer))
                   const instBids = it.with_install ? validBids.filter((b: any) => b.entry.install_offered === true) : validBids
-                  const minPool = instBids.length ? instBids : validBids
+                  const minPool0 = instBids.length ? instBids : validBids
+                  const matchBids = minPool0.filter((b: any) => b.entry.alternative !== true)
+                  const minPool = matchBids.length ? matchBids : minPool0
                   const minLine = minPool.length ? Math.min(...minPool.map((b: any) => lineComparable(b.entry.total, b.offer))) : 0
                   const award = awards[idx]
                   return (
@@ -1632,6 +1655,8 @@ export default function RFQDetailPage() {
                           <span className="text-xs text-gray-600"> · {(Number(it.quantity) || 0).toLocaleString('en-US')} {unitL(it.unit)}</span>
                           {it.with_install && <span className="text-xs font-bold text-[#0F6E56]"> · <Glyph e="🔧" /> {L('with installation', 'تنصیب سمیت', 'مع التركيب')}</span>}
                           {!it.with_install && it.install_declined === true && <span className="text-xs text-gray-600"> · {L('without installation', 'تنصیب کے بغیر', 'بدون تركيب')}</span>}
+                          {it.color && <span className="text-xs text-gray-600"> · {L('colour: ', 'رنگ: ', 'اللون: ')}{colorLabel(it.color, locale)}</span>}
+                          {it.furniture === 'custom' && <span className="text-xs text-gray-600"> · {L('made to order', 'آرڈر پر بنوانا', 'تفصيل حسب الطلب')}</span>}
                         </div>
                         {award ? chosenBadge : <span className="text-xs text-gray-600 whitespace-nowrap">{L(`${bids.length} offer${bids.length === 1 ? '' : 's'}`, `${urN(bids.length, 'آفر', 'آفرز')}`, bids.length === 0 ? 'لا عروض' : arCount(bids.length, 'عرض واحد', 'عرضان', 'عروض', 'عرضاً'))}</span>}
                       </div>
@@ -1698,6 +1723,7 @@ export default function RFQDetailPage() {
                                     {/* «الأرخص» never on an expired price or a bid without the installation asked for (round-4 UX-029) */}
                                     {/* round-7 UX-125: only when the first is really ahead of the second (no badge on a tie) */}
                                     {r === 0 && bids.length > 1 && rankLead(b, bids[1], it) && <span className="text-xs font-bold px-1.5 py-0.5 rounded-full" style={{ background: '#F5E6C4', color: '#071827' }}>{sortLabel}</span>}
+                                    {b.entry.alternative === true && <span className="text-xs font-bold px-1.5 py-0.5 rounded-full border border-[#D4A543] text-[#8F6820] bg-[#D4A543]/10">{L('Alternative', 'متبادل', 'بديل')}</span>}
                                     <span className="font-semibold text-sm text-gray-800 break-words">{b.offer.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')}</span>
                                     {taxBadge(b.offer)}
                                     {crPendingBadge(b.offer)}
@@ -1744,7 +1770,9 @@ export default function RFQDetailPage() {
                                     {b.offer.payment_terms ? <span><Glyph e="💳" /> {paymentTermsLabel(b.offer.payment_terms, locale)}</span> : null}
                                     {b.offer.supplier?.city && <span><Glyph e="📍" /> {getPlaceLabel(b.offer.supplier.city, null, locale)}</span>}
                                     {(() => { const km = distKm(b.offer); return km != null ? <span title={L('Distance from the delivery location', 'ڈیلیوری کی جگہ سے فاصلہ', 'المسافة من موقع التوصيل')}><Glyph e="📏" /> {km < 1 ? '<1' : Math.round(km)} {L('km', 'کلومیٹر', 'كم')}</span> : null })()}
-                                    {b.entry.specification && <span title={b.entry.specification} className="truncate max-w-[220px]"><Glyph e="⚙" /> <AutoTr text={b.entry.specification} locale={locale} /></span>}
+                                    {b.entry.specification && (b.entry.alternative === true
+                                      ? <span className="font-semibold text-[#8F6820]">{L('Differs: ', 'فرق: ', 'الاختلاف: ')}<AutoTr text={b.entry.specification} locale={locale} /></span>
+                                      : <span title={b.entry.specification} className="truncate max-w-[220px]"><Glyph e="⚙" /> <AutoTr text={b.entry.specification} locale={locale} /></span>)}
                                     {b.entry.warranty && <span className="text-[#0F6E56] font-semibold"><Glyph e="🛡" /> <AutoTr text={b.entry.warranty} locale={locale} /></span>}
                                     {b.entry.attachment_url && <a href={fileHref(b.entry.attachment_url)} target="_blank" rel="noopener noreferrer" onClick={(e: any) => e.stopPropagation()} className="inline-flex items-center min-h-[44px] text-[#0B2438] hover:underline"><Glyph e="📎" /> {L('Catalog', 'کیٹلاگ', 'كتالوج')}</a>}
                                     <Link href={`/contractor/rfq/${id}/offer/${b.offer.id}`} className="inline-flex items-center gap-1 min-h-[44px] font-bold text-xs px-2.5 rounded-full border border-[#0B2438]/30 text-[#0B2438] hover:bg-[#0B2438]/5">{L('Full offer', 'پوری آفر', 'العرض كاملاً')}</Link>
@@ -2160,7 +2188,10 @@ export default function RFQDetailPage() {
                   {/* review #4: priced in another unit than the request: say so, quantity stays the buyer's */}
                   {line1 && !sameUnit(line1, rItem) && <span className="text-[#8F6820] font-semibold">{L(`Priced per ${unitL(upSellerUnit)}; you asked for ${(Number(rItem.quantity) || 0).toLocaleString('en-US')} ${unitL(rItem.unit)}`, `قیمت فی ${unitL(upSellerUnit)}؛ آپ نے ${(Number(rItem.quantity) || 0).toLocaleString('en-US')} ${unitL(rItem.unit)} مانگا`, `السعر لكل ${unitL(upSellerUnit)}، وطلبك ${(Number(rItem.quantity) || 0).toLocaleString('en-US')} ${unitL(rItem.unit)}`)}</span>}
                   {/* review #34: the seller's warranty, offered spec and catalog on a one-line request */}
-                  {line1?.specification && <span title={line1.specification} className="truncate max-w-[260px]"><Glyph e="⚙" /> <AutoTr text={line1.specification} locale={locale} /></span>}
+                  {line1?.alternative === true && <span className="text-xs font-bold px-1.5 py-0.5 rounded-full border border-[#D4A543] text-[#8F6820] bg-[#D4A543]/10">{L('Alternative', 'متبادل', 'بديل')}</span>}
+                  {line1?.specification && (line1?.alternative === true
+                    ? <span className="font-semibold text-[#8F6820]">{L('Differs from your request: ', 'آپ کی درخواست سے فرق: ', 'يختلف عن طلبك: ')}<AutoTr text={line1.specification} locale={locale} /></span>
+                    : <span title={line1.specification} className="truncate max-w-[260px]"><Glyph e="⚙" /> <AutoTr text={line1.specification} locale={locale} /></span>)}
                   {line1?.warranty && <span className="text-[#0F6E56] font-semibold"><Glyph e="🛡" /> <AutoTr text={line1.warranty} locale={locale} /></span>}
                   {line1?.attachment_url && <a href={fileHref(line1.attachment_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-[44px] text-[#0B2438] hover:underline"><Glyph e="📎" /> {L('Catalog', 'کیٹلاگ', 'كتالوج')}</a>}
                   {Number(offer.delivery_days) > 0 && <span><Glyph e="🚚" /> {L('Delivery:', 'ڈیلیوری:', 'التوصيل:')} {supplierDays(offer.delivery_days)}</span>}
