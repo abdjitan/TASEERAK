@@ -239,7 +239,10 @@ export default function QuickRequestPage() {
   const typingTimer = useRef<any>(null)
   const [verifiedOnly, setVerifiedOnly] = useState(false)
   // owner 2026-11-21: who receives the request: the nearest suppliers (245) or the whole region (capped)
-  const [nearbyOnly, setNearbyOnly] = useState(true)
+  // owner batch 1 item 8 (migration 314): how far the request goes — «قريب مني» (10 km) / «داخل المدينة» / «المنطقة كلها»
+  const [scope, setScope] = useState<'near' | 'city' | 'region'>('near')
+  const nearbyOnly = scope === 'near'
+  const scopeFrom = (v: any, nb: any): 'near' | 'city' | 'region' | null => (v === 'near' || v === 'city' || v === 'region' ? v : typeof nb === 'boolean' ? (nb ? 'near' : 'region') : null)
   // owner 2026-11-21 (tester: individuals get lost in the details): 'individual' = simple flow
   // (specs optional, extra options folded), 'business' = the full flow; asked once, kept on the profile
   const [buyerType, setBuyerType] = useState<'individual' | 'business' | null | undefined>(undefined)
@@ -390,7 +393,7 @@ export default function QuickRequestPage() {
         // round-7 UX-025: a saved «off» counts only when saved with the version mark (older saves had false by default)
         if (typeof d.vatRequired === 'boolean' && (d.vatRequired || d.vatV === 2)) setVatRequired(d.vatRequired)
         if (typeof d.verifiedOnly === 'boolean') setVerifiedOnly(d.verifiedOnly)
-        if (typeof d.nearbyOnly === 'boolean') setNearbyOnly(d.nearbyOnly)
+        { const sc = scopeFrom(d.scope, d.nearbyOnly); if (sc) setScope(sc) }
         if (d.tier) setTier(d.tier)
         if (typeof d.pickup === 'boolean') setPickup(d.pickup)
         if (d.geo && typeof d.geo.lat === 'number') { setGeo(d.geo); setGeoFromProfile(false) }
@@ -438,7 +441,7 @@ export default function QuickRequestPage() {
           // round-7 UX-025: «اطلب مرة أخرى» never turns the tax invoice off (a home request or an older one saved false by default)
           if (r.vat_invoice_required) setVatRequired(true)
           setVerifiedOnly(!!r.verified_only)
-          if (typeof r.nearby_only === 'boolean') setNearbyOnly(r.nearby_only)
+          { const sc = scopeFrom(r.reach, r.nearby_only); if (sc) setScope(sc) }
           setTier(Array.isArray(r.target_tiers) && r.target_tiers.length === 1 ? r.target_tiers[0] : 'all'); setPickup(r.delivery_required === false)
           // the precise delivery point lives in rfq_private (owner only)
           try {
@@ -474,7 +477,7 @@ export default function QuickRequestPage() {
           if (dd.notes) setNotes(dd.notes)
           if (dd.vatRequired === true || (dd.vatRequired === false && dd.vatV === 2)) setVatRequired(!!dd.vatRequired) // round-7 UX-025
           setVerifiedOnly(!!dd.verifiedOnly); if (dd.tier) setTier(dd.tier); if (typeof dd.deliveryRequired === 'boolean') setPickup(!dd.deliveryRequired)
-          if (typeof dd.nearbyOnly === 'boolean') setNearbyOnly(dd.nearbyOnly)
+          { const sc = scopeFrom(dd.scope, dd.nearbyOnly); if (sc) setScope(sc) }
           // the offer window, the delivery date and the delivery point come back too (round-4 UX-092)
           if (typeof dd.hours === 'number' && dd.hours > 0) setHours(dd.hours)
           if (typeof dd.needDays === 'number' || dd.needDays === null) setNeedDays(dd.needDays)
@@ -522,11 +525,11 @@ export default function QuickRequestPage() {
   useEffect(() => {
     if (!restored || (!userId && !guest) || done) return
     const t = setTimeout(() => saveLocalDraft(userId ? 'quick:' + userId : GUEST_KEY, {
-      text, lines, region, city, hours, needDays, rfqId: rfqIdRef.current, notes, vatRequired, vatV: 2, verifiedOnly, nearbyOnly, tier, pickup, geo, address, draftId,
+      text, lines, region, city, hours, needDays, rfqId: rfqIdRef.current, notes, vatRequired, vatV: 2, verifiedOnly, nearbyOnly, scope, tier, pickup, geo, address, draftId,
       photos: photos.map(p => ({ id: p.id, name: p.file.name, type: p.file.type, status: p.status, share: p.share, confidence: p.confidence, localName: p.localName })),
     }), 300)
     return () => clearTimeout(t)
-  }, [restored, userId, guest, done, text, lines, region, city, hours, needDays, notes, vatRequired, verifiedOnly, nearbyOnly, tier, pickup, geo, address, photos, draftId])
+  }, [restored, userId, guest, done, text, lines, region, city, hours, needDays, notes, vatRequired, verifiedOnly, scope, tier, pickup, geo, address, photos, draftId])
 
   // the success screen: the usual time to a first offer, and a gold banner when one arrives (round-4 UX-186)
   useEffect(() => {
@@ -630,7 +633,7 @@ export default function QuickRequestPage() {
           custom: !CATALOG_NAMES.has(l.product_name.trim()),
         }
       })
-      const data: any = { items, region, city, notes, vatRequired, vatV: 2, verifiedOnly, tier, deliveryRequired: pickup == null ? null : !pickup, nearbyOnly, hours, needDays, geo, address, ...(template ? { is_template: true } : {}) }
+      const data: any = { items, region, city, notes, vatRequired, vatV: 2, verifiedOnly, tier, deliveryRequired: pickup == null ? null : !pickup, nearbyOnly, scope, hours, needDays, geo, address, ...(template ? { is_template: true } : {}) }
       const first = nameLabel(items[0].product_name)
       const title = template ? tplName.trim().slice(0, 60) : (items.length > 1 ? `${first} +${items.length - 1}` : first).slice(0, 80)
       const sb = createClient()
@@ -1163,11 +1166,11 @@ export default function QuickRequestPage() {
     const timer = setTimeout(() => setReachState(st => (st === 'loading' ? 'failed' : st)), 8000)
     try {
       const items = sendable.map(l => ({ sector: l.sector, product_name: l.product_name.trim(), sub_category: lineSub(l) }))
-      const base = { p_items: items, p_region: region, p_city: city || null, p_geo: pickup === true || !geo ? null : `${geo.lat},${geo.lng}`, p_nearby: simple || nearbyOnly }
+      const base = { p_items: items, p_region: region, p_city: city || null, p_geo: pickup === true || !geo ? null : `${geo.lat},${geo.lng}`, p_nearby: nearbyOnly }
       const sb = createClient()
       // round-6 UX-010: the estimate follows «الموردون الموثّقون فقط» and the chosen seller kind, like the routing.
       // Until the server takes p_verified_only/p_tiers, the call falls back to the old signature.
-      let { data, error: e } = await sb.rpc('preview_rfq_reach', { ...base, p_verified_only: verifiedOnly, p_tiers: simple || tier === 'all' ? null : [tier] })
+      let { data, error: e } = await sb.rpc('preview_rfq_reach', { ...base, p_verified_only: verifiedOnly, p_tiers: simple || tier === 'all' ? null : [tier], p_reach: scope })
       if (e) ({ data, error: e } = await sb.rpc('preview_rfq_reach', base))
       if (!e && data && typeof data === 'object') { setReach({ reached: Number((data as any).reached) || 0, items: Array.isArray((data as any).items) ? (data as any).items : [] }); setReachState('done') }
       else setReachState('failed')
@@ -1299,7 +1302,7 @@ export default function QuickRequestPage() {
         delivery_location: address.trim().slice(0, 300) || null, // round-8 UX-085: what the buyer wrote is never dropped (pickup too)
         delivery_geo: pickup === true || !geo ? null : `${geo.lat},${geo.lng}`,
         // the buyer's identity is always hidden from suppliers until an offer is accepted (UX-077)
-        hide_identity: true, verified_only: verifiedOnly, nearby_only: simple || nearbyOnly,
+        hide_identity: true, verified_only: verifiedOnly, nearby_only: nearbyOnly, reach: scope,
         target_tiers: simple || tier === 'all' ? null : [tier],
         notes: notes.trim() || null,
         expires_at: expires,
@@ -2301,19 +2304,23 @@ export default function QuickRequestPage() {
               </div>
             )}
             {/* round-6 UX-092: «لمن نرسل طلبك؟» after the address */}
-            {city && region && !simple && (
+            {city && region && (
               <div>
-                <div className="text-[12px] font-bold text-gray-600 mb-1.5">{L('Who should receive your request?', 'آپ کی درخواست کس کو بھیجی جائے؟', 'لمن نرسل طلبك؟')}</div>
-                <div role="radiogroup" className="grid grid-cols-2 gap-2">
-                  {([[true, L('Suppliers nearest to me', 'میرے قریب ترین سپلائرز', 'الموردون الأقرب إليّ'), L('The closest ones that sell your materials', 'آپ کا سامان بیچنے والے قریب ترین', 'الأقرب ممن يبيعون موادك')],
-                     [false, L('The whole region', 'پورا علاقہ', 'المنطقة كلها'), L(`Suppliers across all of ${getRegionLabel(region, 'en')}`, `پورے ${getRegionLabel(region, 'ur')} کے سپلائرز`, `موردون من كل أنحاء ${getRegionLabel(region, 'ar')}`)]] as const).map(([v, t, sub]) => (
-                    <button key={String(v)} type="button" role="radio" aria-checked={nearbyOnly === v} onClick={() => setNearbyOnly(v)}
-                      className={`text-start rounded-xl border-2 px-3 py-2 min-h-[56px] ${nearbyOnly === v ? CHOICE_ON : CHOICE_OFF}`}>
-                      <span className="flex items-center gap-1 text-sm font-bold text-navy">{nearbyOnly === v && <Check className="w-4 h-4" aria-hidden />}{t}</span>
+                <div className="text-[12px] font-bold text-gray-600 mb-1.5">{L('How far should your request go?', 'آپ کی درخواست کتنی دور تک جائے؟', 'إلى أي مدى يصل طلبك؟')}</div>
+                <div role="radiogroup" aria-label={L('How far should your request go?', 'آپ کی درخواست کتنی دور تک جائے؟', 'إلى أي مدى يصل طلبك؟')} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {([
+                    ['near', L('Near me', 'میرے قریب', 'قريب مني'), pickup === true || !geo ? L(`Suppliers in ${getPlaceLabel(city, null, 'en')}, nearest first`, `${getPlaceLabel(city, null, 'ur')} کے سپلائرز، قریب ترین پہلے`, `موردون في ${getPlaceLabel(city, null, 'ar')}، الأقرب أولاً`) : L('Up to 10 km from the delivery location', 'ڈیلیوری مقام سے 10 کلومیٹر تک', 'حتى 10 كم من موقع التوصيل')],
+                    ['city', L('Within the city', 'شہر کے اندر', 'داخل المدينة'), L(`All of ${getPlaceLabel(city, null, 'en')}`, `پورا ${getPlaceLabel(city, null, 'ur')}`, `${getPlaceLabel(city, null, 'ar')} كلها`)],
+                    ['region', L('The whole region', 'پورا علاقہ', 'المنطقة كلها'), L(`Suppliers across all of ${getRegionLabel(region, 'en')}`, `پورے ${getRegionLabel(region, 'ur')} کے سپلائرز`, `موردون من كل أنحاء ${getRegionLabel(region, 'ar')}`)],
+                  ] as const).map(([v, t, sub]) => (
+                    <button key={v} type="button" role="radio" aria-checked={scope === v} onClick={() => setScope(v)}
+                      className={`text-start rounded-xl border-2 px-3 py-2 min-h-[56px] ${scope === v ? CHOICE_ON : CHOICE_OFF}`}>
+                      <span className="flex items-center gap-1 text-sm font-bold text-navy">{scope === v && <Check className="w-4 h-4" aria-hidden />}{t}</span>
                       <span className="block text-[12px] text-gray-600">{sub}</span>
                     </button>
                   ))}
                 </div>
+                {scope === 'near' && <p className="mt-1.5 text-[12px] text-gray-500">{L('If no supplier nearby sells a material, we send it to the nearest ones who do.', 'اگر قریب کوئی سپلائر کوئی سامان نہ بیچے تو ہم اسے قریب ترین بیچنے والوں کو بھیجتے ہیں۔', 'إن لم يبع مادةً موردٌ قريب، نرسلها إلى أقرب من يبيعها.')}</p>}
               </div>
             )}
             {/* how long suppliers have to send offers (a home buyer gets 24 or 48 hours by itself) */}
@@ -2424,7 +2431,7 @@ export default function QuickRequestPage() {
                 <div className="space-y-1.5 min-h-[40px]">
                   {reach.reached >= 1 && (() => {
                     const cityName = city ? getPlaceLabel(city, null, locale) : ''
-                    const where = (simple || nearbyOnly) && cityName // round-7 UX-119: the same rule as sending (simple || nearbyOnly)
+                    const where = scope !== 'region' && cityName // round-7 UX-119: the same rule as sending (migration 314 scope)
                       ? L(` in ${cityName}`, ` ${cityName} میں`, ` في ${cityName}`)
                       : region ? L(` in the ${getRegionLabel(region, 'en')} region`, ` ${getRegionLabel(region, 'ur')} علاقے میں`, ` في منطقة ${getRegionLabel(region, 'ar')}`) : ''
                     return (
@@ -2510,9 +2517,9 @@ export default function QuickRequestPage() {
                   <dt className="text-gray-600">{L('Delivery needed', 'ڈیلیوری', 'التسليم')}</dt>
                   <dd className="font-semibold">{needDays === 1 ? L('Within a day', 'ایک دن میں', 'خلال يوم') : needDays === 7 ? L('Within a week', 'ایک ہفتے میں', 'خلال أسبوع') : L(`Within ${needDays} days`, `${needDays} دن میں`, `خلال ${needDays} ${needDays <= 10 ? 'أيام' : 'يوماً'}`)}</dd>
                 </>)}
-                {!simple && city && region && (<>
+                {city && region && (<>
                   <dt className="text-gray-600">{L('Sent to', 'کس کو', 'يصل إلى')}</dt>
-                  <dd className="font-semibold">{(simple || nearbyOnly) ? L('The suppliers nearest to you', 'آپ کے قریب ترین سپلائرز', 'الموردين الأقرب إليك') : L(`Suppliers across all of ${getRegionLabel(region, 'en')}`, `پورے ${getRegionLabel(region, 'ur')} کے سپلائرز`, `الموردين في كل أنحاء ${getRegionLabel(region, 'ar')}`)}{tier !== 'all' ? ' · ' + tierLabel(tier, locale as any, false) : ''}</dd>
+                  <dd className="font-semibold">{scope === 'near' ? L('Suppliers near you', 'آپ کے قریب سپلائرز', 'الموردين القريبين منك') : scope === 'city' ? L(`Suppliers across ${getPlaceLabel(city, null, 'en')}`, `پورے ${getPlaceLabel(city, null, 'ur')} کے سپلائرز`, `الموردين في كل ${getPlaceLabel(city, null, 'ar')}`) : L(`Suppliers across all of ${getRegionLabel(region, 'en')}`, `پورے ${getRegionLabel(region, 'ur')} کے سپلائرز`, `الموردين في كل أنحاء ${getRegionLabel(region, 'ar')}`)}{tier !== 'all' ? ' · ' + tierLabel(tier, locale as any, false) : ''}</dd>
                 </>)}
                 {notes.trim() && (<>
                   <dt className="text-gray-600">{L('Notes', 'نوٹس', 'ملاحظات')}</dt>
