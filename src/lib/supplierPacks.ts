@@ -375,6 +375,19 @@ export const PICKER_TWINS: Record<string, string> = {
 }
 let rowCache: Record<string, string[][]> | null = null
 /** The rows of a kind in the picker: each row = [primary, ...its twins]. */
+/** Group a list of keys into picker rows: each row = [primary, ...its twins present in the same list]. */
+export function twinRows(keys: string[]): string[][] {
+  const has = new Set(keys)
+  const rows: string[][] = []
+  const byPrimary: Record<string, string[]> = {}
+  for (const k of keys) {
+    const p = PICKER_TWINS[k]
+    if (p && has.has(p)) continue
+    const row = [k]; byPrimary[k] = row; rows.push(row)
+  }
+  for (const k of keys) { const p = PICKER_TWINS[k]; if (p && byPrimary[p]) byPrimary[p].push(k) }
+  return rows
+}
 export function pickerRows(t: ShopType): string[][] {
   if (!rowCache) rowCache = {}
   if (rowCache[t.id]) return rowCache[t.id]
