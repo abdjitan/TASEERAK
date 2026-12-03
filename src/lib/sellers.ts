@@ -120,11 +120,12 @@ export function hasCompanyActivity(providerType: string | null | undefined): boo
 export type SellerSituation = 'shop' | 'employee' | 'agent'
 export const SELLER_SITUATIONS: { k: SellerSituation; icon: string; ar: string; en: string; ur: string; sub: T3 }[] = [
   // the difference that changes the rules is shop/company vs agent; the shop card offers the activity in one tap
-  { k: 'shop', icon: 'store', ar: 'لدي محل أو شركة', en: 'I have a shop or a company', ur: 'میری دکان یا کمپنی ہے',
+  // owner 2026-12-03: two plain choices, no «لدي / ليس لدي»
+  { k: 'shop', icon: 'store', ar: 'محل أو شركة', en: 'Shop or company', ur: 'دکان یا کمپنی',
     sub: { ar: 'محل أدوات صحية أو كهرباء أو دهانات أو مواد بناء، أو شركة أو وكيل أو مصنع', en: 'A plumbing, electrical, paint or building-materials shop, or a company, agent or factory', ur: 'سینیٹری، بجلی، پینٹ یا تعمیراتی سامان کی دکان، یا کمپنی، ایجنٹ یا فیکٹری' } },
   // owner 2026-11-29: no «أعمل في محل» choice — an employee joins through the owner's team invitation link
-  { k: 'agent', icon: 'handshake', ar: 'ليس لدي محل، أجلب الأسعار من السوق', en: 'No shop: I bring prices from the market', ur: 'دکان نہیں: میں مارکیٹ سے قیمتیں لاتا ہوں',
-    sub: { ar: 'وسيط تسعير: تتم الصفقة بفاتورة المحل باسم المشتري', en: 'A pricing agent: the deal is done with the shop’s invoice in the buyer’s name', ur: 'قیمت ایجنٹ: سودا دکان کی خریدار کے نام انوائس سے ہوتا ہے' } },
+  { k: 'agent', icon: 'handshake', ar: 'وسيط تسعير وتوريد', en: 'Pricing and supply agent', ur: 'قیمت اور سپلائی ایجنٹ',
+    sub: { ar: 'أجلب الأسعار من السوق وأورّد المواد للمشتري، وتتم الصفقة بفاتورة المحل باسم المشتري', en: 'I bring prices from the market and supply the materials to the buyer; the deal is done with the shop’s invoice in the buyer’s name', ur: 'میں مارکیٹ سے قیمتیں لا کر خریدار کو سامان پہنچاتا ہوں؛ سودا دکان کی خریدار کے نام انوائس سے ہوتا ہے' } },
 ]
 /** The situation a saved provider_type stands for ('' when none is chosen yet). */
 export function situationOf(providerType: string | null | undefined): SellerSituation | '' {

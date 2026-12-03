@@ -75,6 +75,9 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
   const [isPhone, setIsPhone] = useState(false)
   const [feed, setFeed] = useState<any[] | null>(null)
   const [query, setQuery] = useState('')
+  // owner 2026-12-03: a kind card opens its lists in a sheet; the seller ticks them and presses «تم»
+  const [openType, setOpenType] = useState<ShopType | null>(null)
+  const typeSheetRef = useRef<HTMLDivElement | null>(null)
   // a seller who already chose something sees the sections; a new one starts from the shop types
   const [showDetail, setShowDetail] = useState(() => specialties.length > 0)
   const cardRefs = useRef<Partial<Record<BrowseSection, HTMLButtonElement | null>>>({})
@@ -219,8 +222,18 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
     setExcluded(next)
   }
 
-  // shop types: on when every list of the type is ticked
+  // shop types: on when every list of the type is ticked; the card shows a tick as soon as one list of it is chosen
   const shopOn = (t: ShopType) => { const ks = shopTypeKeys(t); return ks.length > 0 && ks.every(k => sel.has(k)) }
+  const shopSome = (t: ShopType) => shopTypeKeys(t).filter(k => sel.has(k)).length
+  // tick / untick one list of a kind (a fresh list keeps the kind's narrowing, e.g. heaters without water tanks)
+  function tickInType(t: ShopType, k: string) {
+    if (sel.has(k)) { setGroups([k], false); return }
+    onChange([...specialties, k])
+    const names = new Set(productsOfSub(k))
+    const next = new Set(excluded.filter(n => !names.has(n)))
+    for (const n of trimmedOut(t, k)) next.add(n)
+    setExcluded(next)
+  }
   function tapShop(t: ShopType) {
     const keys = shopTypeKeys(t)
     if (shopOn(t)) {
@@ -276,6 +289,17 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prevOverflow }
   }, [openSec, isPhone]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the kind sheet: focus inside, Escape closes, no page scroll behind it
+  useEffect(() => {
+    if (!openType) return
+    typeSheetRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpenType(null) } }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+  }, [openType])
 
   // the panel (wider screens): bring it into view when a section opens
   useEffect(() => {
@@ -445,13 +469,15 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
         <h3 id="swp-shop-title" className="font-bold text-[15px]" style={{ color: NAVY }}>
           {independent ? L('Choose the kinds of materials you price', 'جن چیزوں کی قیمت دیتے ہیں ان کی قسمیں چنیں', 'اختر أنواع المواد التي تسعّرها') : L('Choose the kinds of materials you have', 'آپ کے پاس موجود سامان کی قسمیں چنیں', 'اختر أنواع المواد الموجودة عندك')}
         </h3>
-        <p className="text-[12.5px] text-gray-600">{L('Tap every kind you have; we tick its materials for you, and requests for them reach you. You can fix the details after.', 'جو قسمیں آپ کے پاس ہیں سب دبائیں؛ ہم ان کا سامان منتخب کر دیں گے اور اس کی درخواستیں آپ تک پہنچیں گی۔ تفصیل بعد میں درست کر سکتے ہیں۔', 'اضغط كل نوع عندك، فنعلّم لك موادّه وتصلك طلباتها. يمكنك تعديل التفاصيل بعد ذلك.')}</p>
+        <p className="text-[12.5px] text-gray-600">{L('Tap each kind you have, pick its lists, then press «Done». Requests for what you pick reach you; you can change it later.', 'جو قسمیں آپ کے پاس ہیں سب دبائیں؛ ہم ان کا سامان منتخب کر دیں گے اور اس کی درخواستیں آپ تک پہنچیں گی۔ تفصیل بعد میں درست کر سکتے ہیں۔', 'اضغط كل نوع عندك واختر قوائمه، ثم اضغط «تم». تصلك طلبات ما تختاره، ويمكنك تعديله بعد ذلك.')}</p>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2" role="group" aria-labelledby="swp-shop-title">
         {SHOP_TYPES.map(t => {
-          const on = shopOn(t)
+          const some = shopSome(t)
+          const on = some > 0
           return (
-            <button key={t.id} type="button" disabled={disabled} onClick={() => tapShop(t)} aria-pressed={on}
+            <button key={t.id} type="button" disabled={disabled} onClick={() => setOpenType(t)} aria-haspopup="dialog"
+              aria-label={`${pick(t)}${on ? ` (${listsLabel(some)})` : ''}`}
               className={`relative flex flex-col items-start text-start gap-1 p-3 min-h-[92px] rounded-2xl border-2 transition-all disabled:cursor-default ${on ? 'shadow-sm' : 'bg-white border-gray-200 hover:border-[#D4A543]/60'}`}
               style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.10)' } : {}}>
               <span className="flex items-center h-12" aria-hidden="true">
@@ -462,7 +488,9 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                 ))}
               </span>
               <span className="font-bold text-[13.5px] leading-snug" style={{ color: NAVY }}>{pick(t)}</span>
-              <span className="text-[11.5px] text-gray-500 leading-snug line-clamp-2">{pick(t.hint)}</span>
+              {on
+                ? <span className="text-[11.5px] font-bold text-[#8F6820] leading-snug">{listsLabel(some)}</span>
+                : <span className="text-[11.5px] text-gray-500 leading-snug line-clamp-2">{pick(t.hint)}</span>}
               {on && (
                 <span className="absolute top-2 end-2 w-6 h-6 grid place-items-center rounded-full" style={{ background: GOLD, color: NAVY }} aria-hidden="true">
                   <Check className="w-4 h-4" strokeWidth={2.5} />
@@ -472,6 +500,66 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
           )
         })}
       </div>
+
+      {/* the kind sheet: its lists, «اختر الكل», «تم» */}
+      {openType && (() => {
+        const t = openType
+        const keys = shopTypeKeys(t)
+        const allOn = shopOn(t)
+        return (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/45" onClick={(e: any) => { if (e.target === e.currentTarget) setOpenType(null) }}>
+            <div ref={typeSheetRef} role="dialog" aria-modal="true" aria-labelledby="swp-type-title"
+              className="w-full sm:max-w-lg max-h-[85vh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-white shadow-xl animate-fade-in">
+              <div className="flex items-center justify-between gap-2 p-4 pb-2">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="flex items-center" aria-hidden="true">
+                    {t.art.map((a, i) => (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img key={a} src={`/images/section-icons/${a}.webp`} alt="" className={`w-10 h-10 object-contain ${i > 0 ? '-ms-3' : ''}`} />
+                    ))}
+                  </span>
+                  <span id="swp-type-title" className="font-bold text-[16px] leading-snug" style={{ color: NAVY }}>{pick(t)}</span>
+                </span>
+                <button type="button" onClick={() => setOpenType(null)} aria-label={L('Close', 'بند کریں', 'إغلاق')}
+                  className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100">
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="px-4 flex items-center justify-between gap-2">
+                <p className="text-[13px] text-gray-600">{independent ? L('Tick what you price.', 'جس کی قیمت دیتے ہیں اسے منتخب کریں۔', 'علِّم ما تسعّره من هذا النوع.') : L('Tick what you sell.', 'جو بیچتے ہیں اسے منتخب کریں۔', 'علِّم ما تبيعه من هذا النوع.')}</p>
+                <button type="button" disabled={disabled} onClick={() => tapShop(t)}
+                  className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">
+                  {allOn ? L('Clear all', 'سب ہٹائیں', 'إلغاء الكل') : L('Select all', 'سب منتخب کریں', 'اختر الكل')}
+                </button>
+              </div>
+              <ul className="flex-1 overflow-y-auto overscroll-contain px-4 pb-2 space-y-1.5" role="group" aria-labelledby="swp-type-title">
+                {keys.map(k => {
+                  const on = sel.has(k)
+                  const n = productsOfSub(k).length
+                  return (
+                    <li key={k}>
+                      <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => tickInType(t, k)}
+                        className={`w-full min-h-[52px] flex items-center gap-3 px-3 rounded-xl border-2 text-start transition-colors ${on ? '' : 'border-gray-200 bg-white'}`}
+                        style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.08)' } : {}}>
+                        {tickBox(on)}
+                        <span className="flex-1 min-w-0 text-[14px] leading-snug">
+                          <span className="font-bold" style={{ color: NAVY }}>{subLabel[k] || (() => { for (const sec of Object.values(SUB_CATEGORIES as any) as any[]) if (sec?.[k]) return pick(sec[k]); return k })()}</span>
+                          {n > 0 && <span className="text-[12.5px] text-gray-500"> · {itemsLabel(n)}</span>}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+              <div className="p-3 border-t border-gray-100" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+                <button type="button" onClick={() => setOpenType(null)} className="w-full min-h-[48px] rounded-xl text-[15px] font-bold" style={{ background: GOLD, color: NAVY }}>
+                  {L('Done', 'ہو گیا', 'تم')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* search across every section */}
       <div className="mt-3">
