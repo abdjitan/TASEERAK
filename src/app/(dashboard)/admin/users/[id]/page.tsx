@@ -66,6 +66,8 @@ export default function AdminUserDetail() {
   const [convs, setConvs] = useState<any[]>([])
   const [convNames, setConvNames] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState('')
+  const [phoneOv, setPhoneOv] = useState(false)
+  const [phoneReason, setPhoneReason] = useState('')
   const [msg, setMsg] = useState('')
   const [rejecting, setRejecting] = useState(false)
   const [moderating, setModerating] = useState(false)
@@ -139,6 +141,18 @@ export default function AdminUserDetail() {
     const { error } = await createClient().rpc('admin_set_vat_verified', { p_user: id, p_verified: on })
     if (error) { setMsg('تعذّر: ' + error.message); setBusy(''); return }
     setMsg(on ? 'سُجّل التحقق من الرقم الضريبي' : 'أُلغي التحقق من الرقم الضريبي')
+    await loadAll(); setBusy(''); clearMsg()
+  }
+  // «تجاوز توثيق الجوال» (migration 313, owner 2026-12-03): the SMS code never arrives / a test account.
+  // A reason is required and audited; false = undo.
+  async function setPhoneVerified(on: boolean) {
+    if (on && !phoneReason.trim()) { setMsg('اكتب سبب التجاوز أولاً'); return }
+    if (!(await askConfirm(on ? 'توثيق رقم الجوال يدوياً دون رمز؟ استخدمه فقط إن كنت متأكداً أن الرقم لصاحب الحساب.' : 'إلغاء توثيق رقم الجوال؟ سيُطلب من صاحب الحساب توثيقه من جديد.', { danger: !on }))) return
+    setBusy('phoneov')
+    const { error } = await createClient().rpc('admin_set_phone_verified', { p_user: id, p_verified: on, p_reason: on ? phoneReason.trim() : 'undo' })
+    if (error) { setMsg('تعذّر: ' + error.message); setBusy(''); return }
+    setMsg(on ? '✓ وُثّق رقم الجوال يدوياً' : 'أُلغي توثيق رقم الجوال')
+    setPhoneOv(false); setPhoneReason('')
     await loadAll(); setBusy(''); clearMsg()
   }
   async function setField(field: string, value: any) {
@@ -369,6 +383,27 @@ export default function AdminUserDetail() {
               ? <><a href={'mailto:' + authInfo.email} dir="ltr" className="text-[#8F6820] hover:underline">{authInfo.email}</a> <span className="text-xs text-gray-500">{authInfo.email_confirmed_at ? '(مؤكد ' + dt(authInfo.email_confirmed_at) + ')' : '(غير مؤكد)'}</span></>
               : authInfo?.placeholder_email ? <span className="text-gray-500">لا يوجد بريد (سُجّل بالجوال)</span> : '—'}</Field>
             <Field label="رقم الجوال (الملف)">{p.phone ? <><a href={'tel:' + String(p.phone).replace(/[^\d+]/g, '')} dir="ltr" className="text-[#0B2438] hover:underline">{p.phone}</a>{p.phone_verified_at ? <span className="text-xs text-gray-500"> (موثّق {dt(p.phone_verified_at)})</span> : null}</> : null}</Field>
+            {p.role !== 'admin' && !closed && p.phone && (
+              <div className="py-2">
+                {p.phone_verified_at
+                  ? <button type="button" disabled={busy === 'phoneov'} onClick={() => setPhoneVerified(false)} className="text-xs px-3 py-1.5 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50">إلغاء توثيق الجوال</button>
+                  : !phoneOv
+                    ? <button type="button" onClick={() => setPhoneOv(true)} className="text-xs px-3 py-1.5 rounded-lg border border-[#D4A543] text-[#8F6820] hover:bg-[#D4A543]/10">تجاوز توثيق الجوال</button>
+                    : <div className="rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/5 p-3">
+                        <p className="text-xs text-gray-700 mb-2">يُوثَّق الرقم <span dir="ltr">{p.phone}</span> دون رمز. يُسجَّل السبب باسمك، ويصل صاحب الحساب إشعار.</p>
+                        <div className="flex flex-wrap gap-1.5 mb-2">
+                          {['لم يصله رمز التحقق وتأكدت من الرقم بالتواصل معه', 'حساب تجريبي'].map(r => (
+                            <button key={r} type="button" onClick={() => setPhoneReason(r)} className={`text-xs px-2.5 py-1 rounded-full border ${phoneReason === r ? 'bg-[#0B2438] text-white border-[#0B2438]' : 'bg-white border-gray-300 text-gray-700'}`}>{r}</button>
+                          ))}
+                        </div>
+                        <input value={phoneReason} maxLength={300} onChange={e => setPhoneReason(e.target.value)} placeholder="سبب التجاوز (مطلوب)" className="input-field text-sm mb-2" />
+                        <div className="flex gap-2">
+                          <button type="button" disabled={busy === 'phoneov' || !phoneReason.trim()} onClick={() => setPhoneVerified(true)} className="text-xs px-4 py-2 rounded-xl font-semibold text-white disabled:opacity-50" style={{ background: '#0B2438' }}>{busy === 'phoneov' ? '...' : 'توثيق الرقم'}</button>
+                          <button type="button" onClick={() => { setPhoneOv(false); setPhoneReason('') }} className="text-xs px-3 py-2 rounded-xl border border-gray-200 text-gray-600">تراجع</button>
+                        </div>
+                      </div>}
+              </div>
+            )}
             {authInfo?.phone && <Field label="رقم الجوال (الدخول)"><a href={'tel:+' + String(authInfo.phone).replace(/\D/g, '')} dir="ltr" className="text-[#0B2438] hover:underline">{authInfo.phone}</a><span className="text-xs text-gray-500">{authInfo.phone_confirmed_at ? ' (مؤكد ' + dt(authInfo.phone_confirmed_at) + ')' : ' (غير مؤكد)'}</span></Field>}
             {p.contact_phone && p.contact_phone !== p.phone && <Field label="جوال التواصل"><a href={'tel:' + String(p.contact_phone).replace(/[^\d+]/g, '')} dir="ltr" className="text-[#0B2438] hover:underline">{p.contact_phone}</a></Field>}
             <Field label="طرق الدخول">{Array.isArray(authInfo?.providers) && authInfo.providers.length ? authInfo.providers.join('، ') : null}</Field>

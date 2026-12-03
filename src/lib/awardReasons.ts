@@ -10,7 +10,9 @@ export const AWARD_REASON_KEYS = ['price', 'delivery', 'quality', 'design', 'rat
 
 /** The chips and their title for askConfirm({ chips, chipsTitle, onChips }). */
 // review 2026-11-29 #11: on a pickup request (rfq.delivery_required === false) the 'delivery' key reads «أسرع تجهيز».
-export function awardReasonChips(locale: Loc | string, opts?: { pickup?: boolean }): { chips: { key: string; label: string }[]; chipsTitle: string } {
+// «سبب آخر» (owner 2026-12-03) opens an optional note (rfqs.award_reason_note, 300 chars). It is kept for the
+// admin's insight only and never sent to suppliers (free text could carry a name or a phone number).
+export function awardReasonChips(locale: Loc | string, opts?: { pickup?: boolean }): { chips: { key: string; label: string }[]; chipsTitle: string; noteKey: string; notePlaceholder: string } {
   const l = String(locale)
   return {
     chipsTitle: pick(l, 'Why did you choose this offer? (optional, helps suppliers improve)', 'آپ نے یہ آفر کیوں منتخب کی؟ (اختیاری، سپلائرز کو بہتر ہونے میں مدد دیتا ہے)', 'لماذا اخترت هذا العرض؟ (اختياري، يساعد الموردين على التحسّن)'),
@@ -23,12 +25,15 @@ export function awardReasonChips(locale: Loc | string, opts?: { pickup?: boolean
       { key: 'specs', label: pick(l, 'Matches the specifications', 'تفصیلات سے مطابقت', 'مطابقة المواصفات') },
       { key: 'other', label: pick(l, 'Another reason', 'کوئی اور وجہ', 'سبب آخر') },
     ],
+    noteKey: 'other',
+    notePlaceholder: pick(l, 'What was the reason? (optional)', 'وجہ کیا تھی؟ (اختیاری)', 'ما السبب؟ (اختياري)'),
   }
 }
 
 /** Stores the buyer's reasons on the request; silent on any error (the award goes on). */
-export async function saveAwardReasons(supabase: any, rfqId: string, keys: string[]): Promise<void> {
+export async function saveAwardReasons(supabase: any, rfqId: string, keys: string[], note?: string): Promise<void> {
   const clean = keys.filter(k => (AWARD_REASON_KEYS as readonly string[]).includes(k))
   if (!rfqId || !clean.length) return
-  try { await supabase.rpc('set_award_reasons', { p_rfq_id: rfqId, p_reasons: clean }) } catch { /* optional */ }
+  const n = clean.includes('other') ? (note || '').trim().slice(0, 300) : ''
+  try { await supabase.rpc('set_award_reasons', { p_rfq_id: rfqId, p_reasons: clean, ...(n ? { p_note: n } : {}) }) } catch { /* optional */ }
 }

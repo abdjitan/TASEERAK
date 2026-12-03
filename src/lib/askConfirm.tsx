@@ -17,7 +17,8 @@ import { Info, Check, AlertCircle, type LucideIcon } from 'lucide-react'
 // chips (migration 299): an optional multi-choice question inside the dialog (e.g. «why this offer?»);
 // onChips receives the chosen keys when the person confirms. Never required to confirm.
 type Chip = { key: string; label: string }
-type Opts = { danger?: boolean; okLabel?: string; cancelLabel?: string; title?: string; dismissValue?: null; chips?: Chip[]; chipsTitle?: string; onChips?: (keys: string[]) => void }
+// noteKey (owner 2026-12-03): when that chip is picked, a short optional text box opens under the chips; onNote gets its text on confirm.
+type Opts = { danger?: boolean; okLabel?: string; cancelLabel?: string; title?: string; dismissValue?: null; chips?: Chip[]; chipsTitle?: string; onChips?: (keys: string[]) => void; noteKey?: string; notePlaceholder?: string; onNote?: (text: string) => void }
 export type NotifyTone = 'info' | 'success' | 'error'
 type NotifyOpts = { tone?: NotifyTone; okLabel?: string; title?: string }
 
@@ -35,7 +36,13 @@ function Dialog({ message, opts, done }: { message: string; opts: Opts; done: (v
   const l = labels()
   const [picked, setPicked] = useState<string[]>([])
   const toggle = (k: string) => setPicked(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k]))
-  const confirm = () => { if (opts.onChips && picked.length) { try { opts.onChips(picked) } catch { /* optional */ } } done(true) }
+  const [note, setNote] = useState('')
+  const noteOpen = !!opts.noteKey && picked.includes(opts.noteKey)
+  const confirm = () => {
+    if (opts.onChips && picked.length) { try { opts.onChips(picked) } catch { /* optional */ } }
+    if (opts.onNote && noteOpen && note.trim()) { try { opts.onNote(note.trim().slice(0, 300)) } catch { /* optional */ } }
+    done(true)
+  }
   useEffect(() => {
     // destructive: the safe choice has the focus
     ;(opts.danger ? cancelRef.current : okRef.current)?.focus()
@@ -64,6 +71,12 @@ function Dialog({ message, opts, done }: { message: string; opts: Opts; done: (v
                 )
               })}
             </div>
+            {noteOpen && (
+              <input type="text" value={note} maxLength={300} autoFocus onChange={e => setNote(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); confirm() } }}
+                aria-label={opts.notePlaceholder || undefined} placeholder={opts.notePlaceholder}
+                className="input-field text-base sm:text-sm mt-2 w-full" />
+            )}
           </div>
         )}
         <div className="mt-5 flex gap-2">
