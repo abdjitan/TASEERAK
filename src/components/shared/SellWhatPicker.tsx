@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react'
+import { productImageUrl, specialtyImageUrl, imgFallback } from '@/lib/productImage'
 import { createClient } from '@/lib/supabase/client'
 import { SUB_CATEGORIES, hydrateTaxonomy, getProductLabel, taxonomyVersion } from '@/types'
 import { BROWSE_SECTIONS, pickerSubsOfSection, sectionOfSub, productsOfSub, type BrowseSection } from '@/lib/browseCategories'
@@ -77,6 +78,8 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
   const [query, setQuery] = useState('')
   // owner 2026-12-03: a kind card opens its lists in a sheet; the seller ticks them and presses «تم»
   const [openType, setOpenType] = useState<ShopType | null>(null)
+  // second level inside the kind sheet: one list's materials, with pictures (owner 2026-12-03)
+  const [openList, setOpenList] = useState<string | null>(null)
   const typeSheetRef = useRef<HTMLDivElement | null>(null)
   // a seller who already chose something sees the sections; a new one starts from the shop types
   const [showDetail, setShowDetail] = useState(() => specialties.length > 0)
@@ -296,10 +299,15 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
     typeSheetRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpenType(null) } }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); if (openListRef.current) setOpenList(null); else setOpenType(null) } }
     document.addEventListener('keydown', onKey)
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
   }, [openType])
+  const openListRef = useRef(openList)
+  openListRef.current = openList
+  useEffect(() => { setOpenList(null) }, [openType])
+  // focus the first control of the level that just opened
+  useEffect(() => { if (openType) setTimeout(() => typeSheetRef.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus(), 0) }, [openList]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the panel (wider screens): bring it into view when a section opens
   useEffect(() => {
@@ -414,6 +422,9 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                 <button type="button" disabled={disabled} onClick={() => tapRow(k)} aria-expanded={open} aria-controls={`swp-list-${k}`}
                   className="w-full min-h-[52px] flex items-center gap-3 ps-3 pe-3 text-start">
                   {tickBox(on)}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={specialtyImageUrl(k)} alt="" aria-hidden="true" loading="lazy" onError={(e: any) => { e.currentTarget.style.visibility = 'hidden' }}
+                    className="w-9 h-9 shrink-0 rounded-lg object-contain bg-white border border-gray-100" />
                   <span className="flex-1 min-w-0 text-[14px] leading-snug">
                     <span className="font-bold" style={{ color: NAVY }}>{label}</span>
                     {status && <span className={`text-[12.5px] font-semibold ${on ? 'text-[#8F6820]' : 'text-gray-500'}`}> · {status}</span>}
@@ -440,6 +451,9 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                             <button key={n} type="button" role="checkbox" aria-checked={checked} disabled={disabled} onClick={() => toggleProduct(k, n)}
                               className={`flex items-center gap-2.5 min-h-[44px] px-2 rounded-lg text-start text-[13.5px] leading-snug hover:bg-white ${checked ? 'text-[#071827]' : 'text-gray-500'}`}>
                               {tickBox(checked, 'sm')}
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={productImageUrl(n, 80)} alt="" aria-hidden="true" loading="lazy" onError={(e: any) => imgFallback(e, k)}
+                                className="w-9 h-9 shrink-0 rounded-md object-contain bg-white border border-gray-100" />
                               <span className="min-w-0">{getProductLabel(n, locale)}</span>
                             </button>
                           )
@@ -501,61 +515,132 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
         })}
       </div>
 
-      {/* the kind sheet: its lists, «اختر الكل», «تم» */}
+      {/* the kind sheet: level 1 = the kind's lists (picture, count, a tick for the whole list, a tap opens it);
+          level 2 = one list's materials as picture cards, sliding in from the side (owner 2026-12-03) */}
       {openType && (() => {
         const t = openType
         const keys = shopTypeKeys(t)
         const allOn = shopOn(t)
+        const rtl = locale === 'ar' || locale === 'ur'
+        const Back = rtl ? ChevronRight : ChevronLeft
+        const Fwd = rtl ? ChevronLeft : ChevronRight
+        const labelOf = (k: string) => subLabel[k] || (() => { for (const sec of Object.values(SUB_CATEGORIES as any) as any[]) if (sec?.[k]) return pick(sec[k]); return k })()
+        const lk = openList
+        const all = lk ? productsOfSub(lk) : []
+        const listOn = lk ? sel.has(lk) : false
+        const kept = lk && listOn ? all.filter(n => !excl.has(n)).length : 0
         return (
           <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/45" onClick={(e: any) => { if (e.target === e.currentTarget) setOpenType(null) }}>
             <div ref={typeSheetRef} role="dialog" aria-modal="true" aria-labelledby="swp-type-title"
-              className="w-full sm:max-w-lg max-h-[85vh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-white shadow-xl animate-fade-in">
-              <div className="flex items-center justify-between gap-2 p-4 pb-2">
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="flex items-center" aria-hidden="true">
-                    {t.art.map((a, i) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img key={a} src={`/images/section-icons/${a}.webp`} alt="" className={`w-10 h-10 object-contain ${i > 0 ? '-ms-3' : ''}`} />
-                    ))}
-                  </span>
-                  <span id="swp-type-title" className="font-bold text-[16px] leading-snug" style={{ color: NAVY }}>{pick(t)}</span>
-                </span>
-                <button type="button" onClick={() => setOpenType(null)} aria-label={L('Close', 'بند کریں', 'إغلاق')}
-                  className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100">
-                  <X className="w-5 h-5" aria-hidden="true" />
-                </button>
-              </div>
-              <div className="px-4 flex items-center justify-between gap-2">
-                <p className="text-[13px] text-gray-600">{independent ? L('Tick what you price.', 'جس کی قیمت دیتے ہیں اسے منتخب کریں۔', 'علِّم ما تسعّره من هذا النوع.') : L('Tick what you sell.', 'جو بیچتے ہیں اسے منتخب کریں۔', 'علِّم ما تبيعه من هذا النوع.')}</p>
-                <button type="button" disabled={disabled} onClick={() => tapShop(t)}
-                  className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">
-                  {allOn ? L('Clear all', 'سب ہٹائیں', 'إلغاء الكل') : L('Select all', 'سب منتخب کریں', 'اختر الكل')}
-                </button>
-              </div>
-              <ul className="flex-1 overflow-y-auto overscroll-contain px-4 pb-2 space-y-1.5" role="group" aria-labelledby="swp-type-title">
-                {keys.map(k => {
-                  const on = sel.has(k)
-                  const n = productsOfSub(k).length
-                  return (
-                    <li key={k}>
-                      <button type="button" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => tickInType(t, k)}
-                        className={`w-full min-h-[52px] flex items-center gap-3 px-3 rounded-xl border-2 text-start transition-colors ${on ? '' : 'border-gray-200 bg-white'}`}
-                        style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.08)' } : {}}>
-                        {tickBox(on)}
-                        <span className="flex-1 min-w-0 text-[14px] leading-snug">
-                          <span className="font-bold" style={{ color: NAVY }}>{subLabel[k] || (() => { for (const sec of Object.values(SUB_CATEGORIES as any) as any[]) if (sec?.[k]) return pick(sec[k]); return k })()}</span>
-                          {n > 0 && <span className="text-[12.5px] text-gray-500"> · {itemsLabel(n)}</span>}
-                        </span>
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-              <div className="p-3 border-t border-gray-100" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
-                <button type="button" onClick={() => setOpenType(null)} className="w-full min-h-[48px] rounded-xl text-[15px] font-bold" style={{ background: GOLD, color: NAVY }}>
-                  {L('Done', 'ہو گیا', 'تم')}
-                </button>
-              </div>
+              className="w-full sm:max-w-xl h-[85vh] sm:h-auto sm:max-h-[85vh] flex flex-col rounded-t-2xl sm:rounded-2xl bg-white shadow-xl overflow-hidden">
+              {!lk ? (
+                <div key="lists" className="flex-1 min-h-0 flex flex-col animate-fade-in">
+                  <div className="flex items-center justify-between gap-2 p-4 pb-2">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="flex items-center" aria-hidden="true">
+                        {t.art.map((a, i) => (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img key={a} src={`/images/section-icons/${a}.webp`} alt="" className={`w-10 h-10 object-contain ${i > 0 ? '-ms-3' : ''}`} />
+                        ))}
+                      </span>
+                      <span id="swp-type-title" className="font-bold text-[16px] leading-snug" style={{ color: NAVY }}>{pick(t)}</span>
+                    </span>
+                    <button type="button" onClick={() => setOpenType(null)} aria-label={L('Close', 'بند کریں', 'إغلاق')}
+                      className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-gray-500 hover:bg-gray-100">
+                      <X className="w-5 h-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="px-4 flex items-center justify-between gap-2">
+                    <p className="text-[13px] text-gray-600">{L('Tap a list to choose its materials, or tick the whole list.', 'فہرست دبا کر اس کا سامان چنیں، یا پوری فہرست منتخب کریں۔', 'اضغط القائمة لتختار موادّها، أو علِّم القائمة كلها.')}</p>
+                    <button type="button" disabled={disabled} onClick={() => tapShop(t)}
+                      className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">
+                      {allOn ? L('Clear all', 'سب ہٹائیں', 'إلغاء الكل') : L('Select all', 'سب منتخب کریں', 'اختر الكل')}
+                    </button>
+                  </div>
+                  <ul className="flex-1 overflow-y-auto overscroll-contain px-4 pb-2 space-y-1.5" role="list" aria-labelledby="swp-type-title">
+                    {keys.map(k => {
+                      const on = sel.has(k)
+                      const names = productsOfSub(k)
+                      const n = names.length
+                      const keptK = on ? names.filter(x => !excl.has(x)).length : 0
+                      const label = labelOf(k)
+                      return (
+                        <li key={k} className={`flex items-stretch rounded-xl border-2 transition-colors ${on ? '' : 'border-gray-200 bg-white'}`}
+                          style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.08)' } : {}}>
+                          {/* the tick: the whole list */}
+                          <button type="button" role="checkbox" aria-checked={on && keptK === n} disabled={disabled} onClick={() => tickInType(t, k)}
+                            aria-label={L(`The whole list: ${label}`, `پوری فہرست: ${label}`, `القائمة كلها: ${label}`)}
+                            className="w-12 shrink-0 grid place-items-center">
+                            {tickBox(on)}
+                          </button>
+                          {/* the row: opens the materials */}
+                          <button type="button" disabled={disabled} onClick={() => setOpenList(k)}
+                            className="flex-1 min-w-0 min-h-[60px] flex items-center gap-3 pe-2 text-start">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={specialtyImageUrl(k)} alt="" aria-hidden="true" loading="lazy"
+                              onError={(e: any) => { const el = e.currentTarget; if (names[0] && !el.dataset.fb) { el.dataset.fb = '1'; el.src = productImageUrl(names[0], 96) } else el.style.visibility = 'hidden' }}
+                              className="w-11 h-11 shrink-0 rounded-lg object-contain bg-white border border-gray-100" />
+                            <span className="flex-1 min-w-0 text-[14px] leading-snug">
+                              <span className="block font-bold" style={{ color: NAVY }}>{label}</span>
+                              {n > 0 && <span className={`block text-[12.5px] ${on ? 'font-semibold text-[#8F6820]' : 'text-gray-500'}`}>
+                                {on ? L(`${keptK} of ${n} chosen`, `${n} میں سے ${keptK} منتخب`, `${keptK} من ${n} مختارة`) : itemsLabel(n)}
+                              </span>}
+                            </span>
+                            <Fwd className="w-5 h-5 shrink-0 text-gray-400" aria-hidden="true" />
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <div className="p-3 border-t border-gray-100" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+                    <button type="button" onClick={() => setOpenType(null)} className="w-full min-h-[48px] rounded-xl text-[15px] font-bold" style={{ background: GOLD, color: NAVY }}>
+                      {L('Done', 'ہو گیا', 'تم')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div key={'list-' + lk} className="flex-1 min-h-0 flex flex-col animate-slide-in">
+                  <div className="flex items-center gap-1 p-3 pb-2">
+                    <button type="button" onClick={() => setOpenList(null)} aria-label={L('Back to the lists', 'فہرستوں پر واپس', 'رجوع إلى القوائم')}
+                      className="w-11 h-11 shrink-0 grid place-items-center rounded-full text-[#0B2438] hover:bg-gray-100">
+                      <Back className="w-6 h-6" aria-hidden="true" />
+                    </button>
+                    <span className="min-w-0 flex-1">
+                      <span id="swp-type-title" className="block font-bold text-[16px] leading-snug truncate" style={{ color: NAVY }}>{labelOf(lk)}</span>
+                      <span className="block text-[12px] text-gray-500">{pick(t)} · {listOn ? L(`${kept} of ${all.length} chosen`, `${all.length} میں سے ${kept} منتخب`, `${kept} من ${all.length} مختارة`) : itemsLabel(all.length)}</span>
+                    </span>
+                    <button type="button" disabled={disabled} onClick={() => setGroups([lk], !(listOn && kept === all.length))}
+                      className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">
+                      {listOn && kept === all.length ? L('Clear all', 'سب ہٹائیں', 'إلغاء الكل') : L('Select all', 'سب منتخب کریں', 'اختر الكل')}
+                    </button>
+                  </div>
+                  <div className="flex-1 overflow-y-auto overscroll-contain px-3 pb-2">
+                    {all.length === 0
+                      ? <p className="p-3 text-[13px] text-gray-600">{L('This list has no separate materials; tick the whole list.', 'اس فہرست میں الگ اشیاء نہیں؛ پوری فہرست منتخب کریں۔', 'لا مواد منفصلة في هذه القائمة؛ علِّم القائمة كلها.')}</p>
+                      : <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="group" aria-labelledby="swp-type-title">
+                          {all.map(n => {
+                            const checked = listOn && !excl.has(n)
+                            return (
+                              <button key={n} type="button" role="checkbox" aria-checked={checked} disabled={disabled} onClick={() => toggleProduct(lk, n)}
+                                className={`relative flex flex-col items-center text-center gap-1.5 p-2 pt-2.5 min-h-[124px] rounded-xl border-2 transition-colors ${checked ? '' : 'border-gray-200 bg-white'}`}
+                                style={checked ? { borderColor: GOLD, background: 'rgba(212,165,67,0.08)' } : {}}>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={productImageUrl(n, 160)} alt="" aria-hidden="true" loading="lazy" onError={(e: any) => imgFallback(e, lk)}
+                                  className="w-16 h-16 object-contain rounded-lg bg-white" />
+                                <span className={`text-[12.5px] leading-snug line-clamp-2 ${checked ? 'font-bold text-[#071827]' : 'text-gray-700'}`}>{getProductLabel(n, locale)}</span>
+                                <span className="absolute top-1.5 start-1.5">{tickBox(checked, 'sm')}</span>
+                              </button>
+                            )
+                          })}
+                        </div>}
+                  </div>
+                  <div className="p-3 border-t border-gray-100" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+                    <button type="button" onClick={() => setOpenList(null)} className="w-full min-h-[48px] rounded-xl text-[15px] font-bold" style={{ background: GOLD, color: NAVY }}>
+                      {L('Done', 'ہو گیا', 'تم')}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )

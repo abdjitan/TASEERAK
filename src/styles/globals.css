@@ -120,6 +120,12 @@
 @keyframes float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-6px); } }
 .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
 .animate-slide-up { animation: slideUp 0.5s ease-out forwards; }
+/* a deeper level slides in from the reading side (owner 2026-12-03: kind sheet → a list's materials) */
+@keyframes slideInLtr { from { opacity:0; transform:translateX(28px); } to { opacity:1; transform:translateX(0); } }
+@keyframes slideInRtl { from { opacity:0; transform:translateX(-28px); } to { opacity:1; transform:translateX(0); } }
+.animate-slide-in { animation: slideInLtr 0.22s ease-out both; }
+[dir="rtl"] .animate-slide-in { animation-name: slideInRtl; }
+@media (prefers-reduced-motion: reduce) { .animate-slide-in { animation: none; } }
 .animate-float { animation: float 3s ease-in-out infinite; }
 .stagger > * { opacity:0; animation: fadeIn 0.4s ease-out forwards; }
 .stagger > *:nth-child(1){animation-delay:.05s} .stagger > *:nth-child(2){animation-delay:.1s}
