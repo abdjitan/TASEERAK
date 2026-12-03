@@ -227,7 +227,8 @@ export type ShopType = {
 const packSpecs = (id: string): Partial<Record<Sector, string[]>> => SUPPLIER_PACKS.find(p => p.id === id)?.specialties || {}
 
 const PLUMBING_SHOP: Partial<Record<Sector, string[]>> = {
-  mechanical: ['water_supply', 'drainage_pipes', 'valves_fittings', 'traps_drains', 'flex_hoses', 'plumbing_consumables', 'floats_tanks', 'pumps', 'tanks_heaters', 'faucets_mixers', 'shower_accessories'],
+  mechanical: ['water_supply', 'drainage_pipes', 'valves_fittings', 'traps_drains', 'flex_hoses', 'plumbing_consumables', 'floats_tanks', 'pumps', 'tanks_heaters', 'faucets_mixers', 'shower_accessories',
+    'pressure_pipes', 'pipe_supports', 'storm_drainage', 'silent_drainage', 'water_treatment', 'central_gas', 'fuel_systems'],
   supply_store: ['store_faucets', 'store_valves', 'store_hoses'],
 }
 
@@ -235,7 +236,7 @@ export const SHOP_TYPES: ShopType[] = [
   {
     id: 'hardware', line: 'hammer', art: ['tools'], ar: 'عدد وخردوات', en: 'Tools & hardware', ur: 'اوزار اور ہارڈویئر',
     hint: { ar: 'عدد، مسامير، أقفال، سلامة', en: 'Tools, fasteners, locks, safety', ur: 'اوزار، کیل، تالے، حفاظت' },
-    specialties: packSpecs('hardware'),
+    specialties: { ...packSpecs('hardware'), equipment: [...(packSpecs('hardware').equipment || []), 'welding_cutting', 'pressure_wash'] },
   },
   {
     id: 'electrical_shop', line: 'zap', art: ['electrical'], ar: 'كهرباء وإنارة', en: 'Electrical & lighting', ur: 'بجلی اور روشنی',
@@ -265,7 +266,7 @@ export const SHOP_TYPES: ShopType[] = [
     id: 'tiles_sanitary', line: 'bath', art: ['all'], ar: 'بلاط وأدوات صحية', en: 'Tiles & sanitary ware', ur: 'ٹائلیں اور سینیٹری',
     hint: { ar: 'بلاط وسيراميك، غراء، مغاسل ومراحيض، خلاطات', en: 'Tiles, adhesive, basins and toilets, mixers', ur: 'ٹائلیں، گلو، واش بیسن، مکسر' },
     specialties: {
-      architectural: ['tiles', 'marble', 'tile_adhesive', 'sanitary_ware', 'bath_accessories'],
+      architectural: ['tiles', 'marble', 'tile_adhesive', 'sanitary_ware', 'bath_accessories', 'wood_floor', 'special_floor', 'cubicles'],
       mechanical: ['faucets_mixers', 'shower_accessories', 'traps_drains'],
       supply_store: ['store_faucets'],
     },
@@ -273,7 +274,7 @@ export const SHOP_TYPES: ShopType[] = [
   {
     id: 'ac_heaters', line: 'ac', art: ['hvac_fire'], ar: 'مكيفات وسخانات', en: 'AC units & water heaters', ur: 'اے سی اور واٹر ہیٹر',
     hint: { ar: 'مكيفات سبليت وشباك، سخانات، مراوح', en: 'Split and window AC, water heaters, fans', ur: 'اسپلٹ اور ونڈو اے سی، ہیٹر، پنکھے' },
-    specialties: { mechanical: ['ac_units', 'tanks_heaters', 'ventilation_fans', 'copper_fittings'] },
+    specialties: { mechanical: ['ac_units', 'tanks_heaters', 'ventilation_fans', 'copper_fittings', 'ductwork', 'flexible_ducts', 'duct_insulation', 'hvac_dampers', 'chilled_water_pipes', 'chilled_water_insulation'] },
     trim: {
       tanks_heaters: { keep: /سخان|heater/i },                                     // heaters, not water tanks
       ac_units: { drop: /تشيلر|chiller|مركزي|VRF|VRV|AHU|FCU|مناولة|برج تبريد|cooling tower/i }, // home units, not central plant
@@ -282,20 +283,60 @@ export const SHOP_TYPES: ShopType[] = [
   {
     id: 'general_building', line: 'brick', art: ['building'], ar: 'مواد بناء عامة', en: 'General building materials', ur: 'عمومی تعمیراتی سامان',
     hint: { ar: 'أسمنت، بلك، حديد، رمل، عوازل', en: 'Cement, blocks, rebar, sand, insulation', ur: 'سیمنٹ، بلاک، سریا، ریت' },
-    specialties: packSpecs('general_building'),
+    specialties: { ...packSpecs('general_building'), civil: [...(packSpecs('general_building').civil || []), 'readymix', 'precast', 'piling'] },
   },
   {
     id: 'carpentry', line: 'sofa', art: ['furniture'], ar: 'أثاث وأبواب خشب', en: 'Furniture & wood doors', ur: 'فرنیچر اور لکڑی کے دروازے', // goods, not a workshop (#43; workshops are not a feature)
     hint: { ar: 'أثاث حسب الطلب، خزائن، أبواب خشب، ستائر', en: 'Custom furniture, wardrobes, wood doors, curtains', ur: 'آرڈر پر فرنیچر، الماریاں، لکڑی کے دروازے' },
-    specialties: packSpecs('furniture'),
+    specialties: { ...packSpecs('furniture'), architectural: [...(packSpecs('furniture').architectural || []), 'kitchen_appliances', 'office_furniture'] },
   },
   {
     id: 'aluminium_metal', line: 'fence', art: ['outdoor'], ar: 'ألمنيوم وحدادة', en: 'Aluminium & metalwork', ur: 'ایلومینیم اور لوہار',
     hint: { ar: 'شبابيك ألمنيوم، أبواب حديد، درابزين، مظلات وأسوار', en: 'Aluminium windows, steel doors, railings, shades and fences', ur: 'ایلومینیم کھڑکیاں، لوہے کے دروازے، جنگلے' },
     specialties: {
-      architectural: ['aluminum', 'fire_doors', 'auto_doors', 'metal_features', 'louvers'],
-      civil: ['steel_sections', 'fencing', 'shades_screens'],
+      architectural: ['aluminum', 'fire_doors', 'auto_doors', 'metal_features', 'louvers', 'curtain_wall', 'rainscreen', 'grc_facade', 'stone_facade'],
+      civil: ['steel_sections', 'fencing', 'shades_screens', 'structural_steel', 'prefab_buildings'],
       supply_store: ['store_locks', 'store_hinges', 'store_handles', 'store_closers'],
+    },
+  },
+  // owner 2026-12-03: 375 of 1277 materials sat in no kind (e.g. «جبس بورد» was found only by search); these kinds
+  // and the additions above put every list in one kind (checked with scratchpad cov.js: 0 uncovered).
+  {
+    id: 'gypsum_ceilings', line: 'brick', art: ['insulation'], ar: 'جبس وأسقف وعوازل', en: 'Gypsum, ceilings & insulation', ur: 'جپسم، چھت اور انسولیشن',
+    hint: { ar: 'جبس بورد، قواطع، أسقف مستعارة، عزل حراري', en: 'Gypsum board, partitions, false ceilings, thermal insulation', ur: 'جپسم بورڈ، پارٹیشن، فالس سیلنگ، انسولیشن' },
+    specialties: { architectural: ['gypsum', 'drywall_metal', 'false_ceiling', 'acoustic_panels', 'acoustic_timber', 'thermal_insulation'] },
+  },
+  {
+    id: 'security_network', line: 'zap', art: ['electrical'], ar: 'كاميرات وشبكات', en: 'CCTV & networks', ur: 'کیمرے اور نیٹ ورک',
+    hint: { ar: 'كاميرات مراقبة، شبكات، أنظمة دخول، منزل ذكي، صوتيات', en: 'CCTV, networks, access control, smart home, sound', ur: 'سی سی ٹی وی، نیٹ ورک، رسائی، اسمارٹ ہوم' },
+    specialties: { electrical: ['cctv', 'data_network', 'access_control', 'smart_home', 'sound_systems', 'led_screens'] },
+  },
+  {
+    id: 'fire_safety', line: 'ac', art: ['hvac_fire'], ar: 'إطفاء وإنذار حريق', en: 'Fire fighting & alarm', ur: 'فائر فائٹنگ اور الارم',
+    hint: { ar: 'رشاشات، صناديق حريق، مضخات، إنذار، فايرستوب', en: 'Sprinklers, fire cabinets, pumps, alarm, firestop', ur: 'اسپرنکلر، فائر کیبنٹ، پمپ، الارم' },
+    specialties: { civil: ['firestop'], mechanical: ['fire_fighting', 'fire_cabinets', 'fire_pumps', 'fire_connections'], electrical: ['fire_alarm'] },
+  },
+  {
+    id: 'solar_power', line: 'zap', art: ['electrical'], ar: 'طاقة شمسية ومولدات', en: 'Solar power & generators', ur: 'سولر اور جنریٹر',
+    hint: { ar: 'ألواح شمسية، إنفرتر، بطاريات، محولات، مولدات', en: 'Solar panels, inverters, batteries, transformers, generators', ur: 'سولر پینل، انورٹر، بیٹری، جنریٹر' },
+    specialties: { electrical: ['solar_pv', 'transformers'], equipment: ['generators_equip'] },
+  },
+  {
+    id: 'formwork_scaffold', line: 'brick', art: ['building'], ar: 'شدّات وسقالات', en: 'Formwork & scaffolding', ur: 'شٹرنگ اور اسکیفولڈنگ',
+    hint: { ar: 'طوبار معدني، مرابيع خشب، سقالات، دعامات', en: 'Steel formwork, timber beams, scaffolding, props', ur: 'اسٹیل شٹرنگ، لکڑی، اسکیفولڈنگ' },
+    specialties: { civil: ['formwork_steel', 'formwork_timber', 'scaffold_structure', 'shoring_props'], equipment: ['scaffolding_equip'] },
+  },
+  {
+    id: 'outdoor_pools', line: 'fence', art: ['outdoor'], ar: 'حدائق ومسابح', en: 'Gardens & pools', ur: 'باغ اور سوئمنگ پول',
+    hint: { ar: 'إنترلوك، ري، عشب، مسابح، نوافير، صرف خارجي', en: 'Interlock, irrigation, turf, pools, fountains, external drainage', ur: 'انٹرلاک، آبپاشی، گھاس، پول' },
+    specialties: { civil: ['hardscape', 'irrigation', 'turf', 'planters', 'pools', 'fountains', 'playground', 'drainage', 'roadbase'] },
+  },
+  {
+    id: 'equipment_rental', line: 'hammer', art: ['machinery'], ar: 'معدات ثقيلة ومصاعد', en: 'Heavy equipment & elevators', ur: 'بھاری مشینری اور لفٹ',
+    hint: { ar: 'حفارات، رافعات، شاحنات، مضخات خرسانة، مصاعد', en: 'Excavators, cranes, trucks, concrete pumps, elevators', ur: 'کھدائی، کرین، ٹرک، لفٹ' },
+    specialties: {
+      equipment: ['heavy_machinery', 'cranes', 'trucks', 'compaction', 'concrete_equip', 'concrete_finishing', 'pumps_equip', 'site_services'],
+      civil: ['earthworks'], architectural: ['vertical_transport'],
     },
   },
 ]
