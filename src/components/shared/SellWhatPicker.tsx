@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react'
-import { productImageUrl, specialtyImageUrl, imgFallback } from '@/lib/productImage'
+import { productImageUrl, specialtyImageUrl } from '@/lib/productImage'
 import { createClient } from '@/lib/supabase/client'
 import { SUB_CATEGORIES, hydrateTaxonomy, getProductLabel, taxonomyVersion } from '@/types'
 import { BROWSE_SECTIONS, pickerSubsOfSection, sectionOfSub, productsOfSub, type BrowseSection } from '@/lib/browseCategories'
-import { SUPPLIER_PACKS, SHOP_TYPES, packSpecialties, shopTypeKeys, type SupplierPack, type ShopType } from '@/lib/supplierPacks'
+import { SUPPLIER_PACKS, PICKER_SHOP_TYPES, packSpecialties, pickerTypeKeys, type SupplierPack, type ShopType } from '@/lib/supplierPacks'
+import { Package, Trash2 } from 'lucide-react'
 import { sectionName, sectorsFor } from '@/lib/sellers'
 import { normalizeText } from '@/lib/normalize'
 import { arCount, arMaterials } from '@/lib/text'
@@ -226,8 +227,10 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
   }
 
   // shop types: on when every list of the type is ticked; the card shows a tick as soon as one list of it is chosen
-  const shopOn = (t: ShopType) => { const ks = shopTypeKeys(t); return ks.length > 0 && ks.every(k => sel.has(k)) }
-  const shopSome = (t: ShopType) => shopTypeKeys(t).filter(k => sel.has(k)).length
+  const shopOn = (t: ShopType) => { const ks = pickerTypeKeys(t); return ks.length > 0 && ks.every(k => sel.has(k)) }
+  const shopSome = (t: ShopType) => pickerTypeKeys(t).filter(k => sel.has(k)).length
+  // «إلغاء الكل» of a kind: untick every list of it (owner 2026-12-03: choosing happens inside a list; outside only removes)
+  function clearType(t: ShopType) { setGroups(pickerTypeKeys(t).filter(k => sel.has(k)), false) }
   // tick / untick one list of a kind (a fresh list keeps the kind's narrowing, e.g. heaters without water tanks)
   function tickInType(t: ShopType, k: string) {
     if (sel.has(k)) { setGroups([k], false); return }
@@ -238,10 +241,10 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
     setExcluded(next)
   }
   function tapShop(t: ShopType) {
-    const keys = shopTypeKeys(t)
+    const keys = pickerTypeKeys(t)
     if (shopOn(t)) {
       // off: untick its lists, except those another chosen type also holds
-      const keep = new Set(SHOP_TYPES.filter(o => o.id !== t.id && shopOn(o)).flatMap(shopTypeKeys))
+      const keep = new Set(PICKER_SHOP_TYPES.filter(o => o.id !== t.id && shopOn(o)).flatMap(pickerTypeKeys))
       setGroups(keys.filter(k => !keep.has(k)), false)
       return
     }
@@ -452,7 +455,7 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                               className={`flex items-center gap-2.5 min-h-[44px] px-2 rounded-lg text-start text-[13.5px] leading-snug hover:bg-white ${checked ? 'text-[#071827]' : 'text-gray-500'}`}>
                               {tickBox(checked, 'sm')}
                               {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={productImageUrl(n, 80)} alt="" aria-hidden="true" loading="lazy" onError={(e: any) => imgFallback(e, k)}
+                              <img src={productImageUrl(n, 80)} alt="" aria-hidden="true" loading="lazy" onError={(e: any) => { e.currentTarget.style.visibility = 'hidden' }}
                                 className="w-9 h-9 shrink-0 rounded-md object-contain bg-white border border-gray-100" />
                               <span className="min-w-0">{getProductLabel(n, locale)}</span>
                             </button>
@@ -486,7 +489,7 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
         <p className="text-[12.5px] text-gray-600">{L('Tap each kind you have, pick its lists, then press «Done». Requests for what you pick reach you; you can change it later.', 'جو قسمیں آپ کے پاس ہیں سب دبائیں؛ ہم ان کا سامان منتخب کر دیں گے اور اس کی درخواستیں آپ تک پہنچیں گی۔ تفصیل بعد میں درست کر سکتے ہیں۔', 'اضغط كل نوع عندك واختر قوائمه، ثم اضغط «تم». تصلك طلبات ما تختاره، ويمكنك تعديله بعد ذلك.')}</p>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2" role="group" aria-labelledby="swp-shop-title">
-        {SHOP_TYPES.map(t => {
+        {PICKER_SHOP_TYPES.map(t => {
           const some = shopSome(t)
           const on = some > 0
           return (
@@ -519,8 +522,8 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
           level 2 = one list's materials as picture cards, sliding in from the side (owner 2026-12-03) */}
       {openType && (() => {
         const t = openType
-        const keys = shopTypeKeys(t)
-        const allOn = shopOn(t)
+        const keys = pickerTypeKeys(t)
+        const someOn = shopSome(t) > 0
         const rtl = locale === 'ar' || locale === 'ur'
         const Back = rtl ? ChevronRight : ChevronLeft
         const Fwd = rtl ? ChevronLeft : ChevronRight
@@ -551,11 +554,13 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                     </button>
                   </div>
                   <div className="px-4 flex items-center justify-between gap-2">
-                    <p className="text-[13px] text-gray-600">{L('Tap a list to choose its materials, or tick the whole list.', 'فہرست دبا کر اس کا سامان چنیں، یا پوری فہرست منتخب کریں۔', 'اضغط القائمة لتختار موادّها، أو علِّم القائمة كلها.')}</p>
-                    <button type="button" disabled={disabled} onClick={() => tapShop(t)}
-                      className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">
-                      {allOn ? L('Clear all', 'سب ہٹائیں', 'إلغاء الكل') : L('Select all', 'سب منتخب کریں', 'اختر الكل')}
-                    </button>
+                    <p className="text-[13px] text-gray-600 py-2.5">{L('Open a list and choose its materials.', 'فہرست کھولیں اور اس کا سامان چنیں۔', 'افتح القائمة واختر موادّها.')}</p>
+                    {someOn && (
+                      <button type="button" disabled={disabled} onClick={() => clearType(t)}
+                        className="min-h-[44px] px-2 text-[13px] font-bold text-[#B42318] underline shrink-0">
+                        {L('Remove all', 'سب ہٹائیں', 'إلغاء الكل')}
+                      </button>
+                    )}
                   </div>
                   <ul className="flex-1 overflow-y-auto overscroll-contain px-4 pb-2 space-y-1.5" role="list" aria-labelledby="swp-type-title">
                     {keys.map(k => {
@@ -567,15 +572,11 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                       return (
                         <li key={k} className={`flex items-stretch rounded-xl border-2 transition-colors ${on ? '' : 'border-gray-200 bg-white'}`}
                           style={on ? { borderColor: GOLD, background: 'rgba(212,165,67,0.08)' } : {}}>
-                          {/* the tick: the whole list */}
-                          <button type="button" role="checkbox" aria-checked={on && keptK === n} disabled={disabled} onClick={() => tickInType(t, k)}
-                            aria-label={L(`The whole list: ${label}`, `پوری فہرست: ${label}`, `القائمة كلها: ${label}`)}
-                            className="w-12 shrink-0 grid place-items-center">
-                            {tickBox(on)}
-                          </button>
+                          {/* the tick only shows what was chosen inside the list (owner 2026-12-03: no ticking from outside) */}
+                          <span className="w-11 shrink-0 grid place-items-center" aria-hidden="true">{on ? tickBox(true) : <span className="w-[22px]" />}</span>
                           {/* the row: opens the materials */}
                           <button type="button" disabled={disabled} onClick={() => setOpenList(k)}
-                            className="flex-1 min-w-0 min-h-[60px] flex items-center gap-3 pe-2 text-start">
+                            className="flex-1 min-w-0 min-h-[60px] flex items-center gap-3 pe-1 text-start">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={specialtyImageUrl(k)} alt="" aria-hidden="true" loading="lazy"
                               onError={(e: any) => { const el = e.currentTarget; if (names[0] && !el.dataset.fb) { el.dataset.fb = '1'; el.src = productImageUrl(names[0], 96) } else el.style.visibility = 'hidden' }}
@@ -588,6 +589,13 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                             </span>
                             <Fwd className="w-5 h-5 shrink-0 text-gray-400" aria-hidden="true" />
                           </button>
+                          {on && (
+                            <button type="button" disabled={disabled} onClick={() => setGroups([k], false)}
+                              aria-label={L(`Remove ${label}`, `${label} ہٹائیں`, `إزالة ${label}`)}
+                              className="w-11 shrink-0 grid place-items-center text-gray-400 hover:text-[#B42318]">
+                              <Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />
+                            </button>
+                          )}
                         </li>
                       )
                     })}
@@ -625,8 +633,11 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                                 className={`relative flex flex-col items-center text-center gap-1.5 p-2 pt-2.5 min-h-[124px] rounded-xl border-2 transition-colors ${checked ? '' : 'border-gray-200 bg-white'}`}
                                 style={checked ? { borderColor: GOLD, background: 'rgba(212,165,67,0.08)' } : {}}>
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={productImageUrl(n, 160)} alt="" aria-hidden="true" loading="lazy" onError={(e: any) => imgFallback(e, lk)}
-                                  className="w-16 h-16 object-contain rounded-lg bg-white" />
+                                <span className="relative w-16 h-16 rounded-lg bg-gray-50 grid place-items-center overflow-hidden" aria-hidden="true">
+                                  <Package className="w-7 h-7 text-gray-300 absolute" />
+                                  <img src={productImageUrl(n, 160)} alt="" loading="lazy" onError={(e: any) => { e.currentTarget.style.visibility = 'hidden' }}
+                                    className="relative w-16 h-16 object-contain bg-white" />
+                                </span>
                                 <span className={`text-[12.5px] leading-snug line-clamp-2 ${checked ? 'font-bold text-[#071827]' : 'text-gray-700'}`}>{getProductLabel(n, locale)}</span>
                                 <span className="absolute top-1.5 start-1.5">{tickBox(checked, 'sm')}</span>
                               </button>

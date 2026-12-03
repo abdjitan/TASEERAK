@@ -303,3 +303,22 @@ export const SHOP_TYPES: ShopType[] = [
 export function shopTypeKeys(t: ShopType): string[] {
   return Array.from(new Set(Object.values(t.specialties).flat() as string[]))
 }
+
+// ── the picker's kinds without duplicates (owner 2026-12-03) ──
+// The same list (e.g. «دهانات وفرش ورولات») sat under several kinds, so choosing it under one kind ticked
+// the others too and looked like a duplicate. In the picker every list now belongs to ONE kind: the first
+// kind in PICKER_SHOP_TYPES that holds it, except the owners set below. «سباكة وكهرباء» is not offered (it
+// was only plumbing + electrical together; a seller who sells both picks both).
+// SHOP_TYPES / shopTypeKeys stay as they were for anything else that uses them.
+export const PICKER_SHOP_TYPES: ShopType[] = SHOP_TYPES.filter(t => t.id !== 'plumbing_electrical')
+const LIST_OWNER: Record<string, string> = { store_paint: 'paints', store_adhesives: 'paints' }
+let pickerKeyCache: Record<string, string[]> | null = null
+export function pickerTypeKeys(t: ShopType): string[] {
+  if (!pickerKeyCache) {
+    const owner: Record<string, string> = { ...LIST_OWNER }
+    for (const o of PICKER_SHOP_TYPES) for (const k of shopTypeKeys(o)) if (!owner[k]) owner[k] = o.id
+    pickerKeyCache = {}
+    for (const o of PICKER_SHOP_TYPES) pickerKeyCache[o.id] = shopTypeKeys(o).filter(k => owner[k] === o.id)
+  }
+  return pickerKeyCache[t.id] || shopTypeKeys(t)
+}
