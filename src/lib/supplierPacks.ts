@@ -92,7 +92,7 @@ export const SUPPLIER_PACKS: SupplierPack[] = [
     id: 'doors_windows', icon: '🚪', ar: 'أبواب وشبابيك وألمنيوم', en: 'Doors, windows & aluminium', ur: 'دروازے اور کھڑکیاں',
     hint: { ar: 'ألمنيوم، أبواب، زجاج، أقفال', en: 'Aluminium, doors, glazing, locks', ur: 'المونیم، دروازے، تالے' },
     specialties: {
-      architectural: ['aluminum', 'wood_doors', 'fire_doors', 'auto_doors', 'curtain_wall', 'louvers', 'millwork'],
+      architectural: ['aluminum', 'wood_doors', 'fire_doors', 'auto_doors', 'curtain_wall', 'millwork'],
       supply_store: ['store_locks', 'store_hinges', 'store_handles', 'store_closers'],
     },
   },
@@ -100,7 +100,7 @@ export const SUPPLIER_PACKS: SupplierPack[] = [
     id: 'fire_safety', icon: '🧯', ar: 'إطفاء وإنذار حريق', en: 'Fire fighting & alarm', ur: 'فائر سیفٹی',
     hint: { ar: 'رشاشات، صناديق حريق، مضخات، إنذار', en: 'Sprinklers, cabinets, pumps, alarm', ur: 'اسپرنکلر، فائر پمپ، الارم' },
     specialties: {
-      mechanical: ['fire_fighting', 'fire_pumps', 'fire_cabinets', 'fire_valves', 'fire_connections'],
+      mechanical: ['fire_fighting', 'fire_pumps', 'fire_cabinets', 'fire_connections'],
       electrical: ['fire_alarm'],
       supply_store: ['store_safety'],
     },
@@ -113,7 +113,7 @@ export const SUPPLIER_PACKS: SupplierPack[] = [
   {
     id: 'formwork_scaffold', icon: '🪵', ar: 'شدّات وسقالات وأخشاب', en: 'Formwork, scaffolding & timber', ur: 'شٹرنگ اور اسکیفولڈنگ',
     hint: { ar: 'بليود، مرابيع، سقالات، دعامات', en: 'Plywood, timber, scaffolds, props', ur: 'پلائی، لکڑی، اسکیفولڈ' },
-    specialties: { civil: ['formwork_ply', 'formwork_timber', 'formwork_steel', 'scaffold_structure', 'scaffold_jacks', 'shoring_props'] },
+    specialties: { civil: ['formwork_ply', 'formwork_timber', 'formwork_steel', 'scaffold_structure', 'shoring_props'] },
   },
   {
     id: 'landscape', icon: '🌳', ar: 'تنسيق حدائق وأعمال خارجية', en: 'Landscape & external works', ur: 'لینڈ اسکیپ',
@@ -294,7 +294,7 @@ export const SHOP_TYPES: ShopType[] = [
     id: 'aluminium_metal', line: 'fence', art: ['outdoor'], ar: 'ألمنيوم وحدادة', en: 'Aluminium & metalwork', ur: 'ایلومینیم اور لوہار',
     hint: { ar: 'شبابيك ألمنيوم، أبواب حديد، درابزين، مظلات وأسوار', en: 'Aluminium windows, steel doors, railings, shades and fences', ur: 'ایلومینیم کھڑکیاں، لوہے کے دروازے، جنگلے' },
     specialties: {
-      architectural: ['aluminum', 'fire_doors', 'auto_doors', 'metal_features', 'louvers', 'curtain_wall', 'rainscreen', 'grc_facade', 'stone_facade'],
+      architectural: ['aluminum', 'fire_doors', 'auto_doors', 'metal_features', 'curtain_wall', 'rainscreen', 'grc_facade', 'stone_facade'],
       civil: ['steel_sections', 'fencing', 'shades_screens', 'structural_steel', 'prefab_buildings'],
       supply_store: ['store_locks', 'store_hinges', 'store_handles', 'store_closers'],
     },
@@ -362,4 +362,32 @@ export function pickerTypeKeys(t: ShopType): string[] {
     for (const o of PICKER_SHOP_TYPES) pickerKeyCache[o.id] = shopTypeKeys(o).filter(k => owner[k] === o.id)
   }
   return pickerKeyCache[t.id] || shopTypeKeys(t)
+}
+
+// ── twin lists shown as one row (owner 2026-12-03 audit) ──
+// The catalog keeps an engineering list and its shop twin (e.g. «محابس ووصلات» and «محابس ووصلات (محلات
+// السباكة)»), which looked like the same list twice in a kind. In the picker a twin joins its primary's
+// row when both sit in the same kind: one row, one name, the materials of both. Keys are unchanged, so
+// routing and the buyer side do not move.
+export const PICKER_TWINS: Record<string, string> = {
+  store_wires: 'lv_cables', store_switches: 'switches', store_lighting: 'indoor_lighting',
+  store_faucets: 'faucets_mixers', store_valves: 'valves_fittings', store_hoses: 'flex_hoses',
+}
+let rowCache: Record<string, string[][]> | null = null
+/** The rows of a kind in the picker: each row = [primary, ...its twins]. */
+export function pickerRows(t: ShopType): string[][] {
+  if (!rowCache) rowCache = {}
+  if (rowCache[t.id]) return rowCache[t.id]
+  const keys = pickerTypeKeys(t)
+  const has = new Set(keys)
+  const rows: string[][] = []
+  const byPrimary: Record<string, string[]> = {}
+  for (const k of keys) {
+    const p = PICKER_TWINS[k]
+    if (p && has.has(p)) continue
+    const row = [k]; byPrimary[k] = row; rows.push(row)
+  }
+  for (const k of keys) { const p = PICKER_TWINS[k]; if (p && byPrimary[p]) byPrimary[p].push(k) }
+  rowCache[t.id] = rows
+  return rows
 }

@@ -291,7 +291,7 @@ export const SUB_CATEGORIES: Record<Sector, Record<string, SubCategory>> = {
     outdoor_lighting: { ar: 'إنارة خارجية وأعمدة', en: 'Outdoor & Landscape Lighting', ur: 'بیرونی روشنی', icon: '🏮', group: 'lighting',
       keywords: ['إنارة خارجية','حدائق','كشاف','floodlight','أعمدة إنارة','واجهات','جمالية','landscape','كشافات وإنارة بالطاقة الشمسية','إنارة جدارية خارجية','إنارة درج وأرضيات'] },
     solar_pv: { ar: 'الطاقة الشمسية', en: 'Solar Energy', ur: 'شمسی توانائی', icon: '☀', group: 'solar',
-      keywords: ['طاقة شمسية','الطاقة الشمسية','ألواح شمسية','الألواح الشمسية','شمسي','شمسية','سولار','انفرتر طاقة','إنفرتر','انفرتر','مايكرو إنفرتر','ليثيوم','بطاريات جل','منظم شحن','صافي القياس','عداد ثنائي','Combiner','MC4','TOPCon','Bifacial','Mono PERC','On-Grid','Off-Grid','Hybrid','solar','pv','carport'] },
+      keywords: ['طاقة شمسية','الطاقة الشمسية','ألواح شمسية','الألواح الشمسية','شمسي','شمسية','سولار','انفرتر طاقة','إنفرتر','انفرتر','مايكرو إنفرتر','ليثيوم','بطاريات جل','منظم شحن','صافي القياس','عداد ثنائي','Combiner','MC4','TOPCon','Bifacial','Mono PERC','On-Grid','Off-Grid','Hybrid','solar','carport'] },
     decor_lighting: { ar: 'إنارة ديكور وثريات', en: 'Decorative Lighting & Chandeliers', ur: 'سجاوٹی روشنی', icon: '✨', group: 'lighting',
       keywords: ['ثريا','ثريات','نجفة','نجف','أباجورة','أبليك','إنارة ديكور','إنارة معلقة','معلقة ديكور','إنارة أرضية','chandelier','pendant','lamp','wall light','floor lamp','إنارة سقف مودرن','إنارة مرآة وحمّام','مصباح طاولة ومكتب LED','مصباح طاولة','لمبات ديكور فيلامنت'] },
     earthing: { ar: 'التأريض والحماية من الصواعق', en: 'Earthing & Lightning Protection', ur: 'ارتھنگ', icon: '🛡', group: 'earthing_grp',
@@ -354,7 +354,7 @@ export const SUB_CATEGORIES: Record<Sector, Record<string, SubCategory>> = {
     copper_fittings: { ar: 'لوازم نحاسية', en: 'Copper Fittings', ur: 'تانبے', icon: '🟠', group: 'plumbing_supplies',
       keywords: ['نحاس','copper','لوازم نحاسية','وصلة نحاس','كوع نحاس'] },
     traps_drains: { ar: 'سيفونات ومصافي', en: 'Traps & Drains', ur: 'سائفن', icon: '🚽', group: 'plumbing_supplies',
-      keywords: ['سيفون','trap','مصفاة','مصرف أرضي','floor drain','نفbreeze','بلف','شبكة صرف','صفاية'] },
+      keywords: ['سيفون','trap','مصفاة','مصرف أرضي','floor drain','بلف','شبكة صرف','صفاية'] },
     flex_hoses: { ar: 'خراطيم مرنة ووصلات', en: 'Flexible Hoses & Connectors', ur: 'لچکدار نلی', icon: '🪢', group: 'plumbing_supplies',
       keywords: ['خرطوم','hose','مرن','flexible','وصلة مرنة','شطاف','خرطوم سخان','flexi','وصلة شطاف'] },
     plumbing_consumables: { ar: 'تفلون وعوازل وحشوات', en: 'Teflon, Seals & Sealants', ur: 'ٹیفلون', icon: '🧵', group: 'plumbing_supplies',
@@ -1366,6 +1366,14 @@ export function sortGroupKeys(keys: string[]): string[] {
 }
 
 // extra = مواد معتمدة من قاعدة البيانات (طلبات مقاولين وافق عليها الأدمن) تُدمج مع المضمّنة
+/** Order of materials inside a list (owner 2026-12-03 audit): the common, everyday items first and the
+ *  specialised ones (named with an English trade term in brackets, added in later research batches) after
+ *  them; inside each band the shorter (more generic) name first. Display only. */
+export function catalogOrder(a: string, b: string): number {
+  const spec = (n: string) => (/([^)]*[A-Za-z][^)]*)/.test(n) ? 1 : 0)
+  return spec(a) - spec(b) || a.length - b.length
+}
+
 export function getGroupedProducts(sector: Sector, extra: { name: string; sub_category?: string }[] = []): ProductGroup[] {
   const subs = SUB_CATEGORIES[sector] || {}
   const products = SECTOR_PRODUCTS[sector] || []
@@ -1384,6 +1392,7 @@ export function getGroupedProducts(sector: Sector, extra: { name: string; sub_ca
   }
   for (const p of products) add(p)
   for (const e of (extra || [])) if (e?.name) add(e.name, e.sub_category)
+  for (const g of order) buckets[g].sort(catalogOrder)
   order.sort((a, b) => groupRank(a) - groupRank(b)) // ترتيب منطقي ثابت
   return order.map(g => {
     const gl = GROUP_LABELS[g]

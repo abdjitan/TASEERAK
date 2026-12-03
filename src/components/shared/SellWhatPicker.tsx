@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from 'lucide-react'
 import { productImageUrl, specialtyImageUrl } from '@/lib/productImage'
 import { createClient } from '@/lib/supabase/client'
-import { SUB_CATEGORIES, hydrateTaxonomy, getProductLabel, taxonomyVersion } from '@/types'
+import { SUB_CATEGORIES, hydrateTaxonomy, getProductLabel, taxonomyVersion, catalogOrder } from '@/types'
 import { BROWSE_SECTIONS, pickerSubsOfSection, sectionOfSub, productsOfSub, type BrowseSection } from '@/lib/browseCategories'
-import { SUPPLIER_PACKS, PICKER_SHOP_TYPES, packSpecialties, pickerTypeKeys, type SupplierPack, type ShopType } from '@/lib/supplierPacks'
+import { SUPPLIER_PACKS, PICKER_SHOP_TYPES, packSpecialties, pickerTypeKeys, pickerRows, type SupplierPack, type ShopType } from '@/lib/supplierPacks'
 import { Package, Trash2 } from 'lucide-react'
 import { sectionName, sectorsFor } from '@/lib/sellers'
 import { normalizeText } from '@/lib/normalize'
@@ -522,16 +522,22 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
           level 2 = one list's materials as picture cards, sliding in from the side (owner 2026-12-03) */}
       {openType && (() => {
         const t = openType
-        const keys = pickerTypeKeys(t)
+        const rows = pickerRows(t)
         const someOn = shopSome(t) > 0
+        // a row = one list, or a list with its shop twin (PICKER_TWINS); materials of all its keys
+        const rowNames = (row: string[]) => (row.length === 1 ? productsOfSub(row[0]) : row.flatMap(k => productsOfSub(k)).sort(catalogOrder))
+        const keptIn = (row: string[]) => row.reduce((s, k) => s + (sel.has(k) ? productsOfSub(k).filter(x => !excl.has(x)).length : 0), 0)
         const rtl = locale === 'ar' || locale === 'ur'
         const Back = rtl ? ChevronRight : ChevronLeft
         const Fwd = rtl ? ChevronLeft : ChevronRight
         const labelOf = (k: string) => subLabel[k] || (() => { for (const sec of Object.values(SUB_CATEGORIES as any) as any[]) if (sec?.[k]) return pick(sec[k]); return k })()
         const lk = openList
-        const all = lk ? productsOfSub(lk) : []
-        const listOn = lk ? sel.has(lk) : false
-        const kept = lk && listOn ? all.filter(n => !excl.has(n)).length : 0
+        const row = lk ? (rows.find(r => r[0] === lk) || [lk]) : []
+        const all = lk ? rowNames(row) : []
+        const keyOf: Record<string, string> = {}
+        for (const k of row) for (const n of productsOfSub(k)) keyOf[n] = k
+        const listOn = row.some(k => sel.has(k))
+        const kept = lk ? keptIn(row) : 0
         return (
           <div className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center bg-black/45" onClick={(e: any) => { if (e.target === e.currentTarget) setOpenType(null) }}>
             <div ref={typeSheetRef} role="dialog" aria-modal="true" aria-labelledby="swp-type-title"
@@ -563,11 +569,12 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                     )}
                   </div>
                   <ul className="flex-1 overflow-y-auto overscroll-contain px-4 pb-2 space-y-1.5" role="list" aria-labelledby="swp-type-title">
-                    {keys.map(k => {
-                      const on = sel.has(k)
-                      const names = productsOfSub(k)
+                    {rows.map(r => {
+                      const k = r[0]
+                      const on = r.some(x => sel.has(x))
+                      const names = rowNames(r)
                       const n = names.length
-                      const keptK = on ? names.filter(x => !excl.has(x)).length : 0
+                      const keptK = keptIn(r)
                       const label = labelOf(k)
                       return (
                         <li key={k} className={`flex items-stretch rounded-xl border-2 transition-colors ${on ? '' : 'border-gray-200 bg-white'}`}
@@ -590,7 +597,7 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                             <Fwd className="w-5 h-5 shrink-0 text-gray-400" aria-hidden="true" />
                           </button>
                           {on && (
-                            <button type="button" disabled={disabled} onClick={() => setGroups([k], false)}
+                            <button type="button" disabled={disabled} onClick={() => setGroups(r, false)}
                               aria-label={L(`Remove ${label}`, `${label} ہٹائیں`, `إزالة ${label}`)}
                               className="w-11 shrink-0 grid place-items-center text-gray-400 hover:text-[#B42318]">
                               <Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />
@@ -617,7 +624,7 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                       <span id="swp-type-title" className="block font-bold text-[16px] leading-snug truncate" style={{ color: NAVY }}>{labelOf(lk)}</span>
                       <span className="block text-[12px] text-gray-500">{pick(t)} · {listOn ? L(`${kept} of ${all.length} chosen`, `${all.length} میں سے ${kept} منتخب`, `${kept} من ${all.length} مختارة`) : itemsLabel(all.length)}</span>
                     </span>
-                    <button type="button" disabled={disabled} onClick={() => setGroups([lk], !(listOn && kept === all.length))}
+                    <button type="button" disabled={disabled} onClick={() => setGroups(row, !(listOn && kept === all.length))}
                       className="min-h-[44px] px-2 text-[13px] font-bold text-[#8F6820] underline shrink-0">
                       {listOn && kept === all.length ? L('Clear all', 'سب ہٹائیں', 'إلغاء الكل') : L('Select all', 'سب منتخب کریں', 'اختر الكل')}
                     </button>
@@ -627,9 +634,9 @@ export default function SellWhatPicker({ specialties, onChange, excluded = [], o
                       ? <p className="p-3 text-[13px] text-gray-600">{L('This list has no separate materials; tick the whole list.', 'اس فہرست میں الگ اشیاء نہیں؛ پوری فہرست منتخب کریں۔', 'لا مواد منفصلة في هذه القائمة؛ علِّم القائمة كلها.')}</p>
                       : <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" role="group" aria-labelledby="swp-type-title">
                           {all.map(n => {
-                            const checked = listOn && !excl.has(n)
+                            const checked = sel.has(keyOf[n]) && !excl.has(n)
                             return (
-                              <button key={n} type="button" role="checkbox" aria-checked={checked} disabled={disabled} onClick={() => toggleProduct(lk, n)}
+                              <button key={n} type="button" role="checkbox" aria-checked={checked} disabled={disabled} onClick={() => toggleProduct(keyOf[n], n)}
                                 className={`relative flex flex-col items-center text-center gap-1.5 p-2 pt-2.5 min-h-[124px] rounded-xl border-2 transition-colors ${checked ? '' : 'border-gray-200 bg-white'}`}
                                 style={checked ? { borderColor: GOLD, background: 'rgba(212,165,67,0.08)' } : {}}>
                                 {/* eslint-disable-next-line @next/next/no-img-element */}

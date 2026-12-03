@@ -1,4 +1,4 @@
-import { SECTOR_PRODUCTS, SUB_CATEGORIES, GROUP_LABELS, getGroupedProducts, detectSubCategory, taxonomyVersion, type Sector } from '@/types'
+import { SECTOR_PRODUCTS, SUB_CATEGORIES, GROUP_LABELS, getGroupedProducts, detectSubCategory, taxonomyVersion, catalogOrder, type Sector } from '@/types'
 
 // User-facing browse sections (owner decision 2026-10-12, from the "universal categories" study).
 //
@@ -299,6 +299,7 @@ export function productsBySub(): Map<string, string[]> {
       else if (!list.includes(name)) list.push(name)
     }
   }
+  for (const list of map.values()) list.sort(catalogOrder)
   productsBySubCache = { v, map }
   return map
 }
