@@ -25,9 +25,9 @@ export const SUPPLIER_PACKS: SupplierPack[] = [
   },
   {
     id: 'electrical_shop', icon: '⚡', ar: 'كهرباء وإنارة', en: 'Electrical & lighting', ur: 'بجلی اور روشنی',
-    hint: { ar: 'أسلاك، أفياش، قواطع، إنارة', en: 'Wires, sockets, breakers, lighting', ur: 'تار، ساکٹ، بریکر، لائٹنگ' },
+    hint: { ar: 'أسلاك، أفياش، قواطع، إنارة وثريات', en: 'Wires, sockets, breakers, lighting, chandeliers', ur: 'تار، ساکٹ، بریکر، لائٹنگ، جھومر' },
     specialties: {
-      electrical: ['lv_cables', 'conduits', 'panels', 'breakers', 'switches', 'wiring_devices', 'indoor_lighting', 'led_strips', 'outdoor_lighting', 'earthing'],
+      electrical: ['lv_cables', 'conduits', 'panels', 'breakers', 'switches', 'wiring_devices', 'indoor_lighting', 'decor_lighting', 'led_strips', 'outdoor_lighting', 'earthing'],
       supply_store: ['store_wires', 'store_switches', 'store_lighting', 'store_elec_access', 'store_elec_consumables'],
     },
   },
@@ -239,7 +239,7 @@ export const SHOP_TYPES: ShopType[] = [
   },
   {
     id: 'electrical_shop', line: 'zap', art: ['electrical'], ar: 'كهرباء وإنارة', en: 'Electrical & lighting', ur: 'بجلی اور روشنی',
-    hint: { ar: 'أسلاك، أفياش، قواطع، إنارة', en: 'Wires, sockets, breakers, lighting', ur: 'تار، ساکٹ، بریکر، لائٹنگ' },
+    hint: { ar: 'أسلاك، أفياش، قواطع، إنارة وثريات', en: 'Wires, sockets, breakers, lighting, chandeliers', ur: 'تار، ساکٹ، بریکر، لائٹنگ، جھومر' },
     specialties: packSpecs('electrical_shop'),
   },
   {
