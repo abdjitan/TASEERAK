@@ -234,8 +234,8 @@ const PLUMBING_SHOP: Partial<Record<Sector, string[]>> = {
 
 export const SHOP_TYPES: ShopType[] = [
   {
-    id: 'hardware', line: 'hammer', art: ['tools'], ar: 'عدد وخردوات', en: 'Tools & hardware', ur: 'اوزار اور ہارڈویئر',
-    hint: { ar: 'عدد، مسامير، أقفال، سلامة', en: 'Tools, fasteners, locks, safety', ur: 'اوزار، کیل، تالے، حفاظت' },
+    id: 'hardware', line: 'hammer', art: ['tools'], ar: 'عدد وأدوات', en: 'Tools & hardware', ur: 'اوزار اور ہارڈویئر',
+    hint: { ar: 'مسامير، أقفال، مفصلات، سلامة', en: 'Fasteners, locks, hinges, safety', ur: 'کیل، تالے، قبضے، حفاظت' },
     specialties: { ...packSpecs('hardware'), equipment: [...(packSpecs('hardware').equipment || []), 'welding_cutting', 'pressure_wash'] },
   },
   {
