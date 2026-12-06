@@ -4,14 +4,17 @@
 // is used: for home buyers the things a home asks for most often (lighting, bathroom, paint, AC...).
 import { sectionOfSub, type BrowseSection } from '@/lib/browseCategories'
 
-export const HOME_ORDER: BrowseSection[] = ['electrical', 'plumbing', 'finishing', 'hvac_fire', 'furniture', 'tools', 'insulation', 'outdoor', 'building', 'machinery']
+// owner 2026-12-06: what a home asks for first (furniture, lighting, bathroom, AC…), building materials last
+export const HOME_ORDER: BrowseSection[] = ['furniture', 'electrical', 'plumbing', 'hvac_fire', 'finishing', 'outdoor', 'tools', 'insulation', 'building', 'machinery']
 export const BUSINESS_ORDER: BrowseSection[] = ['building', 'finishing', 'electrical', 'plumbing', 'hvac_fire', 'insulation', 'tools', 'machinery', 'furniture', 'outdoor']
 const MIN_TOTAL = 20
 
 export type DemandRow = { sub: string; n_home: number; n_all: number }
 
 export function sectionRank(homeBuyer: boolean, demand: DemandRow[] | null | undefined): BrowseSection[] {
-  const base = homeBuyer ? HOME_ORDER : BUSINESS_ORDER
+  // a home buyer: the fixed order until launch (owner 2026-12-06: test requests for rebar and cement put building first)
+  if (homeBuyer) return HOME_ORDER
+  const base = BUSINESS_ORDER
   const score: Partial<Record<BrowseSection, number>> = {}
   let total = 0
   for (const r of demand || []) {

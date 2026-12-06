@@ -5,7 +5,7 @@
 // behaviour (every supplier of the guessed sector). Same flow as the mobile app.
 import { useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
-import { BROWSE_SECTIONS, sectionOfSub, subsOfSection, type BrowseSection } from '@/lib/browseCategories'
+import { BROWSE_SECTIONS, sectionOfSub, subsOfSection, homeSection, type BrowseSection } from '@/lib/browseCategories'
 import { SUB_CATEGORIES, detectSubCategory, type Sector } from '@/types'
 
 // sub null = «لا أعرف التخصص» inside a chosen section (owner 2026-10-24: a main section is required)
@@ -36,7 +36,7 @@ export default function LineSpecialty({ name, sector, value, onChange, locale, s
   const [open, setOpen] = useState(() => !choiceDone(value) && !guessSub)
   const choose = (v: SpecialtyChoice) => { onChange(v); setOpen(false); setSection(null) }
   const startChange = () => { setSection(sectionOfSub(current.sub, subInfo(current.sector, current.sub)?.group) || ((value?.section as BrowseSection) || null)); setOpen(true) }
-  const sectionName = (k?: string | null) => { const b = BROWSE_SECTIONS.find(x => x.key === k); return b ? pick(b) : '' }
+  const sectionName = (k?: string | null) => { const b = BROWSE_SECTIONS.find(x => x.key === k); return b ? pick(simple ? homeSection(b) : b) : '' }
   const curLabel = subInfo(current.sector, current.sub) ? pick(subInfo(current.sector, current.sub)) : null
   const sections = simple ? BROWSE_SECTIONS.filter(b => b.key !== 'machinery') : BROWSE_SECTIONS
   // «إغلاق» only when it leads somewhere: back to a choice or to our guess

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, ChevronUp, X, Minus, Plus } from 'lucide-react'
 import { getProductLabel, detectSubCategory, getSubCategoryLabel, getProductSpecs, getUnitLabelLong, type Sector } from '@/types'
-import { BROWSE_SECTIONS, getSectionGroups, type BrowseSection, subsOfSection } from '@/lib/browseCategories'
+import { BROWSE_SECTIONS, getSectionGroups, type BrowseSection, subsOfSection, homeSection } from '@/lib/browseCategories'
 import { bySectionRank, HOME_ORDER } from '@/lib/sectionOrder'
 import { homeName } from '@/lib/homePacks'
 import { searchProducts, normQuery } from '@/lib/productSearch'
@@ -65,7 +65,7 @@ export function CatalogBrowser({ locale, onPick, onRemove, onQty, picked = [], i
   const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
   const [q, setQ] = useState(initialQuery)
   const [section, setSection] = useState<BrowseSection | null>(initialSection)
-  const SECTIONS = simple ? bySectionRank(BROWSE_SECTIONS.filter(b => b.key !== 'machinery'), b => b.key, HOME_ORDER) : BROWSE_SECTIONS
+  const SECTIONS = simple ? bySectionRank(BROWSE_SECTIONS.filter(b => b.key !== 'machinery'), b => b.key, HOME_ORDER).map(homeSection) : BROWSE_SECTIONS
   const [openGroup, setOpenGroup] = useState<string | null>(null)
   const [own, setOwn] = useState('')   // «طلبك غير موجود؟» inside a section
   // the same inside an open group (owner 2026-10-31: «طلبك غير موجود» in «الخرسانة والإسمنت» → only those suppliers)
@@ -184,7 +184,8 @@ export function CatalogBrowser({ locale, onPick, onRemove, onQty, picked = [], i
     )
   }
 
-  const current = section ? BROWSE_SECTIONS.find(b => b.key === section) : null
+  const current0 = section ? BROWSE_SECTIONS.find(b => b.key === section) : null
+  const current = current0 && simple ? homeSection(current0) : current0
 
   return (
     <div className="space-y-3">

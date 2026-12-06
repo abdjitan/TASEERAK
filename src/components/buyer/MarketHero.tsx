@@ -18,7 +18,8 @@ type Tri = { ar: string; en: string; ur: string }
 const CATS: { key: string; img: string; ar: string; en: string; ur: string; sub: Tri; home?: Tri & { sub: Tri } }[] = [
   { key: 'building', img: 'building', ar: 'مواد البناء', en: 'Building materials', ur: 'تعمیراتی سامان', sub: { ar: 'حديد، أسمنت، عزل', en: 'Steel, cement, insulation', ur: 'سریا، سیمنٹ، انسولیشن' } },
   { key: 'finishing', img: 'finishing', ar: 'الدهانات والتشطيبات', en: 'Paints & finishing', ur: 'پینٹ اور فنشنگ', sub: { ar: 'ألوان وبلاط ورخام', en: 'Colours, tiles, marble', ur: 'رنگ، ٹائلیں، ماربل' } },
-  { key: 'electrical', img: 'lighting', ar: 'الكهرباء والإنارة', en: 'Electrical & lighting', ur: 'بجلی اور روشنی', sub: { ar: 'مصابيح وكابلات', en: 'Lamps & cables', ur: 'لیمپ اور کیبل' } },
+  { key: 'electrical', img: 'lighting', ar: 'الكهرباء والإنارة', en: 'Electrical & lighting', ur: 'بجلی اور روشنی', sub: { ar: 'مصابيح وكابلات', en: 'Lamps & cables', ur: 'لیمپ اور کیبل' },
+    home: { ar: 'الإنارة والثريات', en: 'Lighting & chandeliers', ur: 'لائٹس اور جھومر', sub: { ar: 'ثريات وسبوتات ومفاتيح', en: 'Chandeliers, spots, switches', ur: 'جھومر، اسپاٹس، سوئچ' } } }, // owner 2026-12-06
   { key: 'plumbing', img: 'plumbing', ar: 'الحمّام والسباكة', en: 'Bathroom & plumbing', ur: 'باتھ روم اور پلمبنگ', sub: { ar: 'أدوات وإكسسوارات', en: 'Fixtures & fittings', ur: 'سامان اور فٹنگز' } },
   // round-6 UX-086: a home buyer reads «التكييف والتهوية», no firefighting or sprinklers
   { key: 'hvac_fire', img: 'hvac_fire', ar: 'التكييف والحريق', en: 'AC & firefighting', ur: 'اے سی اور فائر', sub: { ar: 'مكيفات ورشاشات', en: 'AC units, sprinklers', ur: 'اے سی، اسپرنکلر' },

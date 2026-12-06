@@ -38,6 +38,22 @@ export const BROWSE_SECTIONS: { key: BrowseSection; icon: string; cat?: string; 
     hint: { ar: 'عشب، ري، إنترلوك، أسوار، صرف خارجي', en: 'Turf, irrigation, interlock, fencing, external drainage', ur: 'گھاس، آبپاشی، انٹرلاک، باڑ' } },
 ]
 
+// owner 2026-12-06: a home buyer reads some sections by home words. Display only: the seller side,
+// routing and the section keys are unchanged.
+const HOME_SECTION_LABEL: Partial<Record<BrowseSection, { ar: string; en: string; ur: string; hint: { ar: string; en: string; ur: string } }>> = {
+  electrical: { ar: 'الإنارة والثريات', en: 'Lighting & chandeliers', ur: 'لائٹس اور جھومر',
+    hint: { ar: 'ثريات، سبوتات، إنارة خارجية، مفاتيح وأسلاك', en: 'Chandeliers, spotlights, outdoor lights, switches and cables', ur: 'جھومر، اسپاٹ لائٹس، بیرونی لائٹس، سوئچ اور تاریں' } },
+  plumbing: { ar: 'الحمّام والسباكة', en: 'Bathroom & plumbing', ur: 'باتھ روم اور پلمبنگ',
+    hint: { ar: 'خلاطات، مغاسل، سخانات، مضخات وخزانات', en: 'Mixers, basins, heaters, pumps and tanks', ur: 'مکسر، بیسن، ہیٹر، پمپ اور ٹینک' } },
+  hvac_fire: { ar: 'التكييف والتهوية', en: 'AC & ventilation', ur: 'اے سی اور وینٹیلیشن',
+    hint: { ar: 'مكيفات، مراوح، شفاطات', en: 'AC units, fans, extractors', ur: 'اے سی، پنکھے، ایگزاسٹ' } },
+}
+/** The section as a home buyer reads it (same key; label and hint only). */
+export function homeSection<T extends { key: BrowseSection }>(b: T): T {
+  const o = HOME_SECTION_LABEL[b.key]
+  return o ? { ...b, ar: o.ar, en: o.en, ur: o.ur, hint: o.hint } : b
+}
+
 // group key (GROUP_LABELS) -> section. Most sub-categories follow their group.
 const BY_GROUP: Record<string, BrowseSection> = {
   concrete: 'building', masonry: 'building', steel: 'building', rawmaterials: 'building', formwork: 'building',
@@ -113,6 +129,8 @@ const SECTION_ORDER: Partial<Record<BrowseSection, string[]>> = {
   plumbing: ['plb_sanitary', 'plb_pipes', 'plb_valves', 'plb_equipment', 'plb_small'],
   finishing: ['floors_walls', 'ceiling_decor', 'fin_plaster', 'fin_paint', 'fin_adhesives', 'doors_windows', 'facade_systems', 'arch_metalwork', 'joinery', 'acoustic'],
   tools: ['tools_hand', 'tools_power', 'tools_bits', 'store_hardware', 'store_safety', 'workshop_equip'],
+  // lighting first (owner 2026-12-06)
+  electrical: ['lighting', 'store_electrical', 'panels_switches', 'cabling', 'low_current', 'solar', 'earthing_grp'],
   outdoor: ['out_hardscape', 'out_fencing', 'out_shades', 'out_pools', 'out_planting', 'out_irrigation', 'drainage_grp'],
 }
 const LABEL: Partial<Record<BrowseSection, Record<string, { ar: string; en: string; ur: string }>>> = {
