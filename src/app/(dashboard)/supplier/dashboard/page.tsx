@@ -879,7 +879,8 @@ export default function SupplierDashboard() {
           onSaved={(x: SellerSettings) => { setSellSettings(x); if (user?.id) writePageCache('sup_' + user.id, null) }} />
 
         {/* migration 305 (launch period): no CR yet — pricing works today, but say clearly it will stop */}
-        {!crRequired && crWarn && (
+        {/* owner 2026-12-06 (supplier audit, fewer banners): the owner sees this as a step in «الخطوة التالية»; a team member keeps the banner */}
+        {isMember && !crRequired && crWarn && (
           <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 border border-amber-300 bg-amber-50 text-[13px] text-[#0B2438] leading-relaxed">
             <span className="flex items-start gap-2 min-w-0"><ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-[#8F6820]" aria-hidden />
               <span className="font-semibold">{isMember

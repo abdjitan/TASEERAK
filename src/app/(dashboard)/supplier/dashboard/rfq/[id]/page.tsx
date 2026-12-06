@@ -558,6 +558,19 @@ export default function SupplierRFQPage() {
           if (dft.payTerms) setPayTerms(dft.payTerms)
           if (indep && dft.sourceType) setSourceType(fixSourceFor(true, dft.sourceType) || 'shop')
           setPrefilled(any)
+        } else {
+          // owner 2026-12-06 (supplier audit): a first offer starts from suggested terms, shown as one editable
+          // summary line: available now (a pricing agent: to be confirmed), delivery in 3 days (or sooner if the
+          // buyer asked), own stock. Nothing is hidden: «عدّل» opens every field.
+          const multi = Array.isArray(rfqData?.items) && rfqData.items.length > 0
+          const asked = (multi ? (rfqData.items as any[]).map((it: any) => Number(it?.max_days) || 0) : [Number((rfqData as any)?.max_days) || 0]).filter((n: number) => n > 0)
+          const maxD = asked.length ? Math.min(...asked) : 0
+          const v = String(maxD > 0 ? Math.min(3, maxD) : 3)
+          setAvailability(indep ? 'confirm' : 'now')
+          setAllDays(v); if (!multi) setDeliveryDays(v)
+          setAllDaysOther(!['1', '2', '3', '7'].includes(v))
+          setFirstDefaults(true)
+          setPrefilled(true)
         }
       }
 
@@ -776,6 +789,7 @@ export default function SupplierRFQPage() {
   const [showMore, setShowMore] = useState(false) // «خيارات أخرى (اختياري)»
   // P1-D: the offer terms came from the last sent offer (one summary line + «تغيير»)
   const [prefilled, setPrefilled] = useState(false)
+  const [firstDefaults, setFirstDefaults] = useState(false) // the suggested terms of a first offer (not from a previous one)
   const [defaultsOpen, setDefaultsOpen] = useState(false)
   const [vatWhy, setVatWhy] = useState(false) // «لماذا؟» under the one VAT line
   const [vatChange, setVatChange] = useState(false) // the VAT basis chips (registered sellers)
@@ -2917,7 +2931,7 @@ export default function SupplierRFQPage() {
               {/* P1-D: a returning seller sees his terms as one line; «تغيير» unfolds the fields below */}
               {defaultsCollapsed ? (
                 <div id="offer-terms" className="border-t border-gray-100 pt-4">
-                  <div className="text-[12px] font-semibold text-gray-500 mb-1">{L('Your terms (from your last offer)', 'آپ کی شرائط (پچھلی آفر سے)', 'شروطك (من عرضك السابق)')}</div>
+                  <div className="text-[12px] font-semibold text-gray-500 mb-1">{firstDefaults ? L('Suggested terms (change them if needed)', 'تجویز کردہ شرائط (ضرورت ہو تو بدلیں)', 'شروط مقترحة (عدّلها إن لزم)') : L('Your terms (from your last offer)', 'آپ کی شرائط (پچھلی آفر سے)', 'شروطك (من عرضك السابق)')}</div>
                   <p className="text-sm font-semibold leading-relaxed text-[#0B2438]">
                     <CheckCircle2 className="inline w-4 h-4 me-1 align-[-3px] text-[#0F6E56]" aria-hidden />
                     {termsSummary.join(' · ')}
