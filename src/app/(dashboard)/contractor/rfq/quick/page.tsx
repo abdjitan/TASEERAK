@@ -240,9 +240,10 @@ export default function QuickRequestPage() {
   const [verifiedOnly, setVerifiedOnly] = useState(false)
   // owner 2026-11-21: who receives the request: the nearest suppliers (245) or the whole region (capped)
   // owner batch 1 item 8 (migration 314): how far the request goes — «قريب مني» (10 km) / «داخل المدينة» / «المنطقة كلها»
-  const [scope, setScope] = useState<'near' | 'city' | 'region'>('near')
+  const [scope, setScope] = useState<'near' | 'city' | 'kingdom'>('near')
   const nearbyOnly = scope === 'near'
-  const scopeFrom = (v: any, nb: any): 'near' | 'city' | 'region' | null => (v === 'near' || v === 'city' || v === 'region' ? v : typeof nb === 'boolean' ? (nb ? 'near' : 'region') : null)
+  // owner 2026-12-06: the third choice is the whole kingdom (old saved 'region' drafts/requests open as it)
+  const scopeFrom = (v: any, nb: any): 'near' | 'city' | 'kingdom' | null => (v === 'near' || v === 'city' || v === 'kingdom' ? v : v === 'region' ? 'kingdom' : typeof nb === 'boolean' ? (nb ? 'near' : 'kingdom') : null)
   // owner 2026-11-21 (tester: individuals get lost in the details): 'individual' = simple flow
   // (specs optional, extra options folded), 'business' = the full flow; asked once, kept on the profile
   const [buyerType, setBuyerType] = useState<'individual' | 'business' | null | undefined>(undefined)
@@ -2325,7 +2326,7 @@ export default function QuickRequestPage() {
                   {([
                     ['near', L('Near me', 'میرے قریب', 'قريب مني'), pickup === true || !geo ? L(`Suppliers in ${getPlaceLabel(city, null, 'en')}, nearest first`, `${getPlaceLabel(city, null, 'ur')} کے سپلائرز، قریب ترین پہلے`, `موردون في ${getPlaceLabel(city, null, 'ar')}، الأقرب أولاً`) : L('Up to 10 km from the delivery location', 'ڈیلیوری مقام سے 10 کلومیٹر تک', 'حتى 10 كم من موقع التوصيل')],
                     ['city', L('Within the city', 'شہر کے اندر', 'داخل المدينة'), L(`All of ${getPlaceLabel(city, null, 'en')}`, `پورا ${getPlaceLabel(city, null, 'ur')}`, `${getPlaceLabel(city, null, 'ar')} كلها`)],
-                    ['region', L('The whole region', 'پورا علاقہ', 'المنطقة كلها'), L(`Suppliers across all of ${getRegionLabel(region, 'en')}`, `پورے ${getRegionLabel(region, 'ur')} کے سپلائرز`, `موردون من كل أنحاء ${getRegionLabel(region, 'ar')}`)],
+                    ['kingdom', L('All of Saudi Arabia', 'پورا سعودی عرب', 'كل أنحاء المملكة'), L('Suppliers from every city who deliver to you', 'ہر شہر کے سپلائرز جو آپ تک پہنچاتے ہیں', 'موردون من كل المدن ممن يوصلون إليك')],
                   ] as const).map(([v, t, sub]) => (
                     <button key={v} type="button" role="radio" aria-checked={scope === v} onClick={() => setScope(v)}
                       className={`text-start rounded-xl border-2 px-3 py-2 min-h-[56px] ${scope === v ? CHOICE_ON : CHOICE_OFF}`}>
@@ -2445,9 +2446,9 @@ export default function QuickRequestPage() {
                 <div className="space-y-1.5 min-h-[40px]">
                   {reach.reached >= 1 && (() => {
                     const cityName = city ? getPlaceLabel(city, null, locale) : ''
-                    const where = scope !== 'region' && cityName // round-7 UX-119: the same rule as sending (migration 314 scope)
+                    const where = scope !== 'kingdom' && cityName // round-7 UX-119: the same rule as sending (migration 314 scope)
                       ? L(` in ${cityName}`, ` ${cityName} میں`, ` في ${cityName}`)
-                      : region ? L(` in the ${getRegionLabel(region, 'en')} region`, ` ${getRegionLabel(region, 'ur')} علاقے میں`, ` في منطقة ${getRegionLabel(region, 'ar')}`) : ''
+                      : scope === 'kingdom' ? L(' across Saudi Arabia', ' پورے سعودی عرب میں', ' في أنحاء المملكة') : region ? L(` in the ${getRegionLabel(region, 'en')} region`, ` ${getRegionLabel(region, 'ur')} علاقے میں`, ` في منطقة ${getRegionLabel(region, 'ar')}`) : ''
                     return (
                       <p className="rounded-xl bg-[#D4A543]/10 border border-[#D4A543]/40 px-3 py-2 text-[13px] font-bold text-[#0B2438]">
                         {L(`Your request will reach about ${reach.reached} supplier${reach.reached === 1 ? '' : 's'}${where}.`, `آپ کی درخواست تقریباً ${reach.reached} ${reach.reached === 1 ? 'سپلائر' : 'سپلائرز'} تک پہنچے گی${where}۔`, `سيصل طلبك إلى ${reach.reached > 2 ? 'نحو ' : ''}${arCount(reach.reached, 'مورد واحد', 'موردَين', 'موردين', 'مورداً')}${where}.`)}
@@ -2533,7 +2534,7 @@ export default function QuickRequestPage() {
                 </>)}
                 {city && region && (<>
                   <dt className="text-gray-600">{L('Sent to', 'کس کو', 'يصل إلى')}</dt>
-                  <dd className="font-semibold">{scope === 'near' ? L('Suppliers near you', 'آپ کے قریب سپلائرز', 'الموردين القريبين منك') : scope === 'city' ? L(`Suppliers across ${getPlaceLabel(city, null, 'en')}`, `پورے ${getPlaceLabel(city, null, 'ur')} کے سپلائرز`, `الموردين في كل ${getPlaceLabel(city, null, 'ar')}`) : L(`Suppliers across all of ${getRegionLabel(region, 'en')}`, `پورے ${getRegionLabel(region, 'ur')} کے سپلائرز`, `الموردين في كل أنحاء ${getRegionLabel(region, 'ar')}`)}{tier !== 'all' ? ' · ' + tierLabel(tier, locale as any, false) : ''}</dd>
+                  <dd className="font-semibold">{scope === 'near' ? L('Suppliers near you', 'آپ کے قریب سپلائرز', 'الموردين القريبين منك') : scope === 'city' ? L(`Suppliers across ${getPlaceLabel(city, null, 'en')}`, `پورے ${getPlaceLabel(city, null, 'ur')} کے سپلائرز`, `الموردين في كل ${getPlaceLabel(city, null, 'ar')}`) : L('Suppliers across Saudi Arabia', 'پورے سعودی عرب کے سپلائرز', 'الموردين في كل أنحاء المملكة')}{tier !== 'all' ? ' · ' + tierLabel(tier, locale as any, false) : ''}</dd>
                 </>)}
                 {notes.trim() && (<>
                   <dt className="text-gray-600">{L('Notes', 'نوٹس', 'ملاحظات')}</dt>

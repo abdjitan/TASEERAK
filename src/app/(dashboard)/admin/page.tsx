@@ -1121,7 +1121,7 @@ export default function AdminPanel() {
                               <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
                                 {(r.target_tiers || []).map((t: string) => <span key={t} className="badge text-xs bg-[#0B2438]/10 text-[#0B2438]">{tierLabel(t, 'ar')}</span>)}
                                 {r.verified_only && <span className="badge text-xs bg-emerald-100 text-emerald-700">موثقون فقط</span>}
-                                {r.reach ? <span className="badge text-xs bg-blue-100 text-[#8F6820]">{r.reach === 'near' ? 'قريب من المشتري (10 كم)' : r.reach === 'city' ? 'داخل المدينة' : 'المنطقة كلها'}</span> : r.nearby_only && <span className="badge text-xs bg-blue-100 text-[#8F6820]">القريبون فقط</span>}
+                                {r.reach ? <span className="badge text-xs bg-blue-100 text-[#8F6820]">{r.reach === 'near' ? 'قريب من المشتري (10 كم)' : r.reach === 'city' ? 'داخل المدينة' : r.reach === 'kingdom' ? 'كل أنحاء المملكة' : 'المنطقة كلها'}</span> : r.nearby_only && <span className="badge text-xs bg-blue-100 text-[#8F6820]">القريبون فقط</span>}
                               </div>
                             )}
                             {r.specification && <p className="text-xs text-gray-500 mt-1.5"><Glyph e="📋" /> {r.specification}</p>}
