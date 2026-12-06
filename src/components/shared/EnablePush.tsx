@@ -5,8 +5,10 @@ import { useTranslation } from '@/i18n'
 import { pushSupported, pushPermission, enablePush, disablePush, type PushState } from '@/lib/push'
 import Glyph from '@/components/shared/Glyph'
 
+const isIosBrowser = () => { try { const n: any = navigator; return /iPhone|iPad|iPod/i.test(n.userAgent) && !n.standalone && !window.matchMedia('(display-mode: standalone)').matches } catch { return false } }
+
 // زر تفعيل إشعارات المتصفح. variant='card' للإعدادات، variant='nudge' للافتة باللوحة.
-export default function EnablePush({ variant = 'card' }: { variant?: 'card' | 'nudge' }) {
+export default function EnablePush({ variant = 'card', iosHint = false }: { variant?: 'card' | 'nudge'; iosHint?: boolean }) {
   const [state, setState] = useState<PushState>('default')
   const [subscribed, setSubscribed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -45,6 +47,16 @@ export default function EnablePush({ variant = 'card' }: { variant?: 'card' | 'n
   }
 
   if (!pushSupported()) {
+    // iPhone Safari: web push works only once the site is added to the Home Screen (owner 2026-12-06)
+    if (variant === 'nudge' && iosHint && !later && isIosBrowser()) return (
+      <div className="mb-4 flex items-stretch gap-2">
+        <div className="flex-1 rounded-2xl p-4 text-white" style={{ background: 'linear-gradient(120deg,#071827,#102E45)' }}>
+          <div className="font-extrabold text-sm"><Glyph e="🔔" /> {L('Get new requests as alerts on your iPhone', 'آئی فون پر نئی درخواستوں کے الرٹ پائیں', 'لتصلك الطلبات الجديدة كتنبيهات على الآيفون')}</div>
+          <div className="text-[12px] text-[#E8EDF2] mt-1 leading-relaxed">{L('Tap the Share button in Safari, choose «Add to Home Screen», then open Taseerak from its icon and turn on alerts.', 'سفاری میں شیئر بٹن دبائیں، «Add to Home Screen» چنیں، پھر آئیکن سے تسعیرک کھول کر الرٹ آن کریں۔', 'اضغط زر المشاركة في سفاري، واختر «إضافة إلى الشاشة الرئيسية»، ثم افتح تسعيرك من أيقونته وفعّل التنبيهات.')}</div>
+        </div>
+        <button type="button" onClick={putOff} className="shrink-0 min-h-[44px] rounded-2xl px-3 text-[13px] font-bold border border-gray-200 bg-white text-gray-600 hover:text-gray-800">{L('Later', 'بعد میں', 'لاحقاً')}</button>
+      </div>
+    )
     if (variant === 'nudge') return null
     return <div className="text-xs text-gray-400"><Glyph e="🔔" /> {L('Browser notifications are not supported on this device/browser.', 'اس ڈیوائس/براؤزر پر براؤزر نوٹیفکیشن کی سہولت نہیں ہے۔', 'إشعارات المتصفح غير مدعومة على هذا الجهاز/المتصفح.')}</div>
   }

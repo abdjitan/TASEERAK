@@ -149,10 +149,13 @@ export default function SupplierDealsPage() {
         {/* «عروضي وصفقاتي» (owner 2026-10-17, same as the app): offers waiting for the buyer live on the home list */}
         {/* round-5 UX-171: a plain link (it leaves the page), not a tab that pretends to switch in place */}
         <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
-          <h2 className="text-lg font-bold" style={{ color: '#0B2438' }}>{L('My deals', 'میری ڈیلز', 'صفقاتي')}</h2>
-          <Link href="/supplier/dashboard?tab=offers&status=pending" className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl text-sm font-bold text-[#8F6820] hover:underline">
-            {L('Offers waiting for the buyer', 'خریدار کے فیصلے کی منتظر آفرز', 'عروض بانتظار قرار المشتري')} <span aria-hidden="true">{FWD}</span>
-          </Link>
+          {/* owner 2026-12-06 (supplier audit): «عروضي» opens here, so the waiting offers are one equal tap away */}
+          <div className="flex w-full sm:w-auto rounded-2xl border border-[#0B2438]/15 bg-white p-1 gap-1">
+            <span aria-current="page" className="flex-1 sm:flex-none text-center min-h-[44px] inline-flex items-center justify-center px-4 rounded-xl text-sm font-extrabold text-white bg-[#0B2438]">{L('My deals', 'میری ڈیلز', 'صفقاتي')}</span>
+            <Link href="/supplier/dashboard?tab=offers&status=pending" className="flex-1 sm:flex-none text-center min-h-[44px] inline-flex items-center justify-center gap-1 px-4 rounded-xl text-sm font-bold text-[#0B2438] hover:bg-[#D4A543]/10">
+              {L('Offers waiting for the buyer', 'خریدار کے فیصلے کی منتظر آفرز', 'عروض بانتظار المشتري')} <span aria-hidden="true">{FWD}</span>
+            </Link>
+          </div>
         </div>
         {isMember && <p className="mb-3 rounded-xl border border-[#0B2438]/15 bg-[#0B2438]/5 px-3 py-2 text-[13px] text-[#0B2438] leading-relaxed">{memberDealsNote(locale)}</p>}
         <input value={search} onChange={(e: any) => setSearch(e.target.value)} aria-label={L('Search deals', 'ڈیلز تلاش کریں', 'ابحث في الصفقات')}

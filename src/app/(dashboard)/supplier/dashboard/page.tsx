@@ -30,7 +30,6 @@ import Glyph from '@/components/shared/Glyph'
 import { daysText, arMaterials, arCount, timeAgo } from '@/lib/text'
 import { askConfirm } from '@/lib/askConfirm'
 import { DISMISS_REASONS } from '@/lib/dismissReasons'
-import { FEATURES } from '@/lib/features'
 import { friendlyError } from '@/lib/friendlyError'
 import { Check, ChevronDown, ChevronUp, Star, X, Inbox, Hourglass, Truck, Wallet, MapPin, Clock, Package, Pencil, Tag, UserPlus, Zap, Lightbulb, ShieldCheck, ArrowLeft, ArrowRight, Pause, Play, Settings2 } from 'lucide-react'
 import { realtimeTopic } from '@/lib/realtimeTopic'
@@ -73,7 +72,8 @@ const txt = {
 }
 
 // #45: «أسعاري» and its nudges follow the launch switch (FEATURES.livePrices, off for launch)
-const PRICES_NUDGE = FEATURES.livePrices
+// owner 2026-12-06 (supplier audit): saved prices fill an offer in one tap: always suggested, independent of the price board
+const PRICES_NUDGE = true
 
 // P1-F «ليس لدي»: the quick reasons are shared with the request page's hide dialog (src/lib/dismissReasons.ts);
 // the Arabic text is what is stored
@@ -841,7 +841,7 @@ export default function SupplierDashboard() {
                         </span>
                         {canEdit && (paused
                           ? <button type="button" disabled={pauseBusy} onClick={() => setPause(null)} className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-extrabold text-[#071827] disabled:opacity-60" style={goldBg}>
-                              <Play className="w-4 h-4" aria-hidden />{L('Resume', 'دوبارہ شروع کریں', 'أعد التشغيل')}
+                              <Play className="w-4 h-4" aria-hidden />{L('Resume receiving requests', 'درخواستیں دوبارہ وصول کریں', 'استأنف استقبال الطلبات')}
                             </button>
                           : <button type="button" disabled={pauseBusy} onClick={() => setPauseMenu(v => !v)} aria-expanded={pauseMenu} className={ghost}>
                               <Pause className="w-4 h-4" aria-hidden />{L('Pause', 'وقفہ', 'إيقاف مؤقت')}
@@ -1028,6 +1028,9 @@ export default function SupplierDashboard() {
             </section>
           )
         })()}
+
+        {/* owner 2026-12-06 (supplier audit): the alerts nudge above the list, not below it (a seller who misses alerts never comes back) */}
+        {!isMember && <EnablePush variant="nudge" iosHint />}
 
         {/* ── P1-F: «طلبات تنتظر سعرك» directly under the hero ── */}
         <section className="mb-6" id="sup-list" style={{ scrollMarginTop: '70px' }}>
@@ -1343,8 +1346,6 @@ export default function SupplierDashboard() {
           </div>
         )}
         </section>
-
-        <EnablePush variant="nudge" />
 
         {/* ── P1-F: «نشاطي» (collapsible): the stats, sales, win rate, what you sell, tips and the alerts settings ── */}
         <section className="mt-2" aria-labelledby="sup-activity-h">

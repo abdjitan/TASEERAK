@@ -26,6 +26,11 @@ begin
   -- for this run, whatever the owner last chose in the wizard (rolled back)
   update profiles set provider_type = 'distributor', verification_status = 'verified',
          commercial_registration = coalesce(nullif(commercial_registration, ''), '7999999907') where id = company;  -- 312: a CR so the 3-offer cap does not apply
+  -- 2026-12-06: the owner's wizard tests on bbb can clear what it sells: give it civil with no specialty filter and no exclusions, unpaused (rolled back)
+  delete from profile_specialties where profile_id = company;
+  delete from supplier_excluded_products where profile_id = company;
+  delete from profile_sectors where profile_id = company;
+  insert into profile_sectors (profile_id, sector) values (company, 'civil');
   perform set_config('app.bypass_locks', 'off', true);
   perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
   set local role authenticated;
@@ -645,6 +650,11 @@ begin
   returning id into v_rfq;
   select count(*) into n from notifications where user_id = company and type = 'new_rfq' and data->>'rfq_id' = v_rfq::text;
   if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL control: company not notified (301)'; end if;
+  -- 317: a seller who was not sent an open request he matches gets it when he saves what he sells
+  delete from rfq_recipients where rfq_id = v_rfq and supplier_id = company;
+  n := public.catch_up_supplier_rfqs(company);
+  select count(*) into n2 from rfq_recipients where rfq_id = v_rfq and supplier_id = company;
+  if n >= 1 and n2 = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL catch-up did not add the open request (317)'; end if;
 
   -- paused supplier: not notified, not a recipient, can't price a request he did not receive
   update profiles set receiving_paused_until = now() + interval '1 day' where id = company;
