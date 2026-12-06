@@ -18,6 +18,8 @@ interface LocationPickerProps {
   city?: string
   /** round-8 UX-105: a district was written, so the empty state says the map is optional */
   hasDistrict?: boolean
+  /** owner 2026-12-06: no «الصق رابط الموقع» box (the request page): GPS or drag the map */
+  noLink?: boolean
 }
 
 const txt = {
@@ -65,8 +67,16 @@ const txt = {
   },
 }
 
-export default function LocationPicker({ lat, lng, onChange, locale = 'ar', simple = false, detectHint, city, hasDistrict = false }: LocationPickerProps) {
-  const T = (txt as any)[locale] || txt.ar
+const noLinkTxt = {
+  ar: { denied: 'لم تسمح بالوصول إلى موقعك. حدّده بسحب الخريطة.', unavailable: 'تعذّر تحديد موقعك الآن. حاول مرة أخرى أو حدّده بسحب الخريطة.', notSupported: 'هذا المتصفح لا يتيح تحديد الموقع. حدّده بسحب الخريطة.' },
+  en: { denied: 'Location access was not allowed. Set it by dragging the map.', unavailable: 'We could not find your location right now. Try again or drag the map.', notSupported: 'This browser cannot share your location. Drag the map instead.' },
+  ur: { denied: 'مقام تک رسائی کی اجازت نہیں دی گئی۔ نقشہ کھینچ کر مقام بتائیں۔', unavailable: 'ابھی آپ کا مقام معلوم نہیں ہو سکا۔ دوبارہ کوشش کریں یا نقشہ کھینچیں۔', notSupported: 'یہ براؤزر مقام نہیں بتا سکتا۔ نقشہ کھینچیں۔' },
+}
+
+export default function LocationPicker({ lat, lng, onChange, locale = 'ar', simple = false, detectHint, city, hasDistrict = false, noLink = false }: LocationPickerProps) {
+  const T0 = (txt as any)[locale] || txt.ar
+  // without the link box, the errors point to the map instead
+  const T = noLink ? { ...T0, ...((noLinkTxt as any)[locale] || noLinkTxt.ar) } : T0
   const [detecting, setDetecting] = useState(false)
   const [error, setError] = useState('')
   const [mapLink, setMapLink] = useState('')
@@ -173,7 +183,7 @@ export default function LocationPicker({ lat, lng, onChange, locale = 'ar', simp
       </div>
 
       {/* أو لصق رابط */}
-      {simple ? (
+      {noLink ? null : simple ? (
         <details className="rounded-xl border border-gray-200 px-3 py-2">
           <summary className="cursor-pointer min-h-[44px] flex items-center text-sm font-bold text-[#0B2438]">{T.more}</summary>
           <div className="pt-2">{linkBox}</div>

@@ -221,7 +221,7 @@ export default function QuickRequestPage() {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [region, setRegion] = useState('')
   const [city, setCity] = useState('')
-  const [hours, setHours] = useState(48)
+  const [hours, setHours] = useState(120) // owner 2026-12-06: the offers window is 5 days for everyone; changed only under «خيارات إضافية»
   const [notes, setNotes] = useState('')
   const [vatRequired, setVatRequired] = useState(true) // owner 2026-11-25: ON by default for a business buyer
   // the usual market price per product + unit (stored before VAT, shown with VAT), only with 3+ different suppliers (UX-149)
@@ -1117,10 +1117,10 @@ export default function QuickRequestPage() {
     if (locale === 'ur') return `${d} دن`
     return d === 1 ? '24 ساعة' : d === 2 ? 'يومان' : d === 7 ? 'أسبوع' : `${d} أيام`
   }
-  // a home buyer never chooses the offers window: 24 h when the delivery is within a day, else 48 h (UX-080)
-  const effHours = simple ? (needDays === 1 ? 24 : 48) : hours
+  // the offers window: 5 days unless changed under «خيارات إضافية»; a shorter delivery date shortens it (owner 2026-12-06)
+  const effHours = hours
   // a business buyer whose offer window ends after the materials are needed (round-4 UX-091)
-  const windowTooLong = !simple && needDays != null && hours >= needDays * 24
+  const windowTooLong = needDays != null && hours >= needDays * 24
   const fitHours = needDays === 1 ? 6 : needDays === 3 ? 24 : 48
   const needText = (d: number) => d === 1 ? L('a day', 'ایک دن', 'يوم') : d === 7 ? L('a week', 'ایک ہفتہ', 'أسبوع') : L(`${d} days`, `${d} دن`, `${d} أيام`)
   const windowNote = windowTooLong ? (
@@ -1588,13 +1588,11 @@ export default function QuickRequestPage() {
       <div id="need-q" className="text-sm font-bold text-[#0B2438] mb-2">{simple ? L('When do you need the materials?', 'سامان کب چاہیے؟', 'متى تحتاج المواد؟') : L('When should the materials reach you?', 'سامان کب تک پہنچے؟', 'متى تريد أن تصلك المواد؟')}</div>
       <div role="radiogroup" aria-labelledby="need-q" className="flex flex-wrap gap-1.5">
         {([[1, L('Within a day', 'ایک دن میں', 'خلال يوم')], [3, L('Within 3 days', '3 دن میں', 'خلال 3 أيام')], [7, L('Within a week', 'ایک ہفتے میں', 'خلال أسبوع')], [null, L('Not urgent', 'جلدی نہیں', 'غير مستعجل')]] as [number | null, string][]).map(([d, lab]) => (
-          <button key={String(d)} type="button" role="radio" aria-checked={needDays === d} onClick={() => setNeedDays(d)}
+          <button key={String(d)} type="button" role="radio" aria-checked={needDays === d} onClick={() => { setNeedDays(d); if (d != null && hours >= d * 24) setHours(d === 1 ? 6 : d === 3 ? 24 : 48) }}
             className={`min-h-[44px] px-3 rounded-full border-2 text-[13px] font-bold inline-flex items-center gap-1 ${needDays === d ? CHOICE_ON : CHOICE_OFF}`}>{needDays === d && <Check className="w-3.5 h-3.5" aria-hidden />}{lab}</button>
         ))}
       </div>
-      <p className="text-[12px] text-gray-600 mt-1">{simple
-        ? L('If you choose «Within a day», we ask suppliers to reply within 24 hours.', 'اگر آپ «ایک دن میں» منتخب کریں تو ہم سپلائرز سے 24 گھنٹے میں جواب مانگیں گے۔', 'إذا اخترت «خلال يوم» نطلب من الموردين الرد خلال 24 ساعة.')
-        : L('Suppliers see it on every item, so they quote only what they can deliver in time.', 'سپلائرز اسے ہر چیز پر دیکھتے ہیں تاکہ وہی قیمت دیں جو وقت پر پہنچا سکیں۔', 'يظهر للموردين على كل مادة ليسعّروا ما يستطيعون تسليمه في الوقت المطلوب.')}</p>
+      <p className="text-[12px] text-gray-600 mt-1">{L('Suppliers see it on every item, so they quote only what they can deliver in time.', 'سپلائرز اسے ہر چیز پر دیکھتے ہیں تاکہ وہی قیمت دیں جو وقت پر پہنچا سکیں۔', 'يظهر للموردين على كل مادة ليسعّروا ما يستطيعون تسليمه في الوقت المطلوب.')}</p>
     </div>
   )
 
@@ -1631,13 +1629,7 @@ export default function QuickRequestPage() {
               {L('Have a full tender with drawings and specifications? Tender pricing', 'ڈرائنگز اور تفصیلات کے ساتھ مکمل ٹینڈر ہے؟ ٹینڈر کی قیمت', 'لديك مناقصة كاملة بمخططاتها ومواصفاتها؟ تسعير مناقصة')} <span aria-hidden="true" className="ms-1">{dir === 'rtl' ? '←' : '→'}</span>
             </a>
           )}
-          {/* the mode, with a way out if it was chosen by mistake (UX-085) */}
-          {buyerType && !chooseType && (
-            <div className="mt-2 flex items-center gap-2 text-[13px] text-gray-600">
-              <span>{buyerType === 'individual' ? L('Mode: for my home', 'موڈ: اپنے گھر کے لیے', 'الوضع: لبيتي') : L('Mode: contractor or company', 'موڈ: ٹھیکیدار یا کمپنی', 'الوضع: مقاول أو شركة')}</span>
-              <button type="button" onClick={() => setChooseType(true)} className="min-h-[44px] px-2 font-bold text-[#8F6820] underline underline-offset-2">{L('Change', 'تبدیل', 'تغيير')}</button>
-            </div>
-          )}
+          {/* owner 2026-12-06: no «الوضع: لبيتي · تغيير» here; the mode is changed only in the settings */}
           {(buyerType === null || chooseType) && (
             <div className="mt-3 rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/10 p-3">
               <div className="text-sm font-bold text-navy mb-2">{L('Who are you buying for?', 'آپ کس کے لیے خرید رہے ہیں؟', 'لمن تشتري؟')}</div>
@@ -2278,7 +2270,7 @@ export default function QuickRequestPage() {
             {/* «استخدم موقعي الحالي» first, it fills the city (UX-073); round-8 UX-105: the map first in both modes */}
             {!pickup && (
               <div id="quick-location" className="space-y-2 scroll-mt-28">
-                <LocationPicker simple={simple} lat={geo?.lat ?? null} lng={geo?.lng ?? null} locale={locale} onChange={onGeo} city={city} hasDistrict={!!address.trim()}
+                <LocationPicker noLink simple={simple} lat={geo?.lat ?? null} lng={geo?.lng ?? null} locale={locale} onChange={onGeo} city={city} hasDistrict={!!address.trim()}
                   detectHint={simple ? L('If you are at home now, we set your city for you.', 'اگر آپ ابھی گھر پر ہیں تو ہم آپ کا شہر خود منتخب کر دیں گے۔', 'إذا كنت في البيت الآن نحدّد مدينتك تلقائياً.') : undefined} />
               </div>
             )}
@@ -2338,28 +2330,28 @@ export default function QuickRequestPage() {
                 {scope === 'near' && <p className="mt-1.5 text-[12px] text-gray-500">{L('If no supplier nearby sells a material, we send it to the nearest ones who do.', 'اگر قریب کوئی سپلائر کوئی سامان نہ بیچے تو ہم اسے قریب ترین بیچنے والوں کو بھیجتے ہیں۔', 'إن لم يبع مادةً موردٌ قريب، نرسلها إلى أقرب من يبيعها.')}</p>}
               </div>
             )}
-            {/* how long suppliers have to send offers (a home buyer gets 24 or 48 hours by itself) */}
-            {!simple && (
-              <div>
-                <div id="hours-q" className="text-[12px] font-bold text-gray-600 mb-1.5">{L('How long is the offer window for suppliers?', 'آپ سپلائرز کو آفرز کی کتنی مہلت دیتے ہیں؟', 'ما مهلة العروض التي تمنحها للموردين؟')}</div>
-                <div role="radiogroup" aria-labelledby="hours-q" className="flex flex-wrap gap-1.5">
-                  {([[6, L('6 hours', '6 گھنٹے', '6 ساعات')], [24, L('24 hours', '24 گھنٹے', '24 ساعة')], [48, L('2 days', '2 دن', 'يومان')], [72, L('3 days', '3 دن', '3 أيام')], [168, L('A week', 'ایک ہفتہ', 'أسبوع')]] as [number, string][]).map(([h, lab]) => (
-                    <button key={h} type="button" role="radio" aria-checked={hours === h} onClick={() => setHours(h)}
-                      className={`min-h-[44px] px-3 rounded-full border-2 text-[13px] font-bold inline-flex items-center gap-1 ${hours === h ? CHOICE_ON : CHOICE_OFF}`}>{hours === h && <Check className="w-3.5 h-3.5" aria-hidden />}{lab}</button>
-                  ))}
-                </div>
-                <p className="text-[12px] text-gray-600 mt-1">{L('The offer window ends: ', 'آفرز کی مہلت ختم ہو گی: ', 'تنتهي مهلة العروض: ')}<b className="text-[#0B2438]">{whenText(Date.now() + hours * 3600 * 1000)}</b>. {L('The delivery date is a separate choice below.', 'ڈیلیوری کی تاریخ نیچے الگ ہے۔', 'موعد وصول المواد خيار منفصل في الأسفل.')}</p>
-                {windowNote && <div className="mt-2">{windowNote}</div>}
-              </div>
-            )}
-            {simple && needBlock}
+            
             {/* always visible for a business buyer (owner 2026-10-19: a folded «خيارات إضافية» went unnoticed) */}
             <div className="rounded-xl border border-gray-200 bg-gray-50/60 p-3">
               {simple
                 ? <button type="button" onClick={() => setMoreOpen(o => !o)} aria-expanded={moreOpen} className="w-full min-h-[44px] text-start text-sm font-bold text-[#0B2438] flex items-center justify-between">{L('More options (optional)', 'مزید اختیارات (اختیاری)', 'خيارات إضافية (اختياري)')} {moreOpen ? <ChevronUp className="w-4 h-4" aria-hidden /> : <ChevronDown className="w-4 h-4" aria-hidden />}</button>
                 : <div className="text-sm font-bold text-[#0B2438]">{L('Supply details', 'سپلائی کی تفصیل', 'تفاصيل التوريد')}</div>/* round-7 UX-124 */}
               <div className={`mt-3 space-y-3 ${simple && !moreOpen ? 'hidden' : ''}`}>
-                {!simple && needBlock}
+                {needBlock}
+                {/* how long suppliers have to send offers: 5 days unless changed here (owner 2026-12-06) */}
+            {(
+              <div>
+                <div id="hours-q" className="text-[12px] font-bold text-gray-600 mb-1.5">{L('How long is the offer window for suppliers?', 'آپ سپلائرز کو آفرز کی کتنی مہلت دیتے ہیں؟', 'ما مهلة العروض التي تمنحها للموردين؟')}</div>
+                <div role="radiogroup" aria-labelledby="hours-q" className="flex flex-wrap gap-1.5">
+                  {([[6, L('6 hours', '6 گھنٹے', '6 ساعات')], [24, L('24 hours', '24 گھنٹے', '24 ساعة')], [48, L('2 days', '2 دن', 'يومان')], [72, L('3 days', '3 دن', '3 أيام')], [120, L('5 days', '5 دن', '5 أيام')], [168, L('A week', 'ایک ہفتہ', 'أسبوع')]] as [number, string][]).map(([h, lab]) => (
+                    <button key={h} type="button" role="radio" aria-checked={hours === h} onClick={() => setHours(h)}
+                      className={`min-h-[44px] px-3 rounded-full border-2 text-[13px] font-bold inline-flex items-center gap-1 ${hours === h ? CHOICE_ON : CHOICE_OFF}`}>{hours === h && <Check className="w-3.5 h-3.5" aria-hidden />}{lab}</button>
+                  ))}
+                </div>
+                <p className="text-[12px] text-gray-600 mt-1">{L('The offer window ends: ', 'آفرز کی مہلت ختم ہو گی: ', 'تنتهي مهلة العروض: ')}<b className="text-[#0B2438]">{whenText(Date.now() + hours * 3600 * 1000)}</b>.</p>
+                {windowNote && <div className="mt-2">{windowNote}</div>}
+              </div>
+            )}
                 {/* round-7 UX-124: the tax invoice right after the delivery date */}
                 {!simple && (<>
                 <VatInvoiceToggle checked={vatRequired} onChange={setVatRequired} locale={locale} />
