@@ -306,6 +306,7 @@ export default function QuickRequestPage() {
   const [startQ, setStartQ] = useState('')
   const [startSection, setStartSection] = useState<string | null>(null)
   const [pack, setPack] = useState<HomePack | null>(null)   // ?pack= home project pack (owner 2026-11-22)
+  const [showWrite, setShowWrite] = useState(false) // owner 2026-12-06: writing is a small link, the guide and the photo come first
   const [startPhoto, setStartPhoto] = useState(false) // ?start=photo: a big «take or choose a photo» button on top
   // «متى تحتاج التسليم؟» → items[].max_days for every line (null = not urgent)
   const [needDays, setNeedDays] = useState<number | null>(null)
@@ -1662,39 +1663,52 @@ export default function QuickRequestPage() {
 
         {/* Input: text + mic + photo */}
         <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">
-          <label htmlFor="quick-text" className="block text-sm font-bold text-navy">{simple && stepBadge(1)}{simple ? L('What do you need? Pick it from the materials guide, write it or photograph it', 'کیا چاہیے؟ مواد کی فہرست سے چنیں، لکھیں یا تصویر لیں', 'ماذا تحتاج؟ اختره من دليل المواد أو اكتبه أو صوّره') : L('Write or paste your list', 'اپنی فہرست لکھیں یا پیسٹ کریں', 'اكتب قائمتك أو الصقها')}</label>
-          <textarea id="quick-text" value={text} onChange={e => setText(e.target.value)} rows={simple ? 3 : 4}
-            className="input-field text-[16px] leading-relaxed"
-            placeholder={simple ? L('e.g. 6 ceiling spotlights, a basin mixer, 2 gallons of white paint', 'مثلاً: 6 سیلنگ اسپاٹ لائٹس، ایک مکسر، 2 گیلن سفید پینٹ', 'مثلاً: 6 مصابيح سقف موجّهة، خلاط مغسلة، 2 جالون دهان أبيض') : L('e.g. 10 bags cement, 500 hollow blocks 20cm, 2 tons rebar 12mm', 'مثلاً: 10 بوری سیمنٹ، 500 بلاک', 'مثلاً: 10 أكياس أسمنت، 500 بلوك 20 سم، 2 طن حديد 12 مم')} />
+          {(() => { const writeOpen = showWrite || !!text.trim() || listening; return (<>
+          <div className="block text-sm font-bold text-navy">{simple && stepBadge(1)}{L('What do you need? Pick it from the materials guide or photograph it', 'کیا چاہیے؟ مواد کی فہرست سے چنیں یا تصویر لیں', 'ماذا تحتاج؟ اختره من دليل المواد أو صوّره')}</div>
           <div className="flex flex-wrap gap-2">
             {/* the guide first on phones (UX-075); desktop shows it inline below */}
             {!emptySimple && (
-              <button type="button" onClick={() => setShowCatalog(true)} className="lg:hidden min-h-[44px] px-4 rounded-xl font-bold border bg-white border-[#0B2438]/30 text-[#0B2438]">
+              <button type="button" onClick={() => setShowCatalog(true)} className="lg:hidden min-h-[48px] px-5 rounded-xl font-extrabold text-white bg-[#0B2438] hover:bg-[#071827]">
                 <Glyph e="🔍" /> {L('Browse the materials guide', 'مواد کی فہرست دیکھیں', 'تصفّح دليل المواد')}
               </button>
             )}
-            {/* round-6 UX-092: navy, so the gold stays for «أرسل طلب التسعير» */}
-            <button type="button" onClick={() => parseText()} disabled={!text.trim() || parsing} className="min-h-[44px] px-5 rounded-xl font-bold text-white bg-[#0B2438] hover:bg-[#071827] disabled:opacity-50">
-              {parsing ? L('Reading…', 'پڑھ رہے ہیں…', 'جارٍ القراءة…') : L('Add to my request', 'میری درخواست میں شامل کریں', 'أضف إلى طلبي')}
-            </button>
-            {canListen && (
-              <button type="button" onClick={toggleMic} aria-pressed={listening}
-                className={`min-h-[44px] px-4 rounded-xl font-bold border transition-all ${listening ? 'bg-[#D4A543]/15 border-[#D4A543] text-[#0B2438] animate-pulse' : 'bg-white border-gray-200 text-gray-700'}`}>
-                <Glyph e="⏺" /> {listening ? L('Listening… tap to stop', 'سن رہے ہیں… روکنے کے لیے دبائیں', 'جارٍ الاستماع… اضغط للإيقاف') : L('Say it', 'بولیں', 'تحدّث')}
-              </button>
-            )}
-            <button type="button" onClick={() => fileRef.current?.click()} className="min-h-[44px] px-4 rounded-xl font-bold border bg-white border-gray-200 text-gray-700">
+            {/* one photo button: the phone itself offers the camera or the gallery (no capture attribute) */}
+            <button type="button" onClick={() => fileRef.current?.click()} className="min-h-[48px] px-5 rounded-xl font-bold border-2 bg-white border-[#D4A543] text-[#0B2438] hover:bg-[#D4A543]/10">
               <Glyph e="📷" /> {L('Photo of the item', 'چیز کی تصویر', 'صورة المادة')}
             </button>
             <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden"
               onChange={e => { addPhotos(e.target.files); e.target.value = '' }} />
-            {/* no capture attribute: the phone offers the camera or the gallery */}
             <input ref={retakeRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-hidden tabIndex={-1}
               onChange={e => { replacePhoto(e.target.files?.[0]); e.target.value = '' }} />
             <input ref={specFileRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple className="hidden"
               onChange={e => { if (fileFor) attachFiles(fileFor, Array.from(e.target.files || [])); e.target.value = '' }} />
           </div>
+          {!writeOpen ? (
+            <button type="button" onClick={() => { setShowWrite(true); setTimeout(() => document.getElementById('quick-text')?.focus(), 50) }}
+              className="inline-flex items-center min-h-[44px] text-[13px] font-bold text-[#8F6820] underline underline-offset-2">
+              {L('Have a written list? Write or paste it', 'لکھی ہوئی فہرست ہے؟ لکھیں یا پیسٹ کریں', 'لديك قائمة مكتوبة؟ اكتبها أو الصقها')}
+            </button>
+          ) : (<>
+          <label htmlFor="quick-text" className="block text-[13px] font-bold text-navy">{L('Write or paste your list', 'اپنی فہرست لکھیں یا پیسٹ کریں', 'اكتب قائمتك أو الصقها')}</label>
+          <textarea id="quick-text" value={text} onChange={e => setText(e.target.value)} rows={simple ? 3 : 4}
+            className="input-field text-[16px] leading-relaxed"
+            placeholder={simple ? L('e.g. 6 ceiling spotlights, a basin mixer, 2 gallons of white paint', 'مثلاً: 6 سیلنگ اسپاٹ لائٹس، ایک مکسر، 2 گیلن سفید پینٹ', 'مثلاً: 6 مصابيح سقف موجّهة، خلاط مغسلة، 2 جالون دهان أبيض') : L('e.g. 10 bags cement, 500 hollow blocks 20cm, 2 tons rebar 12mm', 'مثلاً: 10 بوری سیمنٹ، 500 بلاک', 'مثلاً: 10 أكياس أسمنت، 500 بلوك 20 سم، 2 طن حديد 12 مم')} />
+          <div className="flex flex-wrap items-center gap-2">
+            {/* round-6 UX-092: navy, so the gold stays for «أرسل طلب التسعير» */}
+            <button type="button" onClick={() => parseText()} disabled={!text.trim() || parsing} className="min-h-[44px] px-5 rounded-xl font-bold text-white bg-[#0B2438] hover:bg-[#071827] disabled:opacity-50">
+              {parsing ? L('Reading…', 'پڑھ رہے ہیں…', 'جارٍ القراءة…') : L('Add to my request', 'میری درخواست میں شامل کریں', 'أضف إلى طلبي')}
+            </button>
+            {/* voice is a small extra inside the writing box (owner 2026-12-06) */}
+            {canListen && (
+              <button type="button" onClick={toggleMic} aria-pressed={listening}
+                className={`min-h-[44px] px-3 rounded-xl text-[13px] font-bold border transition-all ${listening ? 'bg-[#D4A543]/15 border-[#D4A543] text-[#0B2438] animate-pulse' : 'bg-white border-gray-200 text-gray-700'}`}>
+                <Glyph e="⏺" /> {listening ? L('Listening… tap to stop', 'سن رہے ہیں… روکنے کے لیے دبائیں', 'جارٍ الاستماع… اضغط للإيقاف') : L('Dictate', 'بول کر لکھوائیں', 'إملاء بالصوت')}
+              </button>
+            )}
+          </div>
           <p className="text-[12px] text-gray-600">{L('We turn what you wrote into a list of materials that you check before sending.', 'آپ کی لکھی ہوئی چیزوں کو ہم سامان کی فہرست میں بدلیں گے جسے آپ بھیجنے سے پہلے دیکھیں گے۔', 'سنحوّل ما كتبته إلى قائمة مواد تراجعها قبل الإرسال.')}</p>
+          </>)}
+          </>) })()}
           {micError && <p className="text-[13px] text-red-700" role="alert">{micError}</p>}
           {info && lines.length === 0 && <p className={'text-[13px] font-bold ' + (infoWarn ? 'text-[#0B2438]' : 'text-[#0F6E56]')} role="status">{infoWarn && <Glyph e="⚠" />} {info}</p>}
           {/* «طلبتَها سابقاً» (round-2 UX-167): one tap adds a material from the last requests */}

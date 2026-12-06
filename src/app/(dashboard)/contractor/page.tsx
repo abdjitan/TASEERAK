@@ -40,7 +40,7 @@ const txt = {
     rfqList: 'طلبات التسعير',
     noRfqs: 'لا توجد طلبات بعد',
     noRfqsSub: 'أرسل أول طلب تسعير لتصلك عروض الموردين المختصين بموادك',
-    newRfqBtn: 'اطلب سعر أي منتج',
+    newRfqBtn: 'اطلب منتجاً',
     viewDetails: 'عرض التفاصيل',
     open: 'مفتوح', expired: 'انتهت مهلة العروض', cancelled: 'ملغى',
   },
@@ -53,7 +53,7 @@ const txt = {
     rfqList: 'Price requests',
     noRfqs: 'No requests yet',
     noRfqsSub: 'Send your first price request to get offers from suppliers of your materials',
-    newRfqBtn: 'Get a price for any product',
+    newRfqBtn: 'Request a product',
     viewDetails: 'View details',
     open: 'Open', expired: 'Offer window ended', cancelled: 'Cancelled',
   },
@@ -66,7 +66,7 @@ const txt = {
     rfqList: 'قیمت کی درخواستیں',
     noRfqs: 'ابھی تک کوئی درخواست نہیں',
     noRfqsSub: 'پہلی قیمت کی درخواست بھیجیں تاکہ متعلقہ سپلائرز سے آفرز ملیں',
-    newRfqBtn: 'کسی بھی چیز کی قیمت معلوم کریں',
+    newRfqBtn: 'چیز منگوائیں',
     viewDetails: 'تفصیلات دیکھیں',
     open: 'کھلا', expired: 'آفرز کی مہلت ختم', cancelled: 'منسوخ',
   },
@@ -828,7 +828,7 @@ export default function ContractorDashboard() {
             {homeBuyer ? (
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <p className="text-sm font-semibold text-gray-600">{L('You have not sent any request yet.', 'آپ نے ابھی کوئی درخواست نہیں بھیجی۔', 'لم ترسل أي طلب بعد.')}</p>
-                <Link href="/contractor/rfq/quick" className="inline-flex items-center min-h-[44px] px-2 text-sm font-bold text-[#0B2438] underline underline-offset-4 hover:text-[#071827]">{L('Ask the price of any product', 'کسی بھی چیز کی قیمت پوچھیں', 'اطلب سعر أي منتج')} <span aria-hidden="true">&nbsp;{fwd}</span></Link>
+                <Link href="/contractor/rfq/quick" className="inline-flex items-center min-h-[44px] px-2 text-sm font-bold text-[#0B2438] underline underline-offset-4 hover:text-[#071827]">{L('Request a product', 'چیز منگوائیں', 'اطلب منتجاً')} <span aria-hidden="true">&nbsp;{fwd}</span></Link>
               </div>
             ) : (<>
               <h2 className="text-xl font-bold mb-3" style={{ color: '#0B2438' }}>{t.noRfqs}</h2>
