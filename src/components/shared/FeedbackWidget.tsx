@@ -149,6 +149,11 @@ export default function FeedbackWidget() {
                   <Icon className="w-7 h-7" style={{ color: r === 3 ? '#0F6E56' : r === 2 ? '#8F6820' : '#B42318' }} aria-hidden />{label}
                 </button>
               ))}
+              {/* owner 2026-12-06: an idea without rating, and a clear «لاحقاً» */}
+              <div className="col-span-3 flex gap-2">
+                <button type="button" onClick={() => { setMoment(null); setOpen(true) }} className="flex-1 min-h-[44px] rounded-xl border border-[#D4A543]/60 bg-[#D4A543]/10 text-sm font-bold text-[#0B2438]">{L('I have a suggestion', 'میری ایک تجویز ہے', 'عندي اقتراح')}</button>
+                <button type="button" onClick={() => { markFeedbackClosed(); setMoment(null) }} className="min-h-[44px] px-4 rounded-xl border border-gray-200 text-sm font-bold text-gray-700">{L('Later', 'بعد میں', 'لاحقاً')}</button>
+              </div>
             </div>
           ) : (
             <>

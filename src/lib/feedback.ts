@@ -19,8 +19,11 @@ export function feedbackDue(): boolean {
   return now - read(KEY_SHOWN) > WEEK && now - read(KEY_CLOSED) > 2 * WEEK
 }
 
+// owner 2026-12-06: after EVERY request sent (buyer) and offer sent (seller); «لاحقاً» only skips that one time
+const EVERY_TIME: FeedbackMoment[] = ['rfq_sent', 'offer_sent']
+
 /** ask after a key moment; a short delay lets the page's own success message show first */
 export function askFeedback(moment: FeedbackMoment, delayMs = 1800) {
-  if (typeof window === 'undefined' || !feedbackDue()) return
+  if (typeof window === 'undefined' || (!EVERY_TIME.includes(moment) && !feedbackDue())) return
   window.setTimeout(() => window.dispatchEvent(new CustomEvent(FEEDBACK_EVENT, { detail: { moment } })), delayMs)
 }
