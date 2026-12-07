@@ -761,7 +761,7 @@ export default function OrderDetailPage() {
                 <span className="text-[#0B2438]">{!pickupDeal ? <Glyph e="🚚" /> : <Glyph e="🏪" />}</span>
                 <span>{!pickupDeal
                   ? (isBuyer ? L('Delivery to your site', 'آپ کی جگہ پر ڈیلیوری', 'التوصيل إلى موقعك') : L('Delivery to the buyer’s site', 'خریدار کی جگہ پر ڈیلیوری', 'التوصيل إلى موقع المشتري'))
-                  : independent && isBuyer ? L('The pricing agent sets the pickup place; message him to confirm the place and time.', 'وصولی کی جگہ قیمت ایجنٹ طے کرتا ہے؛ جگہ اور وقت کی تصدیق کے لیے اسے پیغام بھیجیں۔', 'مكان الاستلام يحدّده وسيط التسعير؛ راسله لتأكيد المكان والموعد.')
+                  : independent && isBuyer ? L('The seller sets the pickup place; message them to confirm the place and time.', 'وصولی کی جگہ فروخت کنندہ طے کرتا ہے؛ جگہ اور وقت کی تصدیق کے لیے اسے پیغام بھیجیں۔', 'يحدّد البائع مكان الاستلام؛ راسله لتأكيد المكان والموعد.')
                   : L('Pickup from the supplier’s shop', 'سپلائر کی دکان سے وصولی', 'الاستلام من محل المورد')}</span>
               </div>
               {/* round-8 UX-060: the city and the district, with the pin as a map link (hidden on print) */}

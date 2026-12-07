@@ -1019,6 +1019,21 @@ export default function RFQDetailPage() {
   // UX-168: a home buyer gets one line that sums up the offers
   const fastest = activeOffers.filter((o: any) => Number(o.delivery_days) > 0).sort((a: any, b: any) => Number(a.delivery_days) - Number(b.delivery_days))[0]
   const cheapestOffer = liveOffers.length ? liveOffers.reduce((a: any, b: any) => (offerComparable(b) < offerComparable(a) ? b : a)) : null
+  // 10/10 audit: the pick = the lowest live price, unless one costs at most 3% more and arrives 2+ days sooner
+  const recPool = liveOffers.filter((o: any) => o.status === 'pending' && !crPending(o))
+  const recOffer: any = home && recPool.length > 1 ? (() => {
+    const low = recPool.reduce((a: any, b: any) => (offerComparable(b) < offerComparable(a) ? b : a))
+    const lowDays = Number(low.delivery_days) || 0
+    const quick = recPool.filter((o: any) => o.id !== low.id && Number(o.delivery_days) > 0 && lowDays - Number(o.delivery_days) >= 2 && offerComparable(o) <= offerComparable(low) * 1.03)
+      .sort((a: any, b: any) => Number(a.delivery_days) - Number(b.delivery_days))[0]
+    return quick || low
+  })() : null
+  const recReasons: string[] = recOffer ? [
+    Math.round(offerComparable(recOffer)) === Math.round(Math.min(...recPool.map((o: any) => offerComparable(o)))) ? L('Lowest price', 'سب سے کم قیمت', 'الأقل سعراً') : L('Nearly the lowest price', 'تقریباً سب سے کم قیمت', 'سعره قريب من الأقل'),
+    ...(Number(recOffer.delivery_days) > 0 ? [L(`arrives within ${deliveryDaysText(recOffer.delivery_days, 'en', false)}`, `${deliveryDaysText(recOffer.delivery_days, 'ur')} میں پہنچے گا`, `يصل ${deliveryDaysText(recOffer.delivery_days, 'ar')}`)] : []),
+    ...(recOffer.supplier?.verification_status === 'verified' ? [L('verified seller', 'تصدیق شدہ فروخت کنندہ', 'بائع موثّق')] : []),
+    ...(Number(recOffer.supplier?.rating_avg) >= 4 ? [L(`rated ${recOffer.supplier.rating_avg}`, `ریٹنگ ${recOffer.supplier.rating_avg}`, `تقييمه ${recOffer.supplier.rating_avg}`)] : []),
+  ] : []
   const stepIdx = dealDone ? 3 : activeOffersAll.length > 0 ? 2 : 1 // the tracker's current step (UX-186)
   // round-8 UX-059: the requested materials fold once offers arrived (the buyer can open them)
   const itemsFolded = activeOffersAll.length > 0
@@ -1934,6 +1949,7 @@ export default function RFQDetailPage() {
                   className={`min-h-[44px] px-3 rounded-lg transition-all ${sortBy === k ? 'bg-white shadow-sm text-[#0B2438]' : 'text-gray-600'}`}>{l}</button>
               ))}
             </div>
+            {!home && <>
             <select value={tierFilter} onChange={(e: any) => setTierFilter(e.target.value)} aria-label={L('Supplier type', 'سپلائر کی قسم', 'نوع المورد')} className="min-h-11 text-base sm:text-xs border border-gray-200 rounded-xl px-2 bg-white text-gray-700">
               <option value="">{L('All suppliers', 'تمام سپلائرز', 'كل الموردين')}</option>
               {TIERS.map(tr => <option key={tr} value={tr}>{tierLabel(tr, locale)}</option>)}
@@ -1941,6 +1957,7 @@ export default function RFQDetailPage() {
             <button type="button" onClick={() => setOnlyVerified(v => !v)} aria-pressed={onlyVerified}
               className={`min-h-11 text-xs px-3 rounded-xl border font-semibold transition-all ${onlyVerified ? 'border-[#D4A543] bg-[#D4A543]/15 text-[#0B2438]' : 'bg-white text-gray-700 border-gray-200'}`}>
               <Glyph e="🛡" /> {L('Verified only', 'صرف تصدیق شدہ', 'موثّق فقط')}</button>
+            </>}
             {(onlyVerified || tierFilter) && <span className="text-xs text-gray-600">({displayedOffers.length} {L('of', 'میں سے', 'من')} {offers.length})</span>}
           </div>
         )}
@@ -1968,6 +1985,25 @@ export default function RFQDetailPage() {
                 <Glyph e="💬" /> {L('Share the offers for advice', 'مشورے کے لیے آفرز شیئر کریں', 'شارك العروض للاستشارة')}
               </button>
             )}
+          </div>
+        )}
+
+        {/* 10/10 audit: a home buyer gets one recommended offer with plain reasons and one button */}
+        {home && canChoose && recOffer && (
+          <div className="mb-3 rounded-2xl border-2 border-[#D4A543] bg-white p-4 shadow-sm">
+            <div className="text-xs font-extrabold text-[#9D7425] mb-1">{L('Taseerak’s pick for you', 'تسعیرک کا انتخاب آپ کے لیے', 'اختيار تسعيرك لك')}</div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-bold text-[#071827]">{recOffer.supplier?.company_name_ar || L('Supplier', 'سپلائر', 'مورد')} · {money(offerComparable(recOffer))} {SAR}</div>
+                <div className="text-sm text-[#0B2438]/80 mt-0.5">{recReasons.join(L(' · ', ' · ', ' · '))}</div>
+              </div>
+              <button type="button" onClick={() => acceptOffer(recOffer.id)} disabled={!!acceptingId}
+                aria-busy={acceptingId === recOffer.id}
+                className="min-h-11 px-5 rounded-xl text-sm font-extrabold disabled:opacity-60" style={{ background: '#D4A543', color: '#071827' }}>
+                {acceptingId === recOffer.id ? L('Choosing…', 'منتخب ہو رہی ہے…', 'جارٍ الاختيار…') : L('Choose this offer', 'یہ آفر منتخب کریں', 'اختر هذا العرض')}
+              </button>
+            </div>
+            <p className="text-xs text-gray-600 mt-2">{L('Chosen by price, delivery time and the seller’s record. You can compare all the offers below.', 'قیمت، ڈیلیوری کے وقت اور فروخت کنندہ کے ریکارڈ کی بنیاد پر۔ نیچے تمام آفرز کا موازنہ کر سکتے ہیں۔', 'اخترناه بحسب السعر ومدة التوصيل وسجلّ البائع، ويمكنك مقارنة كل العروض أدناه.')}</p>
           </div>
         )}
 
@@ -2075,7 +2111,7 @@ export default function RFQDetailPage() {
                           <span key={bd.k} className="badge text-xs font-bold" style={bd.gold ? { background: '#D4A543', color: '#071827' } : { background: '#0B2438', color: '#fff' }}>{bd.label}</span>
                         ))}
                         {offerBadges(offer).filter(bd => bd.sub).map(bd => <span key={bd.k + '-sub'} className="basis-full text-xs font-semibold text-[#8F6820]">{bd.sub}</span>)}
-                        {offer.supplier?.supplier_tier && (
+                        {offer.supplier?.supplier_tier && (!home || offerMore[offer.id]) && (
                           <span className={`badge text-xs ${
                             normTier(offer.supplier.supplier_tier) === 'company' ? 'bg-[#0B2438]/10 text-[#0B2438]' :
                             normTier(offer.supplier.supplier_tier) === 'shop' ? 'bg-[#D4A543]/15 text-[#0B2438]' : 'bg-gray-100 text-gray-700'

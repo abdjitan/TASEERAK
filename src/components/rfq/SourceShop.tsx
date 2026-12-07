@@ -149,7 +149,7 @@ export function SourceShopBadge({ offerId, locale, compact, data }: { offerId: s
       <div className={`${compact ? 'text-[12px]' : 'text-xs'} mt-1 rounded-lg bg-[#0B2438]/5 border border-[#0B2438]/15 px-2 py-1 text-[#0B2438]`}>
         {/* UX-002: never the shop phone here (this badge is also printed on the deal page); the seller sees it in SourceShopCard */}
         {/* UX-138: one name everywhere («المحل المصدر»), and the invoice said once */}
-        {L('Source shop:', 'ماخذ دکان:', 'المحل المصدر:')} <b>{d.name}</b>{where ? `${L(', ', '، ', '، ')}${where}` : ''}
+        {d.viewer === 'seller' ? L('Source shop:', 'ماخذ دکان:', 'المحل المصدر:') : L('Buys for you from:', 'آپ کے لیے یہاں سے خریدتا ہے:', 'يشتري لك من محل:')} <b>{d.name}</b>{where ? `${L(', ', '، ', '، ')}${where}` : ''}
         {d.viewer === 'seller' && <div className="text-[12px] text-[#0B2438]/80">{L('The invoice is issued by the source shop in the buyer’s name.', 'انوائس ماخذ دکان سے خریدار کے نام جاری ہوگی۔', 'تصدر الفاتورة من المحل المصدر باسم المشتري.')}</div>}
       </div>
     )

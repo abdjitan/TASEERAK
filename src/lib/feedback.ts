@@ -20,10 +20,12 @@ export function feedbackDue(): boolean {
 }
 
 // owner 2026-12-06: after EVERY request sent (buyer) and offer sent (seller); «لاحقاً» only skips that one time
-const EVERY_TIME: FeedbackMoment[] = ['rfq_sent', 'offer_sent']
+export const EVERY_TIME: string[] = ['rfq_sent', 'offer_sent']
 
 /** ask after a key moment; a short delay lets the page's own success message show first */
-export function askFeedback(moment: FeedbackMoment, delayMs = 1800) {
+export function askFeedback(moment: FeedbackMoment, delayMs?: number) {
+  // the every-time moments wait longer, so the success screen («تم إرسال طلبك», «فعّل التنبيهات») is read first
+  const wait = delayMs ?? (EVERY_TIME.includes(moment) ? 7000 : 1800)
   if (typeof window === 'undefined' || (!EVERY_TIME.includes(moment) && !feedbackDue())) return
-  window.setTimeout(() => window.dispatchEvent(new CustomEvent(FEEDBACK_EVENT, { detail: { moment } })), delayMs)
+  window.setTimeout(() => window.dispatchEvent(new CustomEvent(FEEDBACK_EVENT, { detail: { moment } })), wait)
 }

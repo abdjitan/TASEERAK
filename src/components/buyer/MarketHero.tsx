@@ -24,7 +24,7 @@ const CATS: { key: string; img: string; ar: string; en: string; ur: string; sub:
   // round-6 UX-086: a home buyer reads «التكييف والتهوية», no firefighting or sprinklers
   { key: 'hvac_fire', img: 'hvac_fire', ar: 'التكييف والحريق', en: 'AC & firefighting', ur: 'اے سی اور فائر', sub: { ar: 'مكيفات ورشاشات', en: 'AC units, sprinklers', ur: 'اے سی، اسپرنکلر' },
     home: { ar: 'التكييف والتهوية', en: 'AC & ventilation', ur: 'اے سی اور وینٹیلیشن', sub: { ar: 'مكيفات ومراوح وشفاطات', en: 'AC units, fans, extractors', ur: 'اے سی، پنکھے، ایگزاسٹ' } } },
-  { key: 'furniture', img: 'furniture', ar: 'الأثاث والديكور', en: 'Furniture & decor', ur: 'فرنیچر', sub: { ar: 'للبيت والمكتب', en: 'Home & office', ur: 'گھر اور دفتر' } },
+  { key: 'furniture', img: 'furniture', ar: 'الأثاث والديكور', en: 'Furniture & decor', ur: 'فرنیچر', sub: { ar: 'كنب، طاولات، ستائر', en: 'Sofas, tables, curtains', ur: 'صوفے، میزیں، پردے' } },
   { key: 'tools', img: 'tools', ar: 'العدد والمعدات', en: 'Tools & equipment', ur: 'اوزار اور سامان', sub: { ar: 'عدد يدوية وكهربائية', en: 'Hand and power tools', ur: 'ہاتھ اور بجلی کے اوزار' } }, // not «الموقع» (a place), round-4 UX-114
   { key: 'machinery', img: 'machinery', ar: 'الآليات الثقيلة', en: 'Heavy machinery', ur: 'بھاری مشینری', sub: { ar: 'تأجير وشراء', en: 'Rent or buy', ur: 'کرایہ یا خرید' } },
   { key: 'outdoor', img: 'outdoor', ar: 'الحدائق والخارجيات', en: 'Garden & outdoor', ur: 'باغ اور بیرونی', sub: { ar: 'عشب وري وإنترلوك', en: 'Turf, irrigation, interlock', ur: 'گھاس، آبپاشی' } },
@@ -65,12 +65,15 @@ export default function MarketHero({ locale, homeBuyer = false, greeting, belowS
     const t = term.trim()
     router.push(t ? `/contractor/rfq/quick?q=${encodeURIComponent(t.slice(0, 80))}` : '/contractor/rfq/quick')
   }
+  // 10/10 audit: a picked suggestion goes straight into the request (one tap, not a second search)
+  const addHit = (h: { name: string; sector: string }) => router.push(`/contractor/rfq/quick?add=${encodeURIComponent(h.name)}&sector=${encodeURIComponent(h.sector)}`)
   // «اطلبه كما تريده» is the last option of the list, reachable with the arrows (round-4 UX-116)
   const requestLine = () => router.push(`/contractor/rfq/quick?line=${encodeURIComponent(q.trim().slice(0, 80))}`)
   const go = (e?: React.FormEvent) => {
     e?.preventDefault()
     if (open && active === hits.length && q.trim()) { requestLine(); return }
-    open_(open && active >= 0 && hits[active] ? hits[active].name : q)
+    if (open && active >= 0 && hits[active]) { addHit(hits[active]); return }
+    open_(q)
   }
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const total = hits.length + (q.trim() ? 1 : 0)
@@ -125,7 +128,7 @@ export default function MarketHero({ locale, homeBuyer = false, greeting, belowS
             {hits.map((h, i) => (
               /* the option itself is the tap target, no button inside an option (round-2 UX-133) */
               <li key={h.name} id={`hero-suggest-${i}`} role="option" aria-selected={i === active}
-                onMouseDown={e => e.preventDefault()} onClick={() => open_(h.name)} onMouseEnter={() => setActive(i)}
+                onMouseDown={e => e.preventDefault()} onClick={() => addHit(h)} onMouseEnter={() => setActive(i)}
                 className={`flex w-full min-h-[44px] cursor-pointer items-center gap-3 px-4 py-2.5 text-start text-[15px] ${i === active ? 'bg-[#F7F1E3]' : 'hover:bg-[#F7F1E3]'}`}>
                 <Search className="w-4 h-4 text-[#8F6820] shrink-0" aria-hidden />
                 <span className="truncate">{label(h.name)}</span>

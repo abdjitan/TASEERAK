@@ -22,7 +22,7 @@ import { rfqState, rfqStatusLabel, rfqStateTone, needsChoice } from '@/lib/rfqSt
 import { readPageCache, writePageCache } from '@/lib/pageCache'
 import { FEATURES } from '@/lib/features'
 import { canUseProjects } from '@/lib/plans'
-import { clearAllLocalDrafts } from '@/lib/localDraft'
+import { clearAllLocalDrafts, loadLocalDraft } from '@/lib/localDraft'
 import { cleanArName, getPlaceLabel } from '@/lib/displayName'
 import { normalizeText } from '@/lib/normalize'
 import { offerComparable, lineComparable, liveComparableOffers, buyerBasisTag } from '@/lib/vat'
@@ -121,6 +121,13 @@ export default function ContractorDashboard() {
   const [reviewTenders, setReviewTenders] = useState<any[]>([])
 
   const [reloadKey, setReloadKey] = useState(0)
+  // 10/10 audit: a request started on this device and not sent yet (also a list built before signing up)
+  const [unsentLines, setUnsentLines] = useState(0)
+  useEffect(() => {
+    if (!user?.id) return
+    const n = (k: string) => { const d = loadLocalDraft<any>(k); return Array.isArray(d?.lines) ? d.lines.filter((l: any) => l?.product_name).length : 0 }
+    setUnsentLines(n('quick:' + user.id) + n('quick:guest'))
+  }, [user?.id])
   // after cancelling or deleting a request on its page: one neutral notice here (round-5 UX-148)
   const [doneNote, setDoneNote] = useState('')
   useEffect(() => {
@@ -494,6 +501,16 @@ export default function ContractorDashboard() {
               })}
             </div>}
           </section>
+        )}
+
+        {unsentLines > 0 && (
+          <Link href="/contractor/rfq/quick" className="flex items-center justify-between gap-3 rounded-2xl p-4 mb-4 bg-white border-2 border-[#D4A543] hover:shadow-md transition-shadow">
+            <div>
+              <div className="font-extrabold text-sm text-[#0B2438]">{L('You have a request not sent yet', 'آپ کی ایک درخواست ابھی نہیں بھیجی گئی', 'لديك طلب لم يُرسل بعد')}</div>
+              <div className="text-[13px] text-gray-700 mt-0.5">{L(`${unsentLines} item(s) waiting: finish it and send it to receive offers.`, `${unsentLines} چیزیں منتظر ہیں: مکمل کر کے بھیجیں تاکہ آفرز ملیں۔`, `${arCount(unsentLines, 'منتج واحد', 'منتجان', 'منتجات', 'منتجاً')} بانتظارك: أكمله وأرسله لتصلك العروض.`)}</div>
+            </div>
+            <span className="shrink-0 text-sm font-extrabold rounded-xl px-4 py-2" style={{ background: '#D4A543', color: '#071827' }}>{L('Continue', 'جاری رکھیں', 'أكمل الطلب')}</span>
+          </Link>
         )}
 
         {/* السوق: «ماذا تحتاج اليوم؟» + الأقسام بالصور (التصميم المعتمد); the greeting lives in the hero */}

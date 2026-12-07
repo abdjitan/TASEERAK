@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Lightbulb, Smile, Meh, Frown, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useTranslation } from '@/i18n'
-import { FEEDBACK_EVENT, feedbackDue, markFeedbackClosed, markFeedbackShown } from '@/lib/feedback'
+import { FEEDBACK_EVENT, feedbackDue, markFeedbackClosed, markFeedbackShown, EVERY_TIME } from '@/lib/feedback'
 
 // «أفكارك تهمّنا» (owner 2026-11-28, migration 298): a small header button that opens a short
 // suggestion form, and a one-tap «كيف كانت تجربتك؟» card after the key moments (askFeedback()).
@@ -32,8 +32,9 @@ export default function FeedbackWidget() {
 
   useEffect(() => {
     const on = (e: any) => {
-      if (!feedbackDue()) return
-      setMoment(String(e?.detail?.moment || 'other')); setRating(null); setNote(''); setMsg(null)
+      const m = String(e?.detail?.moment || 'other')
+      if (!EVERY_TIME.includes(m) && !feedbackDue()) return // owner 2026-12-06: every request and offer
+      setMoment(m); setRating(null); setNote(''); setMsg(null)
       markFeedbackShown()
     }
     window.addEventListener(FEEDBACK_EVENT, on)
@@ -137,9 +138,9 @@ export default function FeedbackWidget() {
           className="print:hidden fixed z-[60] inset-x-3 sm:inset-x-auto sm:end-5 sm:w-[360px] bottom-[calc(84px+env(safe-area-inset-bottom))] lg:bottom-5 bg-white rounded-2xl shadow-2xl border border-[#D4A543]/40 p-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <h2 id="fb-rate-title" className="text-sm font-extrabold pt-2" style={{ color: '#0B2438' }}>
-              {rating == null ? L('How was your experience?', 'آپ کا تجربہ کیسا رہا؟', 'كيف كانت تجربتك؟') : L('Any suggestion for us?', 'کوئی تجویز؟', 'عندك اقتراح لنا؟')}
+              {rating == null ? (moment === 'rfq_sent' ? L('How was sending your request?', 'درخواست بھیجنے کا تجربہ کیسا رہا؟', 'كيف كانت تجربة إرسال الطلب؟') : moment === 'offer_sent' ? L('How was sending your offer?', 'آفر بھیجنے کا تجربہ کیسا رہا؟', 'كيف كانت تجربة إرسال العرض؟') : L('How was your experience?', 'آپ کا تجربہ کیسا رہا؟', 'كيف كانت تجربتك؟')) : L('Any suggestion for us?', 'کوئی تجویز؟', 'هل لديك اقتراح لنا؟')}
             </h2>
-            <button type="button" onClick={() => { if (rating == null) markFeedbackClosed(); setMoment(null) }} className="w-11 h-11 -m-2 grid place-items-center rounded-lg text-gray-500 hover:bg-gray-100" aria-label={L('Close', 'بند کریں', 'إغلاق')}><X className="w-5 h-5" aria-hidden /></button>
+            <button type="button" onClick={() => { if (rating == null && !EVERY_TIME.includes(moment || '')) markFeedbackClosed(); setMoment(null) }} className="w-11 h-11 -m-2 grid place-items-center rounded-lg text-gray-500 hover:bg-gray-100" aria-label={L('Close', 'بند کریں', 'إغلاق')}><X className="w-5 h-5" aria-hidden /></button>
           </div>
           {rating == null ? (
             <div className="grid grid-cols-3 gap-2">
@@ -151,8 +152,8 @@ export default function FeedbackWidget() {
               ))}
               {/* owner 2026-12-06: an idea without rating, and a clear «لاحقاً» */}
               <div className="col-span-3 flex gap-2">
-                <button type="button" onClick={() => { setMoment(null); setOpen(true) }} className="flex-1 min-h-[44px] rounded-xl border border-[#D4A543]/60 bg-[#D4A543]/10 text-sm font-bold text-[#0B2438]">{L('I have a suggestion', 'میری ایک تجویز ہے', 'عندي اقتراح')}</button>
-                <button type="button" onClick={() => { markFeedbackClosed(); setMoment(null) }} className="min-h-[44px] px-4 rounded-xl border border-gray-200 text-sm font-bold text-gray-700">{L('Later', 'بعد میں', 'لاحقاً')}</button>
+                <button type="button" onClick={() => { setMoment(null); setOpen(true) }} className="flex-1 min-h-[44px] rounded-xl border border-[#D4A543]/60 bg-[#D4A543]/10 text-sm font-bold text-[#0B2438]">{L('I have a suggestion', 'میری ایک تجویز ہے', 'لديّ اقتراح')}</button>
+                <button type="button" onClick={() => { if (!EVERY_TIME.includes(moment || '')) markFeedbackClosed(); setMoment(null) }} className="min-h-[44px] px-4 rounded-xl border border-gray-200 text-sm font-bold text-gray-700">{L('Later', 'بعد میں', 'لاحقاً')}</button>
               </div>
             </div>
           ) : (

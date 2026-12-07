@@ -311,6 +311,7 @@ export default function QuickRequestPage() {
   const [startPhoto, setStartPhoto] = useState(false) // ?start=photo: a big «take or choose a photo» button on top
   // «متى تحتاج التسليم؟» → items[].max_days for every line (null = not urgent)
   const [needDays, setNeedDays] = useState<number | null>(null)
+  const [startAdd, setStartAdd] = useState<{ name: string; sector: Sector } | null>(null)
   // one id per request: a retry after a lost response (weak network) re-sends the same id, so the
   // database refuses the duplicate (primary key) instead of creating a second request
   const rfqIdRef = useRef<string>('')
@@ -328,7 +329,11 @@ export default function QuickRequestPage() {
     if (qs.get('start') === 'photo' || qs.get('upload') === '1') setStartPhoto(true) // round-5 UX-013
     const pk = packById(qs.get('pack'))
     if (pk) setPack(pk)
-    const sq = (qs.get('q') || '').slice(0, 80), ss = qs.get('section')
+    // 10/10 audit: a suggestion tapped on the home search lands in the request at once (?add=&sector=)
+    const sa = (qs.get('add') || '').trim().slice(0, 80), sx = qs.get('sector') || ''
+    const addOk = !!sa && CATALOG_NAMES.has(sa) && /^[a-z_]{3,20}$/.test(sx)
+    if (addOk) setStartAdd({ name: sa, sector: sx as Sector })
+    const sq = (qs.get('q') || (sa && !addOk ? sa : '')).slice(0, 80), ss = qs.get('section')
     if (sq) setStartQ(sq)
     if (ss && /^[a-z_]{3,20}$/.test(ss)) setStartSection(ss)
     // «كل التصنيفات» from the market home (?browse=1): the guide itself, not an empty form (round-2 UX-034)
@@ -937,6 +942,14 @@ export default function QuickRequestPage() {
     const fold = one && !isInstallable(sector, sub || detectSubCategory(name, sector))
     setLines(prev => [...foldDone(prev), { key: uid(), product_name: name, sector, quantity: one ? '1' : '', unit, details: '', ...(fold ? { done: true } : {}), ...(sub ? { spec: { sector, sub } } : section ? { spec: { sector, sub: null, section } } : {}) }])
   }
+
+  // ?add= from the home search: added once the buyer mode is known (a home buyer gets «1» on piece items)
+  useEffect(() => {
+    if (!startAdd || buyerType === undefined) return
+    const a = startAdd
+    setStartAdd(null)
+    if (!lines.some(l => l.product_name === a.name)) addFromCatalog({ name: a.name, sector: a.sector, noReplace: true })
+  }, [startAdd, buyerType]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // AI check (free tier, warning only) that an attached photo shows the line's material
   async function checkLinePhoto(key: string, file: File, product: string) {
@@ -1592,6 +1605,7 @@ export default function QuickRequestPage() {
             className={`min-h-[44px] px-3 rounded-full border-2 text-[13px] font-bold inline-flex items-center gap-1 ${needDays === d ? CHOICE_ON : CHOICE_OFF}`}>{needDays === d && <Check className="w-3.5 h-3.5" aria-hidden />}{lab}</button>
         ))}
       </div>
+      {needDays != null && <p className="text-[12px] font-semibold text-[#0B2438] mt-1">{L('Offers close: ', 'آفرز بند ہوں گی: ', 'تُغلق العروض: ')}{whenText(Date.now() + hours * 3600 * 1000)}{L(', so the materials can reach you in time.', '، تاکہ سامان وقت پر پہنچ سکے۔', '، لتصلك المواد في الوقت.')}</p>}
       <p className="text-[12px] text-gray-600 mt-1">{L('Suppliers see it on every item, so they quote only what they can deliver in time.', 'سپلائرز اسے ہر چیز پر دیکھتے ہیں تاکہ وہی قیمت دیں جو وقت پر پہنچا سکیں۔', 'يظهر للموردين على كل مادة ليسعّروا ما يستطيعون تسليمه في الوقت المطلوب.')}</p>
     </div>
   )
@@ -1657,12 +1671,12 @@ export default function QuickRequestPage() {
         {/* Input: text + mic + photo */}
         <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">
           {(() => { const writeOpen = showWrite || !!text.trim() || listening; return (<>
-          <div className="block text-sm font-bold text-navy">{simple && stepBadge(1)}{L('What do you need? Pick it from the materials guide or photograph it', 'کیا چاہیے؟ مواد کی فہرست سے چنیں یا تصویر لیں', 'ماذا تحتاج؟ اختره من دليل المواد أو صوّره')}</div>
+          <div className="block text-sm font-bold text-navy">{simple && stepBadge(1)}{simple ? L('Pick it from the products guide or photograph it', 'مصنوعات کی فہرست سے چنیں یا تصویر لیں', 'اختره من دليل المنتجات أو صوّره') : L('What do you need? Pick it from the materials guide or photograph it', 'کیا چاہیے؟ مواد کی فہرست سے چنیں یا تصویر لیں', 'ماذا تحتاج؟ اختره من دليل المواد أو صوّره')}</div>
           <div className="flex flex-wrap gap-2">
             {/* the guide first on phones (UX-075); desktop shows it inline below */}
             {!emptySimple && (
               <button type="button" onClick={() => setShowCatalog(true)} className="lg:hidden min-h-[48px] px-5 rounded-xl font-extrabold text-white bg-[#0B2438] hover:bg-[#071827]">
-                <Glyph e="🔍" /> {L('Browse the materials guide', 'مواد کی فہرست دیکھیں', 'تصفّح دليل المواد')}
+                <Glyph e="🔍" /> {simple ? L('Browse the products guide', 'مصنوعات کی فہرست دیکھیں', 'تصفّح دليل المنتجات') : L('Browse the materials guide', 'مواد کی فہرست دیکھیں', 'تصفّح دليل المواد')}
               </button>
             )}
             {/* one photo button: the phone itself offers the camera or the gallery (no capture attribute) */}
@@ -1761,7 +1775,7 @@ export default function QuickRequestPage() {
 
         {/* Desktop: the catalog fills the main column; phones open it as a sheet */}
         <div id="catalog-inline" className="hidden lg:block lg:col-start-1 lg:row-start-2 lg:mt-5 bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">
-          <h2 className="font-bold text-navy"><Glyph e="🔍" /> {L('Browse the materials guide', 'مواد کی فہرست دیکھیں', 'تصفّح دليل المواد')}</h2>
+          <h2 className="font-bold text-navy"><Glyph e="🔍" /> {simple ? L('Browse the products guide', 'مصنوعات کی فہرست دیکھیں', 'تصفّح دليل المنتجات') : L('Browse the materials guide', 'مواد کی فہرست دیکھیں', 'تصفّح دليل المواد')}</h2>
           {replaceBanner}
           {simple && packsRow}
           <CatalogBrowser key={startQ + '|' + (startSection || '')} simple={simple} inline initialQuery={startQ} initialSection={startSection as any} locale={locale}
@@ -2249,7 +2263,7 @@ export default function QuickRequestPage() {
             <div id="quick-receive" className="scroll-mt-28">
             <div className="text-[13px] font-bold text-[#0B2438] mb-1.5">{L('How do you receive the materials?', 'سامان کیسے وصول کریں گے؟', 'كيف تستلم المواد؟')}</div>
             <div className={`grid grid-cols-2 gap-2 rounded-2xl ${errField === 'delivery' ? 'ring-2 ring-[#D4A543] ring-offset-2' : ''}`} role="radiogroup" aria-label={L('Receiving', 'وصولی', 'طريقة الاستلام')}>
-              {([[false, 'truck', L('Delivery to my site', 'میرے مقام تک ڈیلیوری', 'توصيل إلى موقعي'), L('The supplier delivers to my site', 'سپلائر میرے مقام تک پہنچائے گا', 'يوصل المورد إلى موقعي')],
+              {([[false, 'truck', simple ? L('Delivery to my home', 'میرے گھر تک ڈیلیوری', 'توصيل إلى بيتي') : L('Delivery to my site', 'میرے مقام تک ڈیلیوری', 'توصيل إلى موقعي'), simple ? L('The seller delivers to your door', 'فروخت کنندہ آپ کے دروازے تک پہنچائے گا', 'يوصلها البائع إلى باب بيتك') : L('The supplier delivers to my site', 'سپلائر میرے مقام تک پہنچائے گا', 'يوصل المورد إلى موقعي')],
                  [true, 'store', L('I collect from the supplier', 'میں سپلائر سے خود لوں گا', 'أستلم من المورد'), L('I pick the materials up myself', 'میں سامان خود اٹھاؤں گا', 'أستلم المواد بنفسي من المورد')]] as [boolean, string, string, string][]).map(([v, ic, t, sub]) => (
                 <button key={String(v)} type="button" role="radio" aria-checked={pickup === v} onClick={() => { setPickup(v); if (errField === 'delivery') { setErrField(null); setError('') } }}
                   className={`min-h-[44px] rounded-2xl border-2 p-3 text-start transition-all ${pickup === v ? CHOICE_ON : CHOICE_OFF}`}>
@@ -2341,9 +2355,9 @@ export default function QuickRequestPage() {
                 {/* how long suppliers have to send offers: 5 days unless changed here (owner 2026-12-06) */}
             {(
               <div>
-                <div id="hours-q" className="text-[12px] font-bold text-gray-600 mb-1.5">{L('How long is the offer window for suppliers?', 'آپ سپلائرز کو آفرز کی کتنی مہلت دیتے ہیں؟', 'ما مهلة العروض التي تمنحها للموردين؟')}</div>
+                <div id="hours-q" className="text-[12px] font-bold text-gray-600 mb-1.5">{simple ? L('Last time to receive prices', 'قیمتیں وصول کرنے کا آخری وقت', 'آخر موعد لاستلام الأسعار') : L('How long is the offer window for suppliers?', 'آپ سپلائرز کو آفرز کی کتنی مہلت دیتے ہیں؟', 'ما مهلة العروض التي تمنحها للموردين؟')}</div>
                 <div role="radiogroup" aria-labelledby="hours-q" className="flex flex-wrap gap-1.5">
-                  {([[6, L('6 hours', '6 گھنٹے', '6 ساعات')], [24, L('24 hours', '24 گھنٹے', '24 ساعة')], [48, L('2 days', '2 دن', 'يومان')], [72, L('3 days', '3 دن', '3 أيام')], [120, L('5 days', '5 دن', '5 أيام')], [168, L('A week', 'ایک ہفتہ', 'أسبوع')]] as [number, string][]).map(([h, lab]) => (
+                  {([[6, L('6 hours', '6 گھنٹے', '6 ساعات')], [24, L('24 hours', '24 گھنٹے', '24 ساعة')], [48, L('2 days', '2 دن', 'يومان')], [72, L('3 days', '3 دن', '3 أيام')], [120, L('5 days', '5 دن', '5 أيام')], [168, L('A week', 'ایک ہفتہ', 'أسبوع')]] as [number, string][]).filter(([h]) => !simple || h === hours || h === 24 || h === 72 || h === 120).map(([h, lab]) => (
                     <button key={h} type="button" role="radio" aria-checked={hours === h} onClick={() => setHours(h)}
                       className={`min-h-[44px] px-3 rounded-full border-2 text-[13px] font-bold inline-flex items-center gap-1 ${hours === h ? CHOICE_ON : CHOICE_OFF}`}>{hours === h && <Check className="w-3.5 h-3.5" aria-hidden />}{lab}</button>
                   ))}
