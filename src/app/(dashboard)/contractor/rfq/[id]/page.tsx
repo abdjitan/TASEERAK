@@ -1030,7 +1030,7 @@ export default function RFQDetailPage() {
   })() : null
   const recReasons: string[] = recOffer ? [
     Math.round(offerComparable(recOffer)) === Math.round(Math.min(...recPool.map((o: any) => offerComparable(o)))) ? L('Lowest price', 'سب سے کم قیمت', 'الأقل سعراً') : L('Nearly the lowest price', 'تقریباً سب سے کم قیمت', 'سعره قريب من الأقل'),
-    ...(Number(recOffer.delivery_days) > 0 ? [L(`arrives within ${deliveryDaysText(recOffer.delivery_days, 'en', false)}`, `${deliveryDaysText(recOffer.delivery_days, 'ur')} میں پہنچے گا`, `يصل ${deliveryDaysText(recOffer.delivery_days, 'ar')}`)] : []),
+    ...(Number(recOffer.delivery_days) > 0 ? [L(`arrives within ${deliveryDaysText(recOffer.delivery_days, 'en', false)}`, `${deliveryDaysText(recOffer.delivery_days, 'ur')} پہنچے گا`, `يصل ${deliveryDaysText(recOffer.delivery_days, 'ar')}`)] : []),
     ...(recOffer.supplier?.verification_status === 'verified' ? [L('verified seller', 'تصدیق شدہ فروخت کنندہ', 'بائع موثّق')] : []),
     ...(Number(recOffer.supplier?.rating_avg) >= 4 ? [L(`rated ${recOffer.supplier.rating_avg}`, `ریٹنگ ${recOffer.supplier.rating_avg}`, `تقييمه ${recOffer.supplier.rating_avg}`)] : []),
   ] : []
