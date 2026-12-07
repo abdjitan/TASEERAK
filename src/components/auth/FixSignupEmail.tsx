@@ -47,7 +47,7 @@ export default function FixSignupEmail({ email, password, locale, captchaToken, 
     setMsg({ ok: false, text:
       e === 'email_taken' ? L('This email already has an account.', 'اس ای میل کا اکاؤنٹ پہلے سے ہے۔', 'هذا البريد مسجّل بحساب آخر.')
       : e === 'already_confirmed' ? L('Your email is already confirmed: just sign in.', 'آپ کی ای میل تصدیق شدہ ہے، سائن اِن کریں۔', 'بريدك مؤكَّد مسبقاً: سجّل الدخول مباشرة.')
-      : e === 'bad_credentials' ? L('The password does not match this email.', 'پاس ورڈ اس ای میل سے میل نہیں کھاتا۔', 'كلمة المرور لا تطابق هذا البريد.')
+      : e === 'bad_credentials' ? L('No unconfirmed sign-up matches this email and password. If your email is already confirmed, just sign in.', 'اس ای میل اور پاس ورڈ سے کوئی غیر تصدیق شدہ رجسٹریشن نہیں ملی۔ اگر ای میل تصدیق شدہ ہے تو سائن اِن کریں۔', 'لا يوجد تسجيل غير مؤكَّد بهذا البريد وكلمة المرور. إن كان بريدك مؤكَّداً فسجّل الدخول مباشرة.')
       : e === 'rate' ? L('Too many tries. Try again later.', 'بہت زیادہ کوششیں، بعد میں کوشش کریں۔', 'محاولات كثيرة، حاول لاحقاً.')
       : e === 'too_old' ? L('This sign-up is too old: contact Support.', 'یہ رجسٹریشن پرانی ہے، سپورٹ سے رابطہ کریں۔', 'هذا التسجيل قديم: تواصل مع الدعم.')
       : L('Could not change the email. Try again or contact Support.', 'ای میل نہیں بدل سکی۔ دوبارہ کوشش کریں یا سپورٹ سے رابطہ کریں۔', 'تعذّر تعديل البريد. حاول مرة أخرى أو تواصل مع الدعم.') })

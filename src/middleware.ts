@@ -41,8 +41,8 @@ const PROTECTED = [
 
 /** Open to visitors inside a protected prefix: the request page builds a list as a guest and asks for an
  *  account only at «إرسال» (round-4 UX-056). Exact paths only. */
-// Kept closed for now: the dashboard shell does not render for a visitor yet (needs a guest shell first).
-const GUEST_OK: string[] = []
+// Open since the 2026-12-07 review: AppShell shows a visitor only this page and «تسجيل الدخول».
+const GUEST_OK: string[] = ['/contractor/rfq/quick']
 
 /** Only users with role = 'admin' can access these */
 const ADMIN_ONLY = ['/admin']

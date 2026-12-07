@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { loadProductTranslations } from '@/types'
 import { getRouteUser, createAdminSupabaseClient } from '@/lib/supabase/server'
 import { aiWebJson } from '@/lib/ai'
+import { overUserDailyLimit } from '@/lib/rateLimit'
 import { searchProducts, normQuery } from '@/lib/productSearch'
 
 export const runtime = 'nodejs'
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
 
   // 2) limits (per person, then the daily total)
   const { data: mine, error: mineErr } = await supabase.rpc('check_rate_limit', { p_bucket: `understand:${user.id}`, p_max: 30, p_window_seconds: 3600 })
-  if (mineErr || mine !== true) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429 })
+  if (mineErr || mine !== true || await overUserDailyLimit(supabase, 'understand', user.id, 60)) return NextResponse.json({ ok: false, error: 'rate_limited' }, { status: 429 })
   const { data: all, error: allErr } = await admin.rpc('check_rate_limit', { p_bucket: 'understand:global', p_max: 300, p_window_seconds: 86400 })
   if (allErr || all !== true) return NextResponse.json({ ok: false, error: 'daily_limit' }, { status: 429 })
 

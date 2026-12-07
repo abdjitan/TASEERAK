@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getRouteUser } from '@/lib/supabase/server'
 import { aiVisionJson, AI_DOC_ENABLED } from '@/lib/ai'
-import { overHourlyLimit, overGlobalDailyLimit } from '@/lib/rateLimit'
+import { overHourlyLimit, overGlobalDailyLimit, overUserDailyLimit } from '@/lib/rateLimit'
 
 export const runtime = 'nodejs'
 export const maxDuration = 20
@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
   }
   // caps keep it inside the free tier: 30 checks an hour per person, 400 a day in total
   if (await overHourlyLimit(supabase, 'check-photo', user.id, 30)) return NextResponse.json({ ok: true, match: null, skipped: 'rate' })
+  if (await overUserDailyLimit(supabase, 'check-photo', user.id, 80)) return NextResponse.json({ ok: true, match: null, skipped: 'rate' })
   if (await overGlobalDailyLimit('check-photo', 400)) return NextResponse.json({ ok: true, match: null, skipped: 'daily' })
   const out = await aiVisionJson<{ match: boolean; seen?: string }>({
     system: SYSTEM,

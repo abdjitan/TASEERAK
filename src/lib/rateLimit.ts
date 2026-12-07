@@ -18,4 +18,13 @@ export async function overGlobalDailyLimit(name: string, max: number): Promise<b
   } catch { return true }
 }
 
+// A per-person daily share of an AI route (bucket "<name>-day:<userId>"), so one account can't use
+// up the route's daily total (overGlobalDailyLimit) for everyone else. An RPC error counts as over.
+export async function overUserDailyLimit(supabase: any, name: string, userId: string, max: number): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('check_rate_limit', { p_bucket: `${name}-day:${userId}`, p_max: max, p_window_seconds: 86400 })
+    return !!error || data !== true
+  } catch { return true }
+}
+
 export const RATE_LIMITED_AR = 'محاولات كثيرة، حاول بعد قليل.'

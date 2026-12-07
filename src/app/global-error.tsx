@@ -2,7 +2,11 @@
 // Last-resort error screen when the root layout itself fails (UX-163). It replaces the whole
 // document, so it carries its own <html>/<body> and plain inline styles (no app CSS or providers).
 // Arabic first, with a short English line.
-export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+import { useEffect } from 'react'
+import { reportClientError } from '@/lib/reportClientError'
+
+export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  useEffect(() => { reportClientError(error) }, [error])
   return (
     <html lang="ar" dir="rtl">
       <body style={{ margin: 0, minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: '#F5F7FA', fontFamily: '"IBM Plex Sans Arabic", Tahoma, Arial, sans-serif', color: '#0B2438' }}>

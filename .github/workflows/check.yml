@@ -20,3 +20,11 @@ jobs:
         run: node node_modules/typescript/bin/tsc --noEmit --skipLibCheck
       - name: Lint
         run: npx next lint --quiet
+      # review 2026-12-07: Vercel deploys main whatever CI says, so a broken build must at least show
+      # here (red check + GitHub e-mail). Public placeholders only: the build needs no secret.
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://svswlsnsfhxelslbysvz.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
+          NEXT_TELEMETRY_DISABLED: '1'

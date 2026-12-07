@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getRouteUser, createAdminSupabaseClient } from '@/lib/supabase/server'
-import { overHourlyLimit, overGlobalDailyLimit, RATE_LIMITED_AR } from '@/lib/rateLimit'
+import { overHourlyLimit, overGlobalDailyLimit, overUserDailyLimit, RATE_LIMITED_AR } from '@/lib/rateLimit'
 import { aiVisionJson, aiWebJson, AI_VISION_ENABLED, newTrace, type AiImage } from '@/lib/ai'
 import { ensureLearnedSynonyms } from '@/lib/learnedServer'
 import { groundName, catalogCandidates, splitQuestion, sectorOfProduct } from '@/lib/ai/catalogGround'
@@ -114,7 +114,8 @@ export async function POST(req: NextRequest) {
   // the web lookup only while there is time left (route limit 60 s; free-tier models can be slow)
   if ((!item || item.confidence === 'low' || !firstMatch?.exact) && Date.now() - t0 < 20_000) {
     const { data: mine } = await supabase.rpc('check_rate_limit', { p_bucket: `understand-photo:${user.id}`, p_max: 15, p_window_seconds: 3600 })
-    const { data: all } = mine === false ? { data: false } : await createAdminSupabaseClient().rpc('check_rate_limit', { p_bucket: 'understand:global', p_max: 300, p_window_seconds: 86400 })
+    const myDay = mine === true && await overUserDailyLimit(supabase, 'understand-photo', user.id, 40)
+    const { data: all } = mine === false || myDay ? { data: false } : await createAdminSupabaseClient().rpc('check_rate_limit', { p_bucket: 'understand:global', p_max: 300, p_window_seconds: 86400 })
     if (mine === true && all === true) { // an errored limit check skips the paid web lookup
       const hint = item?.label_text ? `\nالنص المقروء من الملصق: «${String(item.label_text).slice(0, 300)}» (ابحث به عن المنتج).` : ''
       const w = await aiWebJson<any>({

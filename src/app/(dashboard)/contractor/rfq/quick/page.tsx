@@ -726,7 +726,9 @@ export default function QuickRequestPage() {
     try { rec.start() } catch { setListening(false) }
   }
 
-  const sessionMsg = () => L('Your session has ended. Sign in again; your list stays saved.', 'آپ کا سیشن ختم ہو گیا۔ دوبارہ سائن ان کریں؛ آپ کی فہرست محفوظ رہے گی۔', 'انتهت جلستك. سجّل الدخول من جديد، وستبقى قائمتك محفوظة.')
+  // a visitor (no account yet, review 2026-12-07): reading photos and written lists needs the free account
+  const sessionMsg = () => guest ? L('Photos and written lists are read once you create your free account. Write the item name or pick it from the guide now; your list stays saved.', 'تصاویر اور لکھی ہوئی فہرستیں مفت اکاؤنٹ بنانے کے بعد پڑھی جاتی ہیں۔ ابھی چیز کا نام لکھیں یا گائیڈ سے منتخب کریں؛ آپ کی فہرست محفوظ رہے گی۔', 'تُقرأ الصور والقوائم المكتوبة بعد إنشاء حسابك المجاني. اكتب اسم المادة أو اختره من الدليل الآن، وستبقى قائمتك محفوظة.')
+    : L('Your session has ended. Sign in again; your list stays saved.', 'آپ کا سیشن ختم ہو گیا۔ دوبارہ سائن ان کریں؛ آپ کی فہرست محفوظ رہے گی۔', 'انتهت جلستك. سجّل الدخول من جديد، وستبقى قائمتك محفوظة.')
   // the review flags of a line, as the buyer reads them (older drafts may still hold plain text)
   const reviewText = (k: string) => k === 'qty_missing' ? L('Enter the quantity', 'مقدار لکھیں', 'أدخل الكمية')
     : k === 'qty_guess' ? L('The quantity is a guess, check it', 'مقدار اندازہ ہے، چیک کریں', 'الكمية مقترحة، تأكّد منها')
@@ -1916,7 +1918,9 @@ export default function QuickRequestPage() {
                             ? sessionMsg()
                             : L('You have sent many photos in the last hour, so this one was not read. Write the item name, or try again later.', 'آپ نے پچھلے گھنٹے میں بہت سی تصاویر بھیجیں، اس لیے یہ تصویر نہیں پڑھی گئی۔ چیز کا نام لکھیں، یا بعد میں دوبارہ کوشش کریں۔', 'أرسلت صوراً كثيرة خلال الساعة الأخيرة، فلم تُقرأ هذه الصورة. اكتب اسم المادة، أو أعد المحاولة لاحقاً.')}</p>
                           <div className="flex flex-wrap gap-2">
-                            {ph.limitedWhy === 'session'
+                            {ph.limitedWhy === 'session' && guest
+                              ? <button type="button" onClick={askToSignUp} className="min-h-[44px] px-3 rounded-lg text-[13px] font-extrabold text-[#071827] inline-flex items-center" style={{ background: '#D4A543' }}>{L('Create my free account', 'مفت اکاؤنٹ بنائیں', 'أنشئ حسابي المجاني')}</button>
+                              : ph.limitedWhy === 'session'
                               ? <Link href="/login?next=/contractor/rfq/quick" className="min-h-[44px] px-3 rounded-lg text-[13px] font-extrabold text-[#071827] inline-flex items-center" style={{ background: '#D4A543' }}>{L('Sign in', 'سائن ان کریں', 'تسجيل الدخول')}</Link>
                               : <button type="button" onClick={() => retryIdentify(ph.id)} className="min-h-[44px] px-3 rounded-lg border border-[#0B2438]/40 text-[#0B2438] bg-white text-[13px] font-bold"><Glyph e="🔁" /> {L('Try again later', 'بعد میں دوبارہ کوشش کریں', 'أعد المحاولة لاحقاً')}</button>}
                           </div>

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getRouteUser } from '@/lib/supabase/server'
 import { aiJson, aiDocJson, AI_ENABLED, AI_DOC_ENABLED, newTrace, type AiTrace } from '@/lib/ai'
-import { overGlobalDailyLimit } from '@/lib/rateLimit'
+import { overGlobalDailyLimit, overUserDailyLimit } from '@/lib/rateLimit'
 import { SUB_CATEGORIES, detectSubCategory, loadCatalogSpecs, loadProductTranslations, type Sector } from '@/types'
 import { getTaxonomyRows, scoreSubCategoryDb, type TaxRow } from '@/lib/serverTaxonomy'
 import { checkParsableUpload } from '@/lib/serverUpload'
@@ -194,7 +194,7 @@ export async function POST(req: NextRequest) {
     const { supabase: supabase, user } = await getRouteUser()
     if (!user) return NextResponse.json({ error: 'يجب تسجيل الدخول' }, { status: 401 })
     const { data: allowed, error: rlErr } = await supabase.rpc('check_rate_limit', { p_bucket: 'parse-boq:' + user.id, p_max: 20, p_window_seconds: 3600 })
-    if (rlErr || allowed !== true) return NextResponse.json({ error: 'محاولات كثيرة — حاول بعد قليل.' }, { status: 429 })
+    if (rlErr || allowed !== true || await overUserDailyLimit(supabase, 'parse-boq', user.id, 40)) return NextResponse.json({ error: 'محاولات كثيرة — حاول بعد قليل.' }, { status: 429 })
     const lab = await labMode(req, supabase, user)
     const trace = newTrace()
 

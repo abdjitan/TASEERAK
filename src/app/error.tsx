@@ -3,11 +3,12 @@
 // «Application error» in English with no way back. Follows the visitor's language.
 import { useEffect } from 'react'
 import { useTranslation } from '@/i18n'
+import { reportClientError } from '@/lib/reportClientError'
 
 export default function AppError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const { locale, dir } = useTranslation()
   const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
-  useEffect(() => { console.error('[app error]', error?.digest || '', error) }, [error])
+  useEffect(() => { console.error('[app error]', error?.digest || '', error); reportClientError(error) }, [error])
   return (
     <main dir={dir} className="min-h-screen flex items-center justify-center px-4 py-12" style={{ background: '#F5F7FA' }}>
       <div className="w-full max-w-md text-center bg-white rounded-3xl border p-8 sm:p-10 shadow-sm" style={{ borderColor: '#D9E0E8' }}>

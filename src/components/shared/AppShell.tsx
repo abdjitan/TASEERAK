@@ -19,7 +19,7 @@ import PhoneVerifyBanner from '@/components/shared/PhoneVerifyBanner'
 import { storedBuyerType, rememberBuyerType } from '@/lib/buyerType'
 import { askConfirm } from '@/lib/askConfirm'
 import { signOutLocksOut, lockOutText } from '@/components/shared/signOutGuard'
-import { LogOut, ShieldCheck, Plus, WifiOff } from 'lucide-react'
+import { LogIn, LogOut, ShieldCheck, Plus, WifiOff } from 'lucide-react'
 import { fetchNavBadges, cachedNavBadges, type NavBadges } from '@/components/shared/navBadges'
 
 // A request draft (text or photos) saved on this device: signing out deletes it, so ask first (UX-036).
@@ -141,7 +141,10 @@ export default function AppShell({
   const singleShop = sellerPt === 'retail_shop'
   // single-shop items wait until the seller is known, so they never flash in and out (UX-098)
   const sellerKnown = !!seller
+  // a visitor on the open request page (middleware GUEST_OK, review 2026-12-07): only the pages he can open
+  const [guest, setGuest] = useState(false)
   const nav = navIn
+    .filter(n => !guest || n.href === '/contractor/rfq/quick')
     .filter(n => !(n.only && !typeReady) && !(n.only === 'company' && independent) && !(n.only === 'business' && buyerType === 'individual'))
     .filter(n => !n.notSingleShop || n.active || (sellerKnown && !singleShop))
     .map(({ notSingleShop, independentLabel, ...n }) => (independent && independentLabel ? { ...n, label: independentLabel } : n))
@@ -194,7 +197,7 @@ export default function AppShell({
   useEffect(() => {
     if (userId) { setSessionUid(userId); return }
     let gone = false
-    createClient().auth.getSession().then(({ data: { session } }) => { if (!gone) setSessionUid(session?.user?.id) }, () => {})
+    createClient().auth.getSession().then(({ data: { session } }) => { if (!gone) { setSessionUid(session?.user?.id); setGuest(!session?.user) } }, () => {})
     return () => { gone = true }
   }, [userId])
   // the seller's provider_type (acting_uid's profile), re-read at most every 2 minutes so a kind change shows soon
@@ -427,11 +430,17 @@ export default function AppShell({
 
         {/* Log out lives in the menu (on phones the top bar has no room for it, UX-036) */}
         <div className="px-3 pb-2">
-          <button type="button" onClick={signOut}
+          {guest ? (
+            <a href={'/login?next=' + encodeURIComponent((pathname || '/contractor/rfq/quick') + '?guest=1')}
+              className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 rounded-xl text-[14px] font-semibold text-[#C7CED6] border border-transparent hover:bg-white/[0.05] hover:text-white">
+              <span className="w-8 h-8 shrink-0 grid place-items-center rounded-xl border border-white/[0.14] bg-white/[0.04] text-[#E3C77F]"><LogIn className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden /></span>
+              {L('Sign in', 'سائن اِن', 'تسجيل الدخول')}
+            </a>
+          ) : <button type="button" onClick={signOut}
             className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 rounded-xl text-[14px] font-semibold text-[#C7CED6] border border-transparent hover:bg-white/[0.05] hover:text-white">
             <span className="w-8 h-8 shrink-0 grid place-items-center rounded-xl border border-white/[0.14] bg-white/[0.04] text-[#E3C77F]"><LogOut className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden /></span>
             {L('Log out', 'لاگ آؤٹ', 'تسجيل الخروج')}
-          </button>
+          </button>}
         </div>
 
         {/* User card */}
@@ -485,9 +494,13 @@ export default function AppShell({
               {sessionUid && <NotificationBell userId={sessionUid} />}
               {/* Log out is on EVERY dashboard page (pages that don't pass onSignOut get the default);
                   on phones it sits in the menu instead, the top bar has no room for it. */}
-              <button type="button" onClick={signOut} className={`hidden sm:inline-flex ${collapsed ? "" : "lg:hidden"} items-center gap-1 text-sm min-h-[44px] px-2 rounded-lg transition-colors hover:text-red-700 hover:bg-gray-50`} style={{ color: '#5B6B7C' }}>
+              {guest ? (
+                <a href={'/login?next=' + encodeURIComponent((pathname || '/contractor/rfq/quick') + '?guest=1')} className="inline-flex items-center gap-1 text-sm font-bold min-h-[40px] px-3 rounded-lg" style={{ background: '#D4A543', color: '#071827' }}>
+                  <LogIn className="w-4 h-4" aria-hidden />{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}
+                </a>
+              ) : <button type="button" onClick={signOut} className={`hidden sm:inline-flex ${collapsed ? "" : "lg:hidden"} items-center gap-1 text-sm min-h-[44px] px-2 rounded-lg transition-colors hover:text-red-700 hover:bg-gray-50`} style={{ color: '#5B6B7C' }}>
                 <LogOut className="w-4 h-4" aria-hidden />{L('Log out', 'لاگ آؤٹ', 'تسجيل الخروج')}
-              </button>
+              </button>}
             </div>
           </div>
           {/* inside the sticky bar, so it stays right under it at every width (round-8 UX-122) */}
