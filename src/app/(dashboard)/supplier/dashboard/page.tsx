@@ -33,6 +33,7 @@ import { DISMISS_REASONS } from '@/lib/dismissReasons'
 import { friendlyError } from '@/lib/friendlyError'
 import { Check, ChevronDown, ChevronUp, Star, X, Inbox, Hourglass, Truck, Wallet, MapPin, Clock, Package, Pencil, Tag, UserPlus, Zap, Lightbulb, ShieldCheck, ArrowLeft, ArrowRight, Pause, Play, Settings2 } from 'lucide-react'
 import { realtimeTopic } from '@/lib/realtimeTopic'
+import { getLaunchPhase } from '@/lib/launchPhase'
 import SellSettingsSheet, { fetchSellerSettings, saveSellerSettings, isPaused, pausedUntilText, pauseUntilFor, type SellerSettings } from '@/components/supplier/SellSettingsSheet'
 
 const txt = {
@@ -86,6 +87,10 @@ export default function SupplierDashboard() {
   const [user, setUser] = useState<any>(null)
   const [profile, setProfile] = useState<any>(null)
   const [isMember, setIsMember] = useState(false) // عضو في فريق شركة: يعمل باسمها
+  // supplier-first phase (migration 325, owner 2026-12-08): tell a new seller requests are few until the public launch
+  const [supPhase, setSupPhase] = useState(false)
+  const [phaseHidden, setPhaseHidden] = useState(() => { try { return localStorage.getItem('tsk_sup_phase_seen') === '1' } catch { return false } })
+  useEffect(() => { getLaunchPhase().then(p => setSupPhase(p === 'suppliers'), () => {}) }, [])
   // round-5 UX-007: a company or shop without a valid commercial registration cannot price (my_pricing_gate, 244)
   const [crRequired, setCrRequired] = useState(false)
   // migration 305 (launch period): a shop/company without a CR prices normally but is warned that pricing will
@@ -769,6 +774,21 @@ export default function SupplierDashboard() {
           <div role="status" className="mb-5 flex items-start justify-between gap-3 rounded-2xl p-4 border border-emerald-200 bg-emerald-50 text-emerald-900 animate-fade-in">
             <span className="leading-relaxed"><b>{L(`You joined the team of ${companyName || 'the company'}.`, `آپ ${companyName || 'کمپنی'} کی ٹیم میں شامل ہو گئے۔`, `انضممت إلى فريق ${companyName || 'الشركة'}.`)}</b> {L('Price the requests below in the company name; the account owner manages the deals and the conversations with buyers.', 'نیچے دی گئی درخواستوں کی قیمت کمپنی کے نام سے دیں؛ سودے اور خریداروں سے بات چیت اکاؤنٹ کا مالک سنبھالتا ہے۔', 'سعّر الطلبات أدناه باسم الشركة، ويدير صاحب الحساب الصفقات والمحادثات مع المشترين.')}</span>
             <button type="button" onClick={() => setJoined(false)} className="w-11 h-11 -m-2 grid place-items-center shrink-0 text-emerald-700" aria-label={L('Close', 'بند کریں', 'إغلاق')}><X className="w-4 h-4" aria-hidden /></button>
+          </div>
+        )}
+        {supPhase && !phaseHidden && (
+          <div role="status" className="mb-4 rounded-2xl p-4 sm:p-5 border border-[#D4A543]/50 bg-[#D4A543]/10 text-[#071827]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="leading-relaxed">
+                <p className="font-extrabold">{L('Welcome to Taseerak: supplier registration phase', 'تسعیرک میں خوش آمدید: سپلائرز کی رجسٹریشن کا مرحلہ', 'أهلاً بك في تسعيرك: مرحلة تسجيل الموردين')}</p>
+                <p className="mt-1 text-sm">{L(
+                  'We are welcoming suppliers in every specialty ahead of the public launch, coming soon. Requests may be few during this phase and will grow once the platform opens to all buyers. Complete your profile now (what you sell, where you deliver, and a verified mobile for WhatsApp alerts) to be among the first to receive requests at launch.',
+                  'ہم عوامی لانچ سے پہلے، جو جلد ہو گا، ہر شعبے کے سپلائرز کو خوش آمدید کہہ رہے ہیں۔ اس مرحلے میں درخواستیں کم ہو سکتی ہیں اور پلیٹ فارم سب خریداروں کے لیے کھلنے پر بڑھیں گی۔ ابھی اپنی پروفائل مکمل کریں (آپ کیا بیچتے ہیں، کہاں ڈیلیور کرتے ہیں، اور واٹس ایپ الرٹس کے لیے تصدیق شدہ موبائل) تاکہ لانچ پر سب سے پہلے درخواستیں پائیں۔',
+                  'نستقبل حالياً الموردين في مختلف التخصصات استعداداً للإطلاق العام قريباً. قد تكون الطلبات قليلة في هذه المرحلة، وستزداد مع افتتاح المنصة لجميع المشترين. أكمل ملفك الآن (ما تبيعه، ومنطقة التوصيل، وتوثيق جوالك لتصلك التنبيهات عبر واتساب) لتكون من أوائل من تصلهم الطلبات عند الإطلاق.')}</p>
+              </div>
+              <button type="button" onClick={() => { setPhaseHidden(true); try { localStorage.setItem('tsk_sup_phase_seen', '1') } catch {} }}
+                className="w-11 h-11 -m-2 grid place-items-center shrink-0 text-[#9D7425]" aria-label={L('Close', 'بند کریں', 'إغلاق')}><X className="w-4 h-4" aria-hidden /></button>
+            </div>
           </div>
         )}
         {/* ── Hero (owner 2026-11-27): greeting, one status line, the one next action ── */}
