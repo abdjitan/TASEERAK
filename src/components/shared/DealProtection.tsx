@@ -18,6 +18,7 @@ import { buttonClass } from '@/components/shared/Button'
 import { agentCapText } from '@/lib/sellers'
 import { payDueAt, payDueSoon, expectedDeliveryDate, deliveryLate, deliveryDueAhead, deliveryDueToday, deliveryDaysText } from '@/lib/dealStage'
 import AutoTr from '@/components/shared/AutoTr'
+import { dealClosedText } from '@/components/deal/CancelDeal'
 
 // حماية الصفقة: محضر استلام + تأكيد دفع + نزاع (للطرفين).
 // مكوّن مشترك يُعرض في صفحة الصفقة لكلٍّ من المشتري والمورد (كلٌّ يرى أزراره).
@@ -446,7 +447,7 @@ export default function DealProtection({
       <p className="text-xs text-gray-500 mb-3">{L('The platform records each stage of the deal as proof that protects both sides; it never holds any money.', 'پلیٹ فارم ڈیل کے ہر مرحلے کو ریکارڈ کرتا ہے تاکہ دونوں فریقوں کا تحفظ ہو؛ یہ کوئی رقم اپنے پاس نہیں رکھتا۔', 'توثّق المنصة مراحل الصفقة دليلاً يحمي الطرفين، ولا تحتفظ بأي مبالغ.')}</p>
       {closed && (
         <div role="status" className="mb-4 rounded-xl bg-gray-100 border border-gray-300 text-gray-800 text-sm font-semibold px-3 py-2 leading-relaxed">
-          <Glyph e="ℹ" /> {L('This deal was cancelled by a decision of the Taseerak team', 'یہ ڈیل تسعیرک کی ٹیم کے فیصلے سے منسوخ کر دی گئی', 'أُلغيت هذه الصفقة بقرار فريق تسعيرك')}{offer.deal_closed_reason ? <>: <span dir="auto"><AutoTr text={offer.deal_closed_reason} locale={locale} /></span></> : '.'}
+          <Glyph e="ℹ" /> {dealClosedText(offer, isContractor ? 'buyer' : 'supplier', locale)}{offer.deal_closed_reason ? <> <span dir="auto">{L('Reason: ', 'وجہ: ', 'السبب: ')}<AutoTr text={offer.deal_closed_reason} locale={locale} /></span></> : null}
         </div>
       )}
       {/* a team member: the supplier page shows the one «يدير صاحب الحساب» note (round-4 UX-079) */}

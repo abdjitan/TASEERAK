@@ -19,6 +19,7 @@ import { installTotalOf } from '@/lib/installation'
 import { colorLabel } from '@/lib/lineOptions'
 import { fileHref } from '@/lib/fileHref'
 import AppShell from '@/components/shared/AppShell'
+import { dealClosedText } from '@/components/deal/CancelDeal'
 import { getNav } from '@/lib/nav'
 import { formatDateTime, formatTimeLeft, deadlineUrgency, urgencyStyle, isExpired, rfqPurgeInfo } from '@/lib/deadline'
 import { supplierScore, approvalLabel } from '@/lib/supplierScore'
@@ -806,11 +807,12 @@ export default function RFQDetailPage() {
     </AppShell>
   )
 
-  const acceptedOffer = offers.find((o: any) => o.status === 'accepted')
+  // a cancelled deal (deal_closed_at: the buyer, the seller or the team, migration 322) is not a live choice
+  const acceptedOffer = offers.find((o: any) => o.status === 'accepted' && !o.deal_closed_at)
   // a multi-item request → offers are chosen per material (best supplier per material)
   const isMulti = Array.isArray(rfq.items) && rfq.items.length > 1
   const hasItems = Array.isArray(rfq.items) && rfq.items.length > 0
-  const activeOffersAll = offers.filter((o: any) => o.status !== 'rejected')
+  const activeOffersAll = offers.filter((o: any) => o.status !== 'rejected' && !o.deal_closed_at)
   // owner 2026-11-25: a request that needs a tax invoice keeps offers without one in a collapsed group,
   // out of «الأرخص» and «اختر الأرخص لكل المواد», until the buyer opens the group
   const vatReq = !!rfq.vat_invoice_required
@@ -904,7 +906,7 @@ export default function RFQDetailPage() {
   // UX-004: the server accepts a choice while the request is open, even after the pricing deadline
   const canChoose = rfq.status === 'open'
   // UX-048: «اكتملت الصفقة» only when every deal of this request is paid and confirmed
-  const acceptedList = offers.filter((o: any) => o.status === 'accepted')
+  const acceptedList = offers.filter((o: any) => o.status === 'accepted' && !o.deal_closed_at)
   const dealComplete = dealDone && acceptedList.length > 0 && acceptedList.every((o: any) => dealStage(o, 'buyer', locale).done)
   const statusInfo = rfqStatusLabel(rfq, { dealStarted: dealDone, dealComplete, hasOffers: offers.some((o: any) => o.status !== 'rejected'), expired }, locale)
 
@@ -2079,7 +2081,8 @@ export default function RFQDetailPage() {
             {displayedOffers.slice(0, showAllOffers ? undefined : TOP_N).map((offer: any, i: number) => {
               const comparable = offerComparable(offer)
               const above = comparable - minPrice
-              const rejected = offer.status === 'rejected'
+              const dealCancelled = offer.status === 'accepted' && !!offer.deal_closed_at
+              const rejected = offer.status === 'rejected' || dealCancelled
               const exList: any[] = Array.isArray(offer.extra_charges) ? offer.extra_charges : []
               const exSum = exList.reduce((s: number, e: any) => s + (Number(e.amount) || 0), 0)
               // review #5: a one-line request's price lives in item_prices[0] (offers.unit_price stays null there)
@@ -2090,7 +2093,7 @@ export default function RFQDetailPage() {
               const upBuyer = line1 ? perBuyerUnit(line1, rItem) : Number(offer.unit_price) || 0 // per the buyer's unit, material only
               return (
               <div key={offer.id} className={`bg-white rounded-xl p-4 sm:p-5 border shadow-sm transition-all ${
-                offer.status === 'accepted' ? 'border-[#0F6E56]/40 bg-[#E1F5EE]' :
+                offer.status === 'accepted' && !dealCancelled ? 'border-[#0F6E56]/40 bg-[#E1F5EE]' :
                 rejected ? 'border-gray-200 opacity-60' : 'border-gray-100 hover:border-[#D4A543]/60'
               } ${freshIds.has(offer.id) ? 'ring-2 ring-[#D4A543]' : ''}`}>
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-3">
@@ -2334,7 +2337,7 @@ export default function RFQDetailPage() {
                 )}
 
                 {/* where the deal stands (chosen → delivered → received → paid) */}
-                {offer.status === 'accepted' && (() => {
+                {offer.status === 'accepted' && !dealCancelled && (() => {
                   const st = dealStage(offer, 'buyer', locale)
                   const tone = st.key === 'disputed' ? '#B91C1C' : st.done ? '#0F6E56' : '#0B2438'
                   return (
@@ -2357,7 +2360,7 @@ export default function RFQDetailPage() {
                   )
                 })()}
 
-                {offer.status === 'accepted' && (
+                {offer.status === 'accepted' && !dealCancelled && (
                   <Link href={`/contractor/orders/${offer.id}#deal`}
                     className="flex items-center justify-center gap-1 min-h-11 rounded-xl text-sm font-extrabold transition-colors" style={{ background: '#D4A543', color: '#071827' }}>
                     {L('Follow the deal', 'ڈیل دیکھیں', 'متابعة الصفقة')} <span aria-hidden="true">{FWD}</span>
@@ -2365,7 +2368,7 @@ export default function RFQDetailPage() {
                 )}
 
                 {rejected && (
-                  <div className="text-center text-xs font-semibold py-1 text-gray-600">{/* round-6 UX-076: after a choice the others were «not chosen», not declined by the buyer */}{dealDone ? L('Not chosen', 'منتخب نہیں ہوئی', 'لم يُختر') : L('Declined', 'رد شدہ', 'مرفوض')}</div>
+                  <div className="text-center text-xs font-semibold py-1 text-gray-600">{/* round-6 UX-076: after a choice the others were «not chosen», not declined by the buyer */}{dealCancelled ? <Link href={`/contractor/orders/${offer.id}`} className="underline">{dealClosedText(offer, 'buyer', locale)}</Link> : dealDone ? L('Not chosen', 'منتخب نہیں ہوئی', 'لم يُختر') : L('Declined', 'رد شدہ', 'مرفوض')}</div>
                 )}
               </div>
               )

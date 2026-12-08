@@ -266,6 +266,8 @@ export default function QuickRequestPage() {
   const [specsOpen, setSpecsOpen] = useState<string | null>(null) // line key whose specifications are open
   const [calcFor, setCalcFor] = useState<string | null>(null)     // line key whose «احسبها من مقاس الغرفة» is open
   const [draftId, setDraftId] = useState<string | null>(null)     // a saved draft (rfq_drafts) opened here
+  // ?to=<seller>: «اطلب من هذا المورد», the request goes to him alone first (migration 323)
+  const [direct, setDirect] = useState<{ id: string; name: string } | null>(null)
   const [savingDraft, setSavingDraft] = useState(false)
   const [tplOpen, setTplOpen] = useState(false) // «احفظ كقائمة متكرّرة»: the name field (round-4 UX-187)
   const [tplName, setTplName] = useState('')
@@ -287,7 +289,7 @@ export default function QuickRequestPage() {
   const [undo, setUndo] = useState<{ line: Line; index: number; photo?: Photo } | null>(null)
   const undoTimer = useRef<any>(null)
   const [done, setDone] = useState(false)
-  const [sent, setSent] = useState<{ id: string; expires: string; coverage: any; stale?: boolean; budgetFailed?: boolean } | null>(null)
+  const [sent, setSent] = useState<{ id: string; expires: string; coverage: any; stale?: boolean; budgetFailed?: boolean; direct?: string } | null>(null)
   const [views, setViews] = useState<number | null>(null) // live «اطّلع على طلبك» on the success screen (round-5 UX-216)
   const [firstHours, setFirstHours] = useState<number | null>(null) // «يصل أول عرض عادةً خلال X ساعات» (round-4 UX-186)
   const [firstOffer, setFirstOffer] = useState(false)               // an offer arrived while the success screen is open
@@ -420,6 +422,13 @@ export default function QuickRequestPage() {
       // 2) reorder an earlier request, or continue a saved draft: added to the unsent list, never replacing it (UX-083)
       const qs = new URLSearchParams(window.location.search)
       const fromId = qs.get('from'), dId = qs.get('draft')
+      const toId = qs.get('to')
+      if (toId && /^[0-9a-f-]{36}$/i.test(toId) && toId !== user.id) {
+        try {
+          const { data: sp } = await supabase.from('profiles_public').select('id, role, company_name_ar, company_name_en').eq('id', toId).maybeSingle()
+          if (sp && sp.role === 'supplier') setDirect({ id: sp.id, name: (locale === 'en' && sp.company_name_en) || sp.company_name_ar || sp.company_name_en || L('this supplier', 'یہ سپلائر', 'هذا المورد') })
+        } catch { /* unknown seller: a normal request */ }
+      }
       let added = 0
       if (fromId) {
         const { data: r } = await supabase.from('rfqs').select('*').eq('id', fromId).eq('contractor_id', user.id).single()
@@ -1323,6 +1332,7 @@ export default function QuickRequestPage() {
         target_tiers: simple || tier === 'all' ? null : [tier],
         notes: notes.trim() || null,
         expires_at: expires,
+        ...(direct ? { direct_supplier_id: direct.id } : {}),
       })
       // 23505 on the primary key: this same request already went through on an earlier try
       const already = !!insErr && (insErr as any).code === '23505' && /rfqs_pkey/.test(insErr.message || '')
@@ -1364,7 +1374,8 @@ export default function QuickRequestPage() {
       let coverage: any = null
       try { const { data: cv } = await supabase.rpc('get_rfq_coverage', { p_rfq: sentId }); coverage = cv || null } catch {}
       sentOk = true
-      setSent({ id: sentId, expires, coverage, stale, budgetFailed })
+      setSent({ id: sentId, expires, coverage, stale, budgetFailed, ...(direct ? { direct: direct.name } : {}) })
+      setDirect(null)
       setFirstHours(null); setFirstOffer(false)
       setDone(true); askFeedback('rfq_sent')
     } catch {
@@ -1497,7 +1508,7 @@ export default function QuickRequestPage() {
   if (done) {
     const cov = sent?.coverage
     const reached = Number(cov?.reached) || 0
-    const uncovered: string[] = Array.isArray(cov?.items) ? cov.items.filter((x: any) => Number(x?.suppliers) === 0).map((x: any) => String(x?.name || '')).filter(Boolean) : []
+    const uncovered: string[] = !sent?.direct && Array.isArray(cov?.items) ? cov.items.filter((x: any) => Number(x?.suppliers) === 0).map((x: any) => String(x?.name || '')).filter(Boolean) : []
     const suppliersAr = (n: number) => arCount(n, 'مورد واحد', 'موردَين', 'موردين', 'مورداً')
     return shell(
       <div className="max-w-lg mx-auto bg-white rounded-3xl p-6 sm:p-10 text-center border border-gray-100 shadow-sm">
@@ -1523,7 +1534,9 @@ export default function QuickRequestPage() {
             <Link href={`/contractor/rfq/${sent.id}`} className="min-h-[44px] px-4 inline-flex items-center rounded-xl text-sm font-extrabold text-[#071827]" style={{ background: '#D4A543' }}>{L('View the offer', 'آفر دیکھیں', 'اعرض العرض')}</Link>
           </div>
         )}
-        {cov && reached > 0 ? (
+        {sent?.direct ? (
+          <p className="text-gray-700 font-semibold">{L(`We sent your request to ${sent.direct} only. If they do not price it within a day, we send it to other matching suppliers.`, `ہم نے آپ کی درخواست صرف ${sent.direct} کو بھیجی ہے۔ اگر وہ ایک دن میں قیمت نہ دیں تو ہم اسے دوسرے متعلقہ سپلائرز کو بھیج دیں گے۔`, `أرسلنا طلبك إلى ${sent.direct} وحده. وإن لم يسعّره خلال يوم نرسله إلى موردين مختصين آخرين.`)}</p>
+        ) : cov && reached > 0 ? (
           <p className="text-gray-700 font-semibold">{L(`Your request reached ${reached} supplier${reached === 1 ? '' : 's'}.`, `آپ کی درخواست ${reached} ${reached === 1 ? 'سپلائر' : 'سپلائرز'} تک پہنچ گئی۔`, `وصل طلبك إلى ${suppliersAr(reached)}.`)}</p>
         ) : (
           <p className="text-gray-600">{L('We will notify you as soon as an offer arrives.', 'کوئی بھی آفر آتے ہی ہم آپ کو اطلاع دیں گے۔', 'سنُبلغك فور وصول أي عرض.')}</p>
@@ -1630,6 +1643,13 @@ export default function QuickRequestPage() {
         <div>
           <div className="text-[13px] font-bold text-[#9D7425] mb-1">{L('One request… and offers from several suppliers in your hands', 'ایک درخواست… اور کئی سپلائرز کی آفرز آپ کے ہاتھ میں', 'طلب واحد… وعروض عدة موردين بين يديك')}</div>
           <h1 className="text-2xl font-extrabold text-navy">{simple ? L('What does your home need?', 'آپ کے گھر کو کیا چاہیے؟', 'ماذا يحتاج بيتك؟') : L('What do you need?', 'آپ کو کیا چاہیے؟', 'ماذا تحتاج؟')}</h1>
+          {direct && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-[#D4A543] bg-[#D4A543]/10 px-4 py-3" role="status">
+              <span className="text-sm font-extrabold text-navy">{L(`Your request goes to ${direct.name} only`, `آپ کی درخواست صرف ${direct.name} کو جائے گی`, `سيُرسل طلبك إلى ${direct.name} وحده`)}</span>
+              <button type="button" onClick={() => { setDirect(null); try { window.history.replaceState(null, '', '/contractor/rfq/quick') } catch {} }}
+                className="min-h-[44px] px-3 rounded-xl text-[13px] font-bold border border-gray-300 bg-white text-gray-700">{L('Send to all matching suppliers', 'تمام متعلقہ سپلائرز کو بھیجیں', 'أرسله إلى كل الموردين المختصين')}</button>
+            </div>
+          )}
           {simple && <p className="mt-1 text-sm font-semibold text-[#0B2438]">{L('Three steps: what you need, how many, and where and when.', 'تین قدم: کیا، کتنا، اور کہاں اور کب۔', 'ثلاث خطوات: ماذا تحتاج، وكم، وأين ومتى.')}</p>}
           {buyerType === 'business' && canProjects && (
             <a href="/contractor/project/new" className="mt-3 flex items-center justify-between gap-3 rounded-xl border-2 border-[#D4A543] bg-[#D4A543]/10 px-4 py-3 hover:bg-[#D4A543]/20">

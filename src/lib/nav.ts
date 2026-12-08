@@ -70,6 +70,8 @@ export function getNav(role: string | undefined, locale: string, active: string)
       { href: '/contractor', icon: '🏠', label: L('Dashboard', 'ڈیش بورڈ', 'الرئيسية'), section: sec, mobile: 1 },
       { href: '/contractor/rfq/quick', icon: '📝', label: L('Request a price', 'قیمت معلوم کریں', 'اطلب سعراً'), section: sec, mobile: 3 },
       { href: '/contractor/rfqs', icon: '🧾', label: L('My requests and deals', 'درخواستیں اور ڈیلز', 'طلباتي وصفقاتي'), mobileLabel: L('My requests', 'میری درخواستیں', 'طلباتي'), section: sec, mobile: 2 },
+      // migration 323: saved sellers + sellers dealt with, to ask the same seller again
+      { href: '/contractor/suppliers', icon: '⭐', label: L('My suppliers', 'میرے سپلائرز', 'موردوني'), section: sec },
       // a home buyer («لبيتي») does not see the business tools (UX study 2026-11-22); still reachable by URL.
       // One name for each tool everywhere (UX-144): «جدول الكميات» and «تسعير مناقصة».
       { href: '/contractor/project/new', icon: '📋', label: L('Bill of quantities', 'مقداروں کا جدول', 'جدول الكميات'), section: sec, only: 'business' },

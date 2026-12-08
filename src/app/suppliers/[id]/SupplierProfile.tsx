@@ -14,6 +14,7 @@ import AutoTr from '@/components/shared/AutoTr'
 import { tierLabel, tierIcon } from '@/lib/sellers'
 import SellerIcon from '@/components/shared/SellerIcon'
 import Glyph from '@/components/shared/Glyph'
+import FavoriteSupplier from '@/components/deal/FavoriteSupplier'
 import { getSectorLabel } from '@/types'
 import { REVIEW_TAGS, splitReview } from '@/lib/reviews'
 
@@ -167,9 +168,13 @@ export default function SupplierProfile({ s }: { s: any }) {
 
         {viewerRole !== 'supplier' && (
         <div className="mt-6 pt-5 border-t border-gray-100 text-center">
-          {/* honest about routing (round-7 UX-166) */}
-          <p className="text-sm text-gray-600 mb-3">{L('A request cannot be sent to one particular supplier: your request reaches all the suppliers specialised in your materials in your region, this supplier among them if your materials are in its specialty.', 'درخواست کسی خاص سپلائر کو نہیں بھیجی جا سکتی: آپ کی درخواست آپ کے علاقے میں آپ کے سامان کے تمام ماہر سپلائرز تک پہنچتی ہے، اور اگر آپ کا سامان اس سپلائر کے شعبے میں ہو تو اس تک بھی۔', 'لا يمكن توجيه الطلب إلى مورد بعينه: يصل طلبك إلى كل الموردين المختصين بموادك في منطقتك، ومنهم هذا المورد إذا كانت موادك ضمن تخصصه.')}</p>
-          <Link href="/contractor/rfq/quick" className="btn-orange text-sm">{L('Request a price', 'قیمت منگوائیں', 'اطلب سعراً')}</Link>
+          {/* migration 323: a request can go to this seller only («طلب موجّه»), or to every matching seller */}
+          <p className="text-sm text-gray-600 mb-3">{L('Ask this supplier directly: your request reaches him alone first; if he does not price it within a day, we send it to other matching suppliers.', 'اس سپلائر سے براہ راست پوچھیں: آپ کی درخواست پہلے صرف اسی تک پہنچے گی؛ اگر وہ ایک دن میں قیمت نہ دے تو ہم اسے دوسرے متعلقہ سپلائرز کو بھیج دیں گے۔', 'اطلب من هذا المورد مباشرة: يصل طلبك إليه وحده أولاً، وإن لم يسعّره خلال يوم نرسله إلى موردين مختصين آخرين.')}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Link href={`/contractor/rfq/quick?to=${s.id}`} className="btn-orange text-sm">{L('Request from this supplier', 'اس سپلائر سے قیمت منگوائیں', 'اطلب من هذا المورد')}</Link>
+            {viewerRole === 'contractor' && <FavoriteSupplier supplierId={s.id} locale={locale} />}
+          </div>
+          <p className="mt-3"><Link href="/contractor/rfq/quick" className="text-sm font-semibold text-[#0B2438] hover:underline">{L('Or ask all matching suppliers', 'یا تمام متعلقہ سپلائرز سے پوچھیں', 'أو اطلب من كل الموردين المختصين')}</Link></p>
         </div>
         )}
       </div>

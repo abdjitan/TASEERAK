@@ -214,6 +214,10 @@ const TITLES: Record<string, Tri> = {
   rfq_expired: { ar: 'انتهى الطلب دون اختيار', en: 'The request ended without a choice', ur: 'درخواست کسی انتخاب کے بغیر ختم ہو گئی' },
   uncovered: { ar: 'طلب بلا مورد مطابق', en: 'A request with no matching supplier', ur: 'ایسی درخواست جس کا کوئی مطابق سپلائر نہیں' },
   deal_closed: { ar: 'أُلغيت الصفقة بقرار فريق تسعيرك', en: 'The deal was cancelled by the Taseerak team', ur: 'تسعیرک ٹیم نے ڈیل منسوخ کر دی' },
+  // migration 322: a buyer or a seller cancels a chosen deal before delivery
+  deal_cancelled_by_buyer: { ar: 'ألغى المشتري الصفقة', en: 'The buyer cancelled the deal', ur: 'خریدار نے ڈیل منسوخ کر دی' },
+  deal_declined_by_supplier: { ar: 'اعتذر المورد عن التوريد', en: 'The seller can’t supply the order', ur: 'سپلائر آرڈر فراہم نہیں کر سکتا' },
+  offer_revived: { ar: 'عاد عرضك قابلاً للاختيار', en: 'Your offer can be chosen again', ur: 'آپ کی آفر دوبارہ منتخب ہو سکتی ہے' },
   dispute_opened: { ar: 'بلاغ عن مشكلة في صفقة', en: 'A problem was reported in a deal', ur: 'ڈیل میں مسئلے کی اطلاع' },
   // round-8 UX-011: types that had no template
   dispute_resolved: { ar: 'سُجّلت نتيجة البلاغ', en: 'The report’s outcome was recorded', ur: 'شکایت کا نتیجہ درج ہو گیا' },
@@ -457,6 +461,22 @@ function body(key: string, d: any, l: NotifLocale): string | null {
       const tail = toSupplier ? pick({ ar: ' لا تسلّم بضاعة هذه الصفقة.', en: ' Do not deliver the goods for this deal.', ur: ' اس ڈیل کا سامان نہ بھیجیں۔' }) : ''
       return pick({ ar: `أُلغيت صفقة ${L} بقرار فريق تسعيرك: ${reason}.`, en: `The deal ${L} was cancelled by the Taseerak team: ${reason}.`, ur: `تسعیرک ٹیم نے ڈیل ${L} منسوخ کر دی: ${reason}۔` }) + tail
     }
+    case 'deal_cancelled_by_buyer': {
+      const reason = (str(d?.reason) || '').replace(/[s.。۔!؟?،,;:]+$/u, '')
+      if (!L || !reason) return null
+      return pick({ ar: `ألغى المشتري صفقة ${L}: ${reason}. لا تسلّم بضاعة هذه الصفقة.`, en: `The buyer cancelled the deal ${L}: ${reason}. Do not deliver the goods for this deal.`, ur: `خریدار نے ڈیل ${L} منسوخ کر دی: ${reason}۔ اس ڈیل کا سامان نہ بھیجیں۔` })
+    }
+    case 'deal_declined_by_supplier': {
+      const reason = (str(d?.reason) || '').replace(/[s.。۔!؟?،,;:]+$/u, '')
+      if (!L || !reason) return null
+      const tail = d?.reopened ? (Number(d?.revived) > 0
+        ? pick({ ar: ' أعدنا فتح طلبك، فاختر عرضاً آخر.', en: ' We reopened your request: choose another offer.', ur: ' ہم نے آپ کی درخواست دوبارہ کھول دی، دوسری آفر منتخب کریں۔' })
+        : pick({ ar: ' أعدنا فتح طلبك ليصلك عروض جديدة.', en: ' We reopened your request so new offers can reach you.', ur: ' ہم نے آپ کی درخواست دوبارہ کھول دی تاکہ نئی آفرز آ سکیں۔' })) : ''
+      return pick({ ar: `اعتذر المورد عن توريد ${L}: ${reason}.`, en: `The seller can’t supply ${L}: ${reason}.`, ur: `سپلائر ${L} فراہم نہیں کر سکتا: ${reason}۔` }) + tail
+    }
+    case 'offer_revived':
+      if (!L) return null
+      return pick({ ar: `أُلغيت الصفقة التي اختارها المشتري في ${L}، فعاد عرضك ضمن العروض التي يختار منها.`, en: `The deal the buyer chose on ${L} was cancelled, so your offer is among the ones he can choose again.`, ur: `${L} پر خریدار کی منتخب ڈیل منسوخ ہو گئی، اس لیے آپ کی آفر دوبارہ انتخاب میں شامل ہے۔` })
     case 'dispute_opened': {
       const by = str(d?.by)
       if (!L || (by !== 'buyer' && by !== 'supplier')) return null
@@ -495,6 +515,9 @@ function body(key: string, d: any, l: NotifLocale): string | null {
 function title(key: string, d: any, l: NotifLocale): string | null {
   if (key === 'new_rfq' && (d?.only_new === true || d?.only_new === 'true'))
     return { ar: 'أُضيفت مواد تناسبك إلى طلب تسعير', en: 'Materials that match what you sell were added to a request', ur: 'درخواست میں آپ کی فروخت سے مماثل اشیاء شامل کی گئیں' }[l]
+  // 323: a request the buyer sent to this seller alone
+  if (key === 'new_rfq' && (d?.direct === true || d?.direct === 'true'))
+    return { ar: 'طلب تسعير موجّه إليك', en: 'A price request sent to you directly', ur: 'براہ راست آپ کو بھیجی گئی قیمت کی درخواست' }[l]
   // 301 fallback: a request sent outside the seller's usual range says so
   if (key === 'new_rfq' && (d?.out_of_range === true || d?.out_of_range === 'true'))
     return { ar: 'طلب تسعير خارج نطاقك المعتاد', en: 'A price request outside your usual range', ur: 'آپ کے معمول کے دائرے سے باہر قیمت کی درخواست' }[l]

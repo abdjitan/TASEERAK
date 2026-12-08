@@ -10,8 +10,7 @@
 // Owner 2026-11-30: the business name (as on the CR) and the CR number are required on screen 1 (migration 311).
 // No VAT or email here: they move to the «قوِّ ملفك» card later (settings). The CR is not needed to
 // finish (owner decision: a shop may send its first offers before its CR is verified; server side elsewhere).
-// TODO(supplier home owner): show a «قوِّ ملفك» card on /supplier/dashboard (CR, VAT, exact map pin, photos,
-// email) linking to /settings?tab=profile and /settings?tab=docs.
+// The «قوِّ ملفك» card on /supplier/dashboard (2026-12-08) lists those (verified CR, VAT, map pin, mobile, email).
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'

@@ -11,7 +11,8 @@ import PageLoader from '@/components/shared/PageLoader'
 import LoadError from '@/components/shared/LoadError'
 import { rfqDisplayName } from '@/lib/rfqName'
 import Glyph from '@/components/shared/Glyph'
-import { Flag, Check, CheckCheck } from 'lucide-react'
+import { Flag, Check, CheckCheck, Paperclip, FileText } from 'lucide-react'
+import { fileHref } from '@/lib/fileHref'
 import AutoTr from '@/components/shared/AutoTr'
 import { realtimeTopic } from '@/lib/realtimeTopic'
 import { useEnsureVerified } from '@/components/shared/VerifyGate'
@@ -291,6 +292,36 @@ function Messages() {
 
   function retry(m: any) { deliver(m.body, m.id) }
 
+  // migration 324: a file in the chat (after an offer is chosen), stored privately and opened through /api/file
+  const CHAT_FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [fileBusy, setFileBusy] = useState(false)
+  const [fileErr, setFileErr] = useState('')
+  async function sendFile(file: File) {
+    setFileErr('')
+    if (!CHAT_FILE_TYPES.includes(file.type)) { setFileErr(L('Send a PDF, a photo, Excel or Word file.', 'PDF، تصویر، Excel یا Word فائل بھیجیں۔', 'أرسل ملف PDF أو صورة أو Excel أو Word.')); return }
+    if (file.size > 15 * 1024 * 1024) { setFileErr(L('The file is larger than 15 MB.', 'فائل 15 MB سے بڑی ہے۔', 'حجم الملف أكبر من 15 ميغابايت.')); return }
+    const convoId = activeId
+    const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin'
+    const path = `${me}/chat/${convoId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+    setFileBusy(true)
+    const supabase = createClient()
+    const up = await supabase.storage.from('licenses').upload(path, file, { contentType: file.type, upsert: false })
+    if (up.error) { setFileBusy(false); setFileErr(L('Could not upload the file. Try again.', 'فائل اپ لوڈ نہیں ہو سکی۔ دوبارہ کوشش کریں۔', 'تعذّر رفع الملف. حاول مرة أخرى.')); return }
+    const { data: newId, error } = await supabase.rpc('send_message_file', { p_conversation_id: convoId, p_path: path, p_name: file.name.slice(0, 120) })
+    setFileBusy(false)
+    if (error) {
+      setFileErr(/chat_files_after_award/.test(error.message || '') ? L('Files can be sent after an offer is chosen.', 'آفر منتخب ہونے کے بعد فائلیں بھیجی جا سکتی ہیں۔', 'يمكن إرسال الملفات بعد اختيار العرض.') : L('Could not send the file. Try again.', 'فائل نہیں بھیجی جا سکی۔ دوبارہ کوشش کریں۔', 'تعذّر إرسال الملف. حاول مرة أخرى.'))
+      return
+    }
+    if (newId) {
+      const { data: row } = await supabase.from('messages').select('*').eq('id', newId as any).maybeSingle()
+      if (row) setMsgs(prev => prev.some((m: any) => m.id === row.id) ? prev : [...prev, row])
+    }
+    setLastMine(prev => ({ ...prev, [convoId]: true }))
+    loadConvos()
+  }
+
   useEffect(() => { setMenuOpen(false); setReportOpen(false); setNotice(''); setBstate(null) }, [activeId])
 
   async function toggleBlock() {
@@ -550,7 +581,23 @@ function Messages() {
                     <div className={`flex ${mine === (dir === 'rtl') ? 'justify-start' : 'justify-end'}`}>
                       <div className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm ${mine ? 'text-white' : 'bg-white border border-gray-100 text-gray-800'}`} style={mine ? { background: m._status === 'failed' ? '#B42318' : '#0B2438' } : {}}>
                         {role === 'admin' && !mine && <Link href={`/admin/users/${m.sender_id}`} className="block text-[11px] font-bold text-[#8F6820] mb-0.5 hover:underline" dir="auto">{adminNames[m.sender_id] || (m.sender_id === active?.contractor_id ? L('Buyer', 'خریدار', 'مشتري') : L('Supplier', 'سپلائر', 'مورد'))}</Link>}
-                        <div className="whitespace-pre-wrap break-words">{mine ? m.body : <AutoTr text={m.body} locale={locale} />}</div>
+                        {m.type === 'file' && m.file_url ? (
+                          <div className="space-y-1">
+                            {/\.(jpe?g|png|webp)$/i.test(String(m.file_url)) && (
+                              <a href={fileHref(m.file_url)} target="_blank" rel="noopener noreferrer" className="block">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={fileHref(m.file_url)} alt={m.content || ''} loading="lazy" className="max-h-56 rounded-lg bg-white object-contain" />
+                              </a>
+                            )}
+                            <a href={fileHref(m.file_url)} target="_blank" rel="noopener noreferrer"
+                              className={`inline-flex items-center gap-1.5 min-h-[44px] font-bold underline break-all ${mine ? 'text-white' : 'text-[#0B2438]'}`}>
+                              <FileText className="w-4 h-4 shrink-0" aria-hidden /> <span dir="auto">{m.content || L('Attachment', 'منسلکہ', 'مرفق')}</span>
+                            </a>
+                            {m.body && m.body !== m.content && <div className="whitespace-pre-wrap break-words">{mine ? m.body : <AutoTr text={m.body} locale={locale} />}</div>}
+                          </div>
+                        ) : (
+                          <div className="whitespace-pre-wrap break-words">{mine ? m.body : <AutoTr text={m.body} locale={locale} />}</div>
+                        )}
                         <div className={`text-xs mt-1 ${mine ? 'text-white/80' : 'text-gray-500'}`}>
                           {m._status === 'pending' ? `${L('Sending…', 'بھیجا جا رہا ہے…', 'جارٍ الإرسال…')}`
                             : m._status === 'failed'
@@ -610,7 +657,20 @@ function Messages() {
                   {L('You are viewing this conversation as an admin: read only. To contact a party, use the support messages on their account page.', 'آپ یہ گفتگو ایڈمن کے طور پر دیکھ رہے ہیں: صرف پڑھنے کے لیے۔ کسی فریق سے رابطے کے لیے اس کے اکاؤنٹ صفحے پر سپورٹ پیغامات استعمال کریں۔', 'تطّلع على هذه المحادثة بصفتك مديراً: للقراءة فقط. للتواصل مع أحد الطرفين استخدم رسائل الدعم في صفحة حسابه.')}
                 </p>
               ) : (
+              <>
+              {fileErr && <p role="alert" className="px-3 pt-2 text-[13px] text-red-700">{fileErr}</p>}
               <form onSubmit={send} className="p-3 border-t border-gray-100 flex items-end gap-2 mt-2">
+                {awarded && awardChecked && !blocked && (
+                  <>
+                    <input ref={fileInputRef} type="file" className="hidden" accept={CHAT_FILE_TYPES.join(',')}
+                      onChange={e => { const fl = e.target.files?.[0]; e.target.value = ''; if (fl) sendFile(fl) }} />
+                    <button type="button" onClick={() => fileInputRef.current?.click()} disabled={fileBusy}
+                      aria-label={L('Attach a file', 'فائل منسلک کریں', 'إرفاق ملف')} title={L('Attach a file (PDF, photo, Excel, Word)', 'فائل منسلک کریں (PDF، تصویر، Excel، Word)', 'إرفاق ملف (PDF أو صورة أو Excel أو Word)')}
+                      className="min-w-[44px] min-h-[44px] grid place-items-center rounded-xl border border-gray-200 bg-white text-[#0B2438] disabled:opacity-50">
+                      {fileBusy ? <span className="text-[11px] font-bold">…</span> : <Paperclip className="w-5 h-5" aria-hidden />}
+                    </button>
+                  </>
+                )}
                 <textarea ref={boxRef} rows={1} value={body} onChange={e => setBody(e.target.value)} disabled={blocked} aria-label={L('Message', 'پیغام', 'نص الرسالة')}
                   onKeyDown={(e: any) => {
                     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent?.isComposing) return
@@ -622,6 +682,7 @@ function Messages() {
                   {L('Send', 'بھیجیں', 'إرسال')}
                 </button>
               </form>
+              </>
               )}
             </>
           )}

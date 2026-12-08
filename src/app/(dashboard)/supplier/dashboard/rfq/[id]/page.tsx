@@ -20,6 +20,7 @@ import LanguageSwitcher from '@/components/shared/LanguageSwitcher'
 import AppShell from '@/components/shared/AppShell'
 import { getNav } from '@/lib/nav'
 import DealProtection from '@/components/shared/DealProtection'
+import CancelDeal from '@/components/deal/CancelDeal'
 import { productImageUrl, imgFallback } from '@/lib/productImage'
 import { getProductLabel, getSubCategoryLabel, getUnitLabel, detectSubCategory, getRegionLabel, CITIES_BY_REGION } from '@/types'
 
@@ -2152,6 +2153,8 @@ export default function SupplierRFQPage() {
                   pickup={rfq.delivery_required === false}
                   pickupPlace={isIndependent ? '' : myPlace}
                 />
+                {/* migration 322: «لا أستطيع التوريد» before delivery (the account owner only) */}
+                {!isMember && <div className="mt-3 text-start"><CancelDeal offer={existingOffer} side="supplier" locale={locale} onDone={() => window.location.reload()} /></div>}
               </div>
             )}
 

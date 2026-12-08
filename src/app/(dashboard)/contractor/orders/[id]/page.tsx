@@ -5,6 +5,8 @@ import PageLoader from '@/components/shared/PageLoader'
 import AppShell from '@/components/shared/AppShell'
 import LoadError from '@/components/shared/LoadError'
 import DealProtection from '@/components/shared/DealProtection'
+import CancelDeal, { dealClosedText } from '@/components/deal/CancelDeal'
+import FavoriteSupplier from '@/components/deal/FavoriteSupplier'
 import { getNav } from '@/lib/nav'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
@@ -480,7 +482,7 @@ export default function OrderDetailPage() {
         {/* round-6 UX-029: a grey bar that also prints, and a «ملغاة» watermark on the printed copy */}
         {dealClosed && (
           <div role="status" className="rounded-xl bg-gray-100 border border-gray-300 text-gray-800 text-sm font-semibold px-4 py-3 leading-relaxed print:border-gray-500">
-            <Glyph e="ℹ" /> {L(`This deal was cancelled by a decision of the Taseerak team on ${closedOn}.`, `یہ ڈیل ${closedOn} کو تسعیرک کی ٹیم کے فیصلے سے منسوخ کر دی گئی۔`, `أُلغيت هذه الصفقة بقرار فريق تسعيرك بتاريخ ${closedOn}.`)}
+            <Glyph e="ℹ" /> {dealClosedText(offer, isBuyer ? 'buyer' : 'supplier', locale, closedOn)}
             {offer.deal_closed_reason ? <> <span dir="auto">{L('Reason: ', 'وجہ: ', 'السبب: ')}<AutoTr text={offer.deal_closed_reason} locale={locale} /></span></> : null}
           </div>
         )}
@@ -548,6 +550,11 @@ export default function OrderDetailPage() {
               pickupPlace={isIndependentOffer(offer) ? '' : supplierPlace}
               onChange={(o: any) => setOffer((prev: any) => (prev ? { ...prev, ...o } : prev))}
             />
+            {/* migration 322: before delivery and payment the buyer may cancel; the request reopens */}
+            <div className="mt-3">
+              <CancelDeal offer={offer} side="buyer" locale={locale}
+                onDone={(r: any) => { if (r?.reopened && r?.rfq_id) window.location.href = '/contractor/rfq/' + r.rfq_id; else load() }} />
+            </div>
           </div>
         )}
 
@@ -570,6 +577,14 @@ export default function OrderDetailPage() {
               className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-bold border border-[#0B2438] text-[#0B2438] bg-white hover:bg-[#0B2438]/5 disabled:opacity-50">
               <Glyph e="✉" /> {isBuyer ? L('Message the supplier', 'سپلائر کو پیغام', 'راسل المورد') : L('Message the buyer', 'خریدار کو پیغام', 'راسل المشتري')}
             </button>
+            {/* migration 323: keep this seller in «موردوني» and ask him directly next time */}
+            {isBuyer && <FavoriteSupplier supplierId={offer.supplier_id} locale={locale} />}
+            {isBuyer && (
+              <Link href={`/contractor/rfq/quick?to=${offer.supplier_id}`}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-bold border border-[#0B2438] text-[#0B2438] bg-white hover:bg-[#0B2438]/5">
+                {L('New request to this supplier', 'اس سپلائر کو نئی درخواست', 'طلب جديد من هذا المورد')}
+              </Link>
+            )}
             {chatErr && <p role="alert" className="basis-full text-sm text-red-700">{chatErr}</p>}
           </div>
         )}

@@ -15,7 +15,7 @@ const BY_PATH: [RegExp, any][] = [
   [/^\/supplier\/prices/, ChartLine], [/^\/supplier\/analytics/, Trophy], [/^\/supplier\/branches/, Building2],
   [/^\/supplier\/team/, Users], [/^\/supplier\/subscription/, Star],
   [/^\/contractor$/, House], [/^\/contractor\/rfq\/quick/, FilePlus2], [/^\/contractor\/rfqs/, ClipboardList],
-  [/^\/contractor\/orders/, Package], [/^\/contractor\/project/, FileSpreadsheet], [/^\/contractor\/tender/, FileStack],
+  [/^\/contractor\/orders/, Package], [/^\/contractor\/suppliers/, Star], [/^\/contractor\/project/, FileSpreadsheet], [/^\/contractor\/tender/, FileStack],
   [/^\/messages/, MessageSquare], [/^\/market/, TrendingUp], [/^\/location/, MapPin], [/^\/settings/, Settings], [/^\/invite-friends/, UserPlus],
   [/^\/support/, LifeBuoy], [/^\/notifications/, Bell],
 ]

@@ -1570,6 +1570,47 @@ export default function SupplierDashboard() {
             </div>
           )}
 
+          {/* «قوِّ ملفك» (owner 2026-12-07 review week 2; the TODO left in SellerWizard): what makes buyers trust
+              the profile, beyond what pricing needs. Owner only; hidden once everything is done. */}
+          {!isMember && profile && profile.region && (() => {
+            const items = [
+              ...(kindCompany ? [{ k: 'verified', ok: profile.verification_status === 'verified', href: '/settings?tab=docs',
+                label: L('The «Verified» badge (commercial registration)', '«تصدیق شدہ» نشان (تجارتی رجسٹریشن)', 'شارة «موثّق» (السجل التجاري)') }] : []),
+              ...(kindCompany ? [{ k: 'vat', ok: !!profile.vat_number || vatNotReg, href: '/settings?tab=profile#set-vat',
+                label: L('VAT number, or «not registered»', 'VAT نمبر، یا «رجسٹرڈ نہیں»', 'الرقم الضريبي، أو «غير مسجّلة»') }] : []),
+              ...(!isIndep ? [{ k: 'pin', ok: profile.latitude != null && profile.longitude != null, href: '/location',
+                label: L('Your exact location on the map', 'نقشے پر آپ کا درست مقام', 'موقعك الدقيق على الخريطة') }] : []),
+              { k: 'mobile', ok: !!profile.phone_verified_at, href: '/settings', label: L('A verified mobile number', 'تصدیق شدہ موبائل نمبر', 'رقم جوال موثّق') },
+              { k: 'email', ok: !!(user?.email_confirmed_at || profile.email_verified_at), href: '/settings', label: L('A confirmed email', 'تصدیق شدہ ای میل', 'بريد إلكتروني مؤكّد') },
+            ]
+            const done = items.filter(i => i.ok).length
+            if (done === items.length) return null
+            return (
+              <section aria-labelledby="sup-strength-h" className="rounded-2xl p-5 border border-gray-200 bg-white">
+                <h2 id="sup-strength-h" className="font-extrabold text-[#0B2438] flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-[#D4A543]" aria-hidden />{L('Strengthen your profile', 'اپنی پروفائل مضبوط کریں', 'قوِّ ملفك')}</h2>
+                <p className="mt-1 text-[13px] text-gray-600">{L('Buyers choose a complete profile with more confidence.', 'خریدار مکمل پروفائل کو زیادہ اعتماد سے چنتے ہیں۔', 'يختار المشترون الملف المكتمل بثقة أكبر.')}</p>
+                <div className="mt-3 h-2 rounded-full bg-gray-100 overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}
+                  aria-label={L(`${done} of ${items.length} done`, `${items.length} میں سے ${done} مکمل`, `أُنجز ${done} من ${items.length}`)}>
+                  <div className="h-full rounded-full" style={{ width: `${Math.round((done / items.length) * 100)}%`, background: 'linear-gradient(90deg,#D4A543,#F5C55B)' }} />
+                </div>
+                <ul className="mt-3 space-y-1">
+                  {items.map(i => (
+                    <li key={i.k}>
+                      {i.ok ? (
+                        <span className="flex items-center gap-2 min-h-[36px] text-[13px] text-gray-500"><Check className="w-4 h-4 text-[#0F6E56]" aria-hidden /><span className="line-through">{i.label}</span><span className="sr-only">{L('done', 'مکمل', 'مُنجز')}</span></span>
+                      ) : (
+                        <Link href={i.href} className="flex items-center justify-between gap-2 min-h-[44px] text-[13px] font-bold text-[#0B2438] hover:underline">
+                          <span className="flex items-center gap-2"><span className="w-4 h-4 rounded-full border-2 border-[#D4A543]" aria-hidden />{i.label}</span>
+                          <ArrowFwd className="w-4 h-4 shrink-0" aria-hidden />
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })()}
+
           {/* «كيف تفوز بالعروض؟» three short tips */}
           <div className="rounded-2xl p-5 border border-[#D4A543]/35" style={{ background: 'linear-gradient(160deg,#FFFBF1,#FFFFFF)' }}>
             <h2 className="font-extrabold text-[#0B2438] flex items-center gap-2"><Lightbulb className="w-5 h-5 text-[#D4A543]" aria-hidden />{L('How do you win offers?', 'آفرز کیسے جیتیں؟', 'كيف تفوز بالعروض؟')}</h2>
