@@ -33,6 +33,7 @@ export function getNav(role: string | undefined, locale: string, active: string)
       { href: '/admin/ai-lab', icon: createElement(Glyph, { e: '🤖' }), label: L('AI lab', 'AI لیب', 'مختبر الذكاء الاصطناعي'), section: sec },
       { href: '/admin/suggestions', icon: '💡', label: L('Suggestions', 'تجاویز', 'اقتراحات المستخدمين'), section: sec },
       { href: '/admin/reports', icon: '🚩', label: L('User reports', 'رپورٹس', 'البلاغات'), section: sec },
+      { href: '/admin/launch', icon: '🚀', label: L('Launch phase', 'لانچ مرحلہ', 'مرحلة الإطلاق'), section: sec },
       { href: '/admin/contact', icon: '✉️', label: L('Contact messages', 'رابطہ پیغامات', 'رسائل التواصل'), section: sec },
       { href: '/admin/invites', icon: '💬', label: L('Supplier invites', 'سپلائر دعوتیں', 'دعوات الموردين'), section: sec },
       { href: '/admin/whatsapp', icon: '💬', label: L('WhatsApp support', 'واٹس ایپ سپورٹ', 'واتساب الدعم'), section: sec },

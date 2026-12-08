@@ -27,6 +27,8 @@ import { toLatinDigits } from '@/lib/phone'
 import { toE164, firebaseReady } from '@/lib/firebaseConfig'
 import { normalizeCrInput, crTakenText, isUnifiedCr, crFormatText, crSupportHref, teamInviteHintText } from '@/lib/cr'
 import PublicFooter from '@/components/public/PublicFooter'
+import WaitlistForm from '@/components/shared/WaitlistForm'
+import { getLaunchPhase, hasPendingInvite } from '@/lib/launchPhase'
 
 // ── تسجيل مبسّط (خطوة واحدة) ──────────────────────────────────────────────
 // نجمع الحد الأدنى فقط: الدور + الاسم + اسم الشركة + الجوال + البريد + كلمة المرور.
@@ -150,6 +152,9 @@ export default function RegisterPage() {
   // buyer-first (owner 2026-11-12, app parity 087454f): a plain /register is a buyer signup;
   // ?role=supplier or ?kind= makes it a supplier signup. A switch row near the bottom flips it.
   const [selectedType, setSelectedType] = useState<'contractor' | 'supplier'>('contractor')
+  // supplier-first phase (migration 325): a buyer without an invite link joins the waitlist instead
+  const [buyerWaitlist, setBuyerWaitlist] = useState(false)
+  useEffect(() => { getLaunchPhase().then(p => setBuyerWaitlist(p === 'suppliers' && !hasPendingInvite()), () => {}) }, [])
   const [sellerKind, setSellerKind] = useState<'company' | 'independent' | null>(null)
   // #13: the page to land on after sign-up, carried on the «faster with your mobile» link to /login
   const [nextQs, setNextQs] = useState('')
@@ -413,14 +418,14 @@ export default function RegisterPage() {
                 ? (locale === 'en' ? 'The invitation is not valid' : locale === 'ur' ? 'دعوت درست نہیں' : 'الدعوة غير صالحة')
                 : teamToken
                 ? (locale === 'en' ? `Join the team of ${teamCompany || 'the company'}` : locale === 'ur' ? `${teamCompany || 'کمپنی'} کی ٹیم میں شامل ہوں` : `انضم إلى فريق ${teamCompany || 'الشركة'}`)
-                : selectedType === 'supplier' ? (sellerKind === 'independent' ? (locale === 'en' ? 'Register as a pricing agent' : locale === 'ur' ? 'قیمت ایجنٹ کے طور پر رجسٹر کریں' : 'سجّل كوسيط تسعير') : t.supTitle) : t.title}</h1>
+                : selectedType === 'supplier' ? (sellerKind === 'independent' ? (locale === 'en' ? 'Register as a pricing agent' : locale === 'ur' ? 'قیمت ایجنٹ کے طور پر رجسٹر کریں' : 'سجّل كوسيط تسعير') : t.supTitle) : buyerWaitlist && !teamToken ? (locale === 'en' ? 'Buyer waitlist' : locale === 'ur' ? 'خریداروں کی انتظار کی فہرست' : 'قائمة انتظار المشترين') : t.title}</h1>
               <p className="text-ink-2 mt-1.5 text-sm">{teamToken && teamInvalid
                 ? (locale === 'en' ? 'Ask the account owner for a new invitation link from the Team page.' : locale === 'ur' ? 'اکاؤنٹ کے مالک سے ٹیم کے صفحے سے نیا دعوتی لنک مانگیں۔' : 'اطلب من صاحب الحساب رابط دعوة جديداً من صفحة فريق العمل.')
                 : teamToken
                 ? (locale === 'en' ? 'You will price requests in the company name from your own account. You do not need a commercial registration.' : locale === 'ur' ? 'آپ اپنے اکاؤنٹ سے کمپنی کے نام پر قیمتیں دیں گے۔ تجارتی رجسٹریشن کی ضرورت نہیں۔' : 'ستسعّر الطلبات باسم الشركة من حسابك الخاص، ولا تحتاج سجلاً تجارياً.')
                 : selectedType === 'supplier' ? (sellerKind === 'independent'
                   ? (locale === 'en' ? 'Enter your basic details now, and complete your location and what you price after signing in. Your name is shown to buyers on your offers.' : locale === 'ur' ? 'ابھی اپنی بنیادی تفصیلات درج کریں، اور سائن اِن کے بعد مقام اور آپ کن چیزوں کی قیمت دیتے ہیں مکمل کریں۔ آپ کا نام آپ کی آفرز پر خریداروں کو دکھتا ہے۔' : 'أدخل بياناتك الأساسية الآن، وأكمل موقعك وما تسعّره بعد الدخول. يظهر اسمك للمشترين على عروضك.')
-                  : t.supSub) : t.sub}</p>
+                  : t.supSub) : buyerWaitlist && !teamToken ? (locale === 'en' ? 'Sellers are joining first' : locale === 'ur' ? 'پہلے فروخت کنندگان شامل ہو رہے ہیں' : 'نستقبل الموردين أولاً') : t.sub}</p>
             </div>
 
           {teamToken && teamInvalid ? (
@@ -429,6 +434,7 @@ export default function RegisterPage() {
               <Link href="/login?m=email" className="mt-3 inline-flex items-center min-h-[44px] px-4 rounded-xl font-bold text-white text-sm" style={{ background: '#0B2438' }}>{t.login}</Link>
             </div>
           ) : (
+          buyerWaitlist && selectedType === 'contractor' && !teamToken ? <WaitlistForm locale={locale} /> :
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 text-start">
             {/* owner 2026-11-28 (supplier study P2-A): the mobile number is the main way in for buyers AND sellers;
                 this email form stays as the secondary path (a team member joins by the invitation instead) */}

@@ -10,6 +10,7 @@ import FeedbackWidget from '@/components/shared/FeedbackWidget'
 import { createClient } from '@/lib/supabase/client'
 import { useTranslation } from '@/i18n'
 import { clearAllLocalDrafts } from '@/lib/localDraft'
+import { redeemPendingInvite } from '@/lib/launchPhase'
 import NavIcon from '@/components/shared/NavIcon'
 import Glyph from '@/components/shared/Glyph'
 import { storedSellerKind, sellerKindOf, rememberSellerKind } from '@/lib/sellers'
@@ -202,6 +203,8 @@ export default function AppShell({
     createClient().auth.getSession().then(({ data: { session } }) => { if (!gone) { setSessionUid(session?.user?.id); setGuest(!session?.user); if (!session?.user) { clearShellCard(); setCard(null) } } }, () => {})
     return () => { gone = true }
   }, [userId])
+  // a buyer invite link opened before signing up (migration 325) becomes buyer access once signed in
+  useEffect(() => { if (sessionUid) redeemPendingInvite() }, [sessionUid])
   // the seller's provider_type (acting_uid's profile), re-read at most every 2 minutes so a kind change shows soon
   useEffect(() => {
     if (!sessionUid || roleHint !== 'supplier') return

@@ -38,6 +38,8 @@ import { firebaseReady } from '@/lib/firebaseConfig'
 import { canUseProjects } from '@/lib/plans'
 import QuantityCalc, { calcSupported } from '@/components/buyer/QuantityCalc'
 import { nearestSaCity } from '@/lib/saCityCoords'
+import { getLaunchPhase, buyerCanSend, hasPendingInvite, isWaitlistError, type LaunchPhase } from '@/lib/launchPhase'
+import WaitlistForm from '@/components/shared/WaitlistForm'
 import { detectSectorsFromText } from '@/lib/classify'
 
 // The one request page, for anyone: write, dictate, photograph or pick from the catalog; we turn
@@ -275,6 +277,10 @@ export default function QuickRequestPage() {
   const [fileFor, setFileFor] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [confirming, setConfirming] = useState(false) // the summary shown before sending
+  // supplier-first phase (migration 325): a buyer without access joins the waitlist instead of sending
+  const [phase, setPhase] = useState<LaunchPhase>('full')
+  const [waitlist, setWaitlist] = useState(false)
+  useEffect(() => { getLaunchPhase().then(setPhase, () => {}) }, [])
   const [reach, setReach] = useState<{ reached: number; items: { name: string; suppliers: number }[] } | null>(null)
   const [marketEst, setMarketEst] = useState<number | null>(null) // round-6 UX-143: the usual market cost, VAT included
   const [reachState, setReachState] = useState<'loading' | 'done' | 'failed'>('loading') // the check never spins forever (round-4 UX-120)
@@ -1224,7 +1230,12 @@ export default function QuickRequestPage() {
     if (sendingRef.current) return // a second tap while the first send is still going
     if (!validate()) { setConfirming(false); return }
     setConfirming(false)
-    if (guest || !userId) { askToSignUp(); return }
+    if (guest || !userId) {
+      // an invited visitor signs up as usual; anyone else joins the waitlist in the supplier phase
+      if ((await getLaunchPhase()) === 'suppliers' && !hasPendingInvite()) { setWaitlist(true); return }
+      askToSignUp(); return
+    }
+    if (!(await buyerCanSend())) { setWaitlist(true); return }
     if (!(await ensureVerified())) return // buyers browse freely; verify the mobile/email here (owner 2026-11-18)
     sendingRef.current = true
     setSending(true)
@@ -1336,6 +1347,7 @@ export default function QuickRequestPage() {
       })
       // 23505 on the primary key: this same request already went through on an earlier try
       const already = !!insErr && (insErr as any).code === '23505' && /rfqs_pkey/.test(insErr.message || '')
+      if (insErr && !already && isWaitlistError(insErr.message)) { setConfirming(false); setWaitlist(true); return }
       if (insErr && !already) {
         showError(/jwt|session/i.test(insErr.message || '') ? sessionMsg() : (insErr.message || '').includes('rfq_daily_limit')
           ? L('Daily request limit reached. Try again later.', 'آپ درخواستوں کی روزانہ حد تک پہنچ گئے ہیں۔ بعد میں دوبارہ کوشش کریں۔', 'وصلت إلى الحد اليومي للطلبات. حاول لاحقاً.')
@@ -1637,6 +1649,15 @@ export default function QuickRequestPage() {
 
   return shell(
     <div className="relative">
+      {waitlist && (
+        <div className="fixed inset-0 z-[70] bg-black/40 grid place-items-center p-4" role="dialog" aria-modal="true" onClick={() => setWaitlist(false)}>
+          <div className="w-full max-w-lg relative" onClick={e => e.stopPropagation()}>
+            <button type="button" onClick={() => setWaitlist(false)} aria-label={L('Close', 'بند کریں', 'إغلاق')}
+              className="absolute top-2 end-2 z-10 w-10 h-10 grid place-items-center rounded-xl text-gray-500 hover:bg-gray-100"><X className="w-5 h-5" aria-hidden /></button>
+            <WaitlistForm locale={locale} showSignIn={guest} needs={lines.map(l => l.product_name).filter(Boolean).slice(0, 8).join('، ')} />
+          </div>
+        </div>
+      )}
       <div className="max-w-[1700px] mx-auto pb-6 space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.75fr)_minmax(320px,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:items-start">
         {/* A: how to add (main column on desktop, first on mobile) */}
         <div className="space-y-5 lg:col-start-1 lg:row-start-1">
@@ -1823,9 +1844,32 @@ export default function QuickRequestPage() {
           </div>
         )}
         {lines.length === 0 ? (
-          <div className="hidden lg:block bg-white rounded-2xl p-6 border border-dashed border-gray-200 text-center text-sm text-gray-500">
-            <div className="text-3xl mb-2"><Glyph e="🧾" /></div>
-            {L('Your request is empty. Add materials by writing, speaking, a photo or from the materials guide.', 'آپ کی درخواست خالی ہے۔ اپنا سامان لکھ کر، بول کر، تصویر سے یا مواد کی فہرست سے شامل کریں۔', 'طلبك فارغ. أضف موادك بالكتابة أو الصوت أو الصورة أو من دليل المواد.')}
+          <div className="hidden lg:block space-y-4">
+            <div className="bg-white rounded-2xl p-6 border border-dashed border-gray-200 text-center text-sm text-gray-500">
+              <div className="text-3xl mb-2"><Glyph e="🧾" /></div>
+              {L('Your request is empty. Add materials by writing, speaking, a photo or from the materials guide.', 'آپ کی درخواست خالی ہے۔ اپنا سامان لکھ کر، بول کر، تصویر سے یا مواد کی فہرست سے شامل کریں۔', 'طلبك فارغ. أضف موادك بالكتابة أو الصوت أو الصورة أو من دليل المواد.')}
+            </div>
+            {/* owner 2026-12-08: the empty side column explains how it works instead of staying blank */}
+            <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
+              <h2 className="font-bold text-navy">{L('How it works', 'یہ کیسے کام کرتا ہے', 'كيف يعمل تسعيرك؟')}</h2>
+              <ol className="mt-3 space-y-3">
+                {[
+                  [L('Choose what you need', 'جو چاہیے منتخب کریں', 'اختر ما تحتاجه'), L('From the guide, a photo or a written list.', 'فہرست، تصویر یا لکھی ہوئی فہرست سے۔', 'من الدليل، أو بصورة، أو بقائمة مكتوبة.')],
+                  [L('Offers reach you', 'آفرز آپ تک پہنچتی ہیں', 'تصلك العروض'), L('Matching suppliers near you price each item.', 'آپ کے قریب متعلقہ سپلائرز ہر چیز کی قیمت دیتے ہیں۔', 'يسعّر لك موردون مختصون قريبون منك كل مادة.')],
+                  [L('Compare and choose', 'موازنہ کریں اور منتخب کریں', 'قارن واختر'), L('Each price is final, including VAT where it applies.', 'ہر قیمت حتمی ہے، جہاں لاگو ہو وہاں ٹیکس سمیت۔', 'كل سعر نهائي، شامل الضريبة إن وُجدت.')],
+                ].map(([t, d], i) => (
+                  <li key={i} className="flex items-start gap-3">
+                    <span className="w-7 h-7 shrink-0 grid place-items-center rounded-full text-[13px] font-extrabold" style={{ background: '#D4A543', color: '#071827' }}>{i + 1}</span>
+                    <div><p className="text-sm font-bold text-navy">{t}</p><p className="text-[13px] text-gray-600">{d}</p></div>
+                  </li>
+                ))}
+              </ol>
+              <p className="mt-4 rounded-xl bg-[#0F6E56]/5 border border-[#0F6E56]/20 px-3 py-2 text-[13px] font-bold text-[#0F6E56]">
+                {L('Free for buyers, no commission.', 'خریداروں کے لیے مفت، کوئی کمیشن نہیں۔', 'مجاني للمشترين، بلا عمولة.')}
+              </p>
+              {phase === 'suppliers' && <p className="mt-3 rounded-xl bg-[#D4A543]/10 border border-[#D4A543]/40 px-3 py-2 text-[13px] text-[#071827]">{L('We are bringing suppliers on board first. Browse freely now; when you send, you can join the waitlist if you are not invited.', 'ہم پہلے سپلائرز کو شامل کر رہے ہیں۔ ابھی آزادانہ دیکھیں؛ بھیجتے وقت اگر آپ مدعو نہیں ہیں تو انتظار کی فہرست میں شامل ہو سکتے ہیں۔', 'نضمّ الموردين أولاً. تصفّح بحرية الآن، وعند الإرسال يمكنك الانضمام إلى قائمة الانتظار إن لم تكن مدعوّاً.')}</p>}
+              {guest && <p className="mt-3 text-[13px] text-gray-600">{L('Build your request now; you create your account only when you send it.', 'ابھی اپنی درخواست بنائیں؛ اکاؤنٹ صرف بھیجتے وقت بنے گا۔', 'جهّز طلبك الآن، ولن تحتاج إلى إنشاء حساب إلا عند الإرسال.')}</p>}
+            </div>
           </div>
         ) : (
           <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-3">
