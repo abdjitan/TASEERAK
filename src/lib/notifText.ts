@@ -462,12 +462,12 @@ function body(key: string, d: any, l: NotifLocale): string | null {
       return pick({ ar: `أُلغيت صفقة ${L} بقرار فريق تسعيرك: ${reason}.`, en: `The deal ${L} was cancelled by the Taseerak team: ${reason}.`, ur: `تسعیرک ٹیم نے ڈیل ${L} منسوخ کر دی: ${reason}۔` }) + tail
     }
     case 'deal_cancelled_by_buyer': {
-      const reason = (str(d?.reason) || '').replace(/[s.。۔!؟?،,;:]+$/u, '')
+      const reason = (str(d?.reason) || '').replace(/[\s.。۔!؟?،,;:]+$/u, '')
       if (!L || !reason) return null
       return pick({ ar: `ألغى المشتري صفقة ${L}: ${reason}. لا تسلّم بضاعة هذه الصفقة.`, en: `The buyer cancelled the deal ${L}: ${reason}. Do not deliver the goods for this deal.`, ur: `خریدار نے ڈیل ${L} منسوخ کر دی: ${reason}۔ اس ڈیل کا سامان نہ بھیجیں۔` })
     }
     case 'deal_declined_by_supplier': {
-      const reason = (str(d?.reason) || '').replace(/[s.。۔!؟?،,;:]+$/u, '')
+      const reason = (str(d?.reason) || '').replace(/[\s.。۔!؟?،,;:]+$/u, '')
       if (!L || !reason) return null
       const tail = d?.reopened ? (Number(d?.revived) > 0
         ? pick({ ar: ' أعدنا فتح طلبك، فاختر عرضاً آخر.', en: ' We reopened your request: choose another offer.', ur: ' ہم نے آپ کی درخواست دوبارہ کھول دی، دوسری آفر منتخب کریں۔' })
