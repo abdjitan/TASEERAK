@@ -143,8 +143,10 @@ export default function AppShell({
   const sellerKnown = !!seller
   // a visitor on the open request page (middleware GUEST_OK, review 2026-12-07): only the pages he can open
   const [guest, setGuest] = useState(false)
-  const nav = navIn
-    .filter(n => !guest || n.href === '/contractor/rfq/quick')
+  // a visitor also gets the way back to the home page (owner 2026-12-08: «بس تدخل ما في رجوع»)
+  const guestHome: ShellNavItem[] = guest ? [{ href: '/', label: locale === 'en' ? 'Home' : locale === 'ur' ? 'ہوم' : 'الرئيسية', icon: null, mobile: 0 }] : []
+  const nav = [...guestHome, ...navIn]
+    .filter(n => !guest || n.href === '/' || n.href === '/contractor/rfq/quick')
     .filter(n => !(n.only && !typeReady) && !(n.only === 'company' && independent) && !(n.only === 'business' && buyerType === 'individual'))
     .filter(n => !n.notSingleShop || n.active || (sellerKnown && !singleShop))
     .map(({ notSingleShop, independentLabel, ...n }) => (independent && independentLabel ? { ...n, label: independentLabel } : n))
@@ -197,7 +199,7 @@ export default function AppShell({
   useEffect(() => {
     if (userId) { setSessionUid(userId); return }
     let gone = false
-    createClient().auth.getSession().then(({ data: { session } }) => { if (!gone) { setSessionUid(session?.user?.id); setGuest(!session?.user) } }, () => {})
+    createClient().auth.getSession().then(({ data: { session } }) => { if (!gone) { setSessionUid(session?.user?.id); setGuest(!session?.user); if (!session?.user) { clearShellCard(); setCard(null) } } }, () => {})
     return () => { gone = true }
   }, [userId])
   // the seller's provider_type (acting_uid's profile), re-read at most every 2 minutes so a kind change shows soon
@@ -397,7 +399,9 @@ export default function AppShell({
             <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/taseerak-metallic-logo.webp" alt={locale === 'en' ? 'Taseerak' : 'تسعيرك'} className="dashboard-brand-lockup" />
+          {guest
+            ? <Link href="/" aria-label={L('Home', 'ہوم', 'الصفحة الرئيسية')}><img src="/taseerak-metallic-logo.webp" alt={locale === 'en' ? 'Taseerak' : 'تسعيرك'} className="dashboard-brand-lockup" /></Link>
+            : <img src="/taseerak-metallic-logo.webp" alt={locale === 'en' ? 'Taseerak' : 'تسعيرك'} className="dashboard-brand-lockup" />}
         </div>
 
         {/* Nav */}
@@ -444,7 +448,7 @@ export default function AppShell({
         </div>
 
         {/* User card */}
-        {card?.company && (
+        {card?.company && !guest && (
           <div className="px-3 pb-4">
             <div className="ts-company-card flex items-center gap-3 rounded-2xl p-3 bg-white/[0.06] border border-white/10">
               <span className="w-10 h-10 rounded-xl grid place-items-center font-bold shrink-0 shadow" style={{ background: '#D4A543', color: '#071827' }}>{initial}</span>
