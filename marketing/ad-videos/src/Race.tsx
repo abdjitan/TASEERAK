@@ -72,7 +72,7 @@ export const RaceAd: React.FC = () => {
           })}
         </>
       )}
-      <EndCard from={378} line="اطلب كل ما تحتاجه بأفضل أسعار السوق" />
+      <EndCard from={378} line="اطلب ما تحتاجه وقارن عروض عدة موردين" />
     </Rtl>
   );
 };

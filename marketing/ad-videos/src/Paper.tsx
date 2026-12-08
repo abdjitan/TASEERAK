@@ -126,13 +126,13 @@ const OffersScreen: React.FC = () => {
               <div key={i} style={{ position: 'absolute', top: 350 + i * 170, left: 30, right: 30, height: 145, borderRadius: 28, background: o.best ? C.navy : '#fff', border: o.best ? `4px solid ${C.gold}` : '4px solid transparent', boxShadow: o.best ? `0 0 ${30 + glow * 30}px rgba(212,165,67,.6)` : '0 6px 18px rgba(7,24,39,.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 34px', opacity: p, transform: `scale(${0.85 + p * 0.15})` }}>
                 <div>
                   <div style={{ fontSize: 34, fontWeight: 700, color: o.best ? C.white : C.navy }}>{o.name}</div>
-                  {o.best && <div style={{ fontSize: 26, color: C.gold2, fontWeight: 600, marginTop: 6 }}>أفضل عرض</div>}
+                  {o.best && <div style={{ fontSize: 26, color: C.gold2, fontWeight: 600, marginTop: 6 }}>أقل سعر</div>}
                 </div>
                 <div style={{ fontSize: 50, fontWeight: 700, color: o.best ? C.gold2 : C.navy }}>{o.price}</div>
               </div>
             );
           })}
-          <div style={{ position: 'absolute', top: 880, left: 30, right: 30, height: 110, borderRadius: 30, background: C.gold, color: C.navy, fontSize: 38, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: prog(f, 440, 452) }}>اختر أفضل عرض لكل مادة</div>
+          <div style={{ position: 'absolute', top: 880, left: 30, right: 30, height: 110, borderRadius: 30, background: C.gold, color: C.navy, fontSize: 38, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: prog(f, 440, 452) }}>اختر العرض المناسب لكل مادة</div>
         </>
       )}
     </AbsoluteFill>
@@ -149,7 +149,7 @@ export const PaperAd: React.FC = () => {
     <Rtl style={{ background: `linear-gradient(${170 + bgShift / 6}deg, ${C.navy} 0%, ${C.navy3} 100%)` }}>
       {/* Scene 1–2: the paper and the endless calls */}
       {f < 245 && <PaperSheet strike={strike} scale={1 - paperOut * 0.4} y={980 - paperOut * 150} opacity={1 - paperOut} rot={-4 + Math.sin(f / 30) * 1.2} />}
-      <Caption text="كم مكالمة تحتاج لتعرف سعر السوق؟" from={4} to={95} top={150} />
+      <Caption text="كم مكالمة تحتاج لتعرف الأسعار؟" from={4} to={95} top={150} />
       {f >= 80 && f < 215 && <Calls />}
       <Caption text="محل بعد محل… والوقت يضيع" from={100} to={210} top={150} size={70} color={C.gold2} />
 
@@ -161,10 +161,10 @@ export const PaperAd: React.FC = () => {
       )}
       <Caption text="صوّر القائمة في تسعيرك" from={235} to={320} top={150} />
       <Caption text="والعروض تصلك أنت" from={322} to={405} top={150} color={C.gold2} />
-      <Caption text="قارن، واختر الأفضل لكل مادة" from={408} to={490} top={150} />
+      <Caption text="قارن، واختر الأنسب لكل مادة" from={408} to={490} top={150} />
 
       {/* Scene 5: end card */}
-      <EndCard from={488} line="طلب واحد… وأفضل عروض السوق بين يديك" />
+      <EndCard from={488} line="طلب واحد… وعروض عدة موردين بين يديك" />
     </Rtl>
   );
 };

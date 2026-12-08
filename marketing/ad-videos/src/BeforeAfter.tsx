@@ -25,7 +25,7 @@ export const BeforeAfterAd: React.FC = () => {
     <Rtl style={{ background: `linear-gradient(180deg, ${C.navy} 0%, ${C.navy3} 100%)` }}>
       <Caption text="نفس القائمة… مرتين" from={3} to={70} top={180} size={84} />
       <Caption text="قبل: سعر أول محل اتصلت به" from={72} to={172} top={180} size={64} />
-      <Caption text="بعد: أفضل عرض لكل مادة في تسعيرك" from={175} to={370} top={180} size={64} color={C.gold2} />
+      <Caption text="بعد: أقل عرض لكل مادة في تسعيرك" from={175} to={370} top={180} size={64} color={C.gold2} />
 
       {f >= 40 && f < 375 && (
         <div style={{ position: 'absolute', top: 400, left: 60, right: 60, opacity: tableIn, fontFamily: FONT }}>
@@ -52,13 +52,13 @@ export const BeforeAfterAd: React.FC = () => {
           </div>
           {diff > 0.01 && (
             <div style={{ marginTop: 50, display: 'flex', justifyContent: 'center' }}>
-              <div style={{ transform: `scale(${diff})`, background: C.gold, color: C.navy, borderRadius: 999, padding: '26px 60px', fontSize: 52, fontWeight: 700 }}>الفرق: {ar(TB - TA)} ريال</div>
+              <div style={{ transform: `scale(${diff})`, background: C.gold, color: C.navy, borderRadius: 999, padding: '26px 60px', fontSize: 52, fontWeight: 700 }}>الفرق عن أول محل: {ar(TB - TA)} ريال</div>
             </div>
           )}
           <div style={{ marginTop: 40, textAlign: 'center', fontSize: 30, color: C.muted }}>أرقام توضيحية، والأسعار الفعلية تحددها عروض الموردين</div>
         </div>
       )}
-      <EndCard from={372} line="اطلب كل ما تحتاجه بأفضل أسعار السوق" />
+      <EndCard from={372} line="اطلب ما تحتاجه وقارن عروض عدة موردين" />
     </Rtl>
   );
 };

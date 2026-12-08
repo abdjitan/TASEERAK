@@ -96,7 +96,7 @@ export const EndCard: React.FC<{ from: number; line: string }> = ({ from, line }
         <div style={{ position: 'absolute', top: 0, bottom: 0, left: shine, width: 120, background: 'linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent)', transform: 'skewX(-20deg)', mixBlendMode: 'overlay' }} />
       </div>
       <div style={{ position: 'absolute', top: 1040, left: 70, right: 70, textAlign: 'center', opacity: t1, transform: `translateY(${(1 - t1) * 24}px)`, fontSize: 70, fontWeight: 700, color: C.white, lineHeight: 1.35 }}>{line}</div>
-      <div style={{ position: 'absolute', top: 1290, left: 0, right: 0, textAlign: 'center', opacity: t2, fontSize: 50, fontWeight: 600, color: C.gold2 }}>سعر السوق بين يديك</div>
+      <div style={{ position: 'absolute', top: 1290, left: 0, right: 0, textAlign: 'center', opacity: t2, fontSize: 50, fontWeight: 600, color: C.gold2 }}>قارن أسعار السوق بين يديك</div>
       <div style={{ position: 'absolute', top: 1500, left: 0, right: 0, display: 'flex', justifyContent: 'center', opacity: t3, transform: `scale(${0.9 + t3 * 0.1})` }}>
         <div style={{ background: C.gold, color: C.navy, fontSize: 48, fontWeight: 700, padding: '24px 70px', borderRadius: 999 }}>taseerak.com</div>
       </div>
