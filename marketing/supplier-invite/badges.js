@@ -14,16 +14,21 @@ function has() {
   return fs.existsSync(path.join(B, 'google-play-en.png')) && fs.existsSync(path.join(B, 'app-store-en.svg'));
 }
 
-// h = visible badge height in px; lang picks the Google Play file (ar → Arabic, others → English;
-// Apple only offered the English file). dir: 'row' or 'column'.
-function storeBadges(h, { lang = 'en', dir = 'row', justify = 'center' } = {}) {
-  const play = uri(lang === 'ar' && fs.existsSync(path.join(B, 'google-play-ar.png')) ? 'google-play-ar.png' : 'google-play-en.png', 'image/png');
+// h = visible artwork height in px. dir: 'row' or 'column'.
+function storeBadges(h, { dir = 'row', justify = 'center' } = {}) {
+  // English Google Play file everywhere so both badges match in language (owner 2026-12-10).
+  // Its built-in transparent padding is clipped in CSS (artwork untouched) so both artwork boxes
+  // are exactly h px tall; then the same clear space (h/4) is given around each.
+  const play = uri('google-play-en.png', 'image/png');
   const apple = uri('app-store-en.svg', 'image/svg+xml');
   const pad = Math.round(h / 4);
-  const g = Math.round(h * PLAY_FULL);
+  const g = h * PLAY_FULL;
+  const cut = (g - h) / 2;
+  const w = h * 564 / 168;
+  const box = (inner, width) => `<span style="display:block;padding:${pad / 2}px"><span style="display:block;width:${width.toFixed(1)}px;height:${h}px;overflow:hidden">${inner}</span></span>`;
   return `<div class="store-badges" style="display:flex;flex-direction:${dir};align-items:center;justify-content:${justify};direction:ltr">`
-    + `<img src="${play}" alt="Get it on Google Play" style="height:${g}px;display:block">`
-    + `<span style="padding:${pad}px;display:block"><img src="${apple}" alt="Download on the App Store" style="height:${h}px;display:block"></span>`
+    + box(`<img src="${play}" alt="Get it on Google Play" style="height:${g.toFixed(1)}px;margin:-${cut.toFixed(1)}px 0 0 -${cut.toFixed(1)}px;display:block">`, w)
+    + box(`<img src="${apple}" alt="Download on the App Store" style="height:${h}px;display:block">`, h * 119.66407 / 40)
     + `</div>`;
 }
 

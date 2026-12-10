@@ -110,8 +110,8 @@ h1{margin-top:${ur ? 22 : 28}px;text-align:center;font-size:${ur ? 44 : 58}px;li
 .cta .big{font-size:${ur ? 32 : 36}px;font-weight:700;color:#F5C55B;line-height:${ur ? 1.8 : 1.2}}
 .cta .site{font:700 34px/1.1 'Inter',sans-serif;color:#fff;letter-spacing:.5px;direction:ltr;text-align:${t.dir === 'rtl' ? 'right' : 'left'}}
 .cta .scan{font-size:${ur ? 18 : 20}px;color:#9FB0BF;line-height:${ur ? 1.9 : 1.3}}
-.stores{display:flex;flex-direction:column;align-items:center;flex:none;margin:-14px 0}
-.avail{font-size:${ur ? 17 : 19}px;color:#C9D4DE;line-height:${ur ? 1.9 : 1.3};margin-bottom:-6px}
+.stores{display:flex;flex-direction:column;align-items:center;flex:none;gap:4px}
+.avail{font-size:${ur ? 17 : 19}px;color:#C9D4DE;line-height:${ur ? 1.9 : 1.3}}
 .legal{margin-top:10px;font:500 13px/1.3 'Inter',sans-serif;color:#6F8597;direction:ltr}
 .langs{margin-top:8px;font-size:19px;color:#7F93A5;font-family:'IBM Plex Sans Arabic','Inter',sans-serif}
 </style></head><body>
@@ -127,7 +127,7 @@ h1{margin-top:${ur ? 22 : 28}px;text-align:center;font-size:${ur ? 44 : 58}px;li
   <div class="bottom">
     <div class="qr">${qr}</div>
     <div class="cta"><div class="big">${t.cta}</div><div class="site">${site}</div><div class="scan">${t.scan}</div></div>
-    <div class="stores"${links.apps_live ? '' : ' style="display:none"'}><div class="avail">${t.avail}</div>${storeBadges(56, { lang, dir: 'column' })}</div>
+    <div class="stores"${links.apps_live ? '' : ' style="display:none"'}><div class="avail">${t.avail}</div>${storeBadges(50)}</div>
   </div>
   <div class="legal">${LEGAL}</div>
   <div class="langs">${t.langs}</div>
