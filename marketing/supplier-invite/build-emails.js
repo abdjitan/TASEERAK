@@ -6,7 +6,9 @@ const path = require('path');
 
 const dir = __dirname;
 const { links, base, display } = require('./links');
-const REGISTER = base + '/register?role=supplier';
+const REGISTER = base + '/join';
+// Official store badges, served from the site (TASEERAK places them in public/badges/).
+const BADGE = (store, lang) => base + '/badges/' + store + '-' + (lang === 'ar' ? 'ar' : 'en') + '.png';
 const out = path.join(dir, 'emails');
 fs.mkdirSync(out, { recursive: true });
 
@@ -16,59 +18,59 @@ const T = {
   ar: {
     dir: 'rtl', align: 'right', font: "'IBM Plex Sans Arabic', Tahoma, Arial, sans-serif",
     subject: 'دعوة للانضمام إلى تسعيرك: طلبات تسعير مواد البناء تصلكم مباشرة',
-    preheader: 'سجّلوا مجانًا، دون عمولة، وكونوا من أوائل الموردين في الرياض.',
-    kicker: 'دعوة خاصة للموردين في الرياض',
+    preheader: 'سجّلوا مجانًا خلال الإطلاق، وكونوا من أوائل من تصلهم طلبات التسعير في منطقتكم.',
+    kicker: 'نستقبل الموردين الآن',
     title: 'طلبات تسعير مواد البناء تصل إلى جوالكم مباشرة',
     hello: 'السلام عليكم ورحمة الله وبركاته،<br>تحية طيبة لفريق <b>{shop}</b>،',
-    intro: 'يسعدنا دعوتكم للانضمام إلى <b>تسعيرك</b>، المنصة السعودية التي تصل فيها طلبات تسعير مواد البناء من المقاولين وأصحاب المشاريع مباشرة إلى الموردين المتخصصين.',
+    intro: 'يسعدنا دعوتكم للانضمام إلى <b>تسعيرك</b>، المنصة التي تصل فيها طلبات تسعير مواد البناء في المملكة من المقاولين وأصحاب المشاريع مباشرة إلى الموردين المتخصصين. نستقبل الموردين الآن استعداداً للإطلاق العام قريباً.',
     howT: 'كيف تعمل المنصة؟',
     steps: ['يرسل المقاول أو المشتري قائمة المواد التي يحتاجها.', 'يصلكم الطلب على جوالكم بحسب تخصصكم.', 'تسعّرون كل مادة على حدة، ويختار المشتري العرض الأنسب له.'],
     whyT: 'ما الذي تحصلون عليه؟',
     perks: ['مجاني بالكامل خلال الإطلاق، دون عمولة أو اشتراك.', 'أسعاركم يراها صاحب الطلب فقط، ولا يراها المنافسون.', 'أمر الشراء والفاتورة ومتابعة التسليم في مكان واحد.'],
     cta: 'سجّلوا الآن مجانًا',
-    apps: 'أو حمّلوا التطبيق:',
+    apps: 'متوفر على Google Play وApp Store',
     android: 'أندرويد (Google Play)', ios: 'آيفون (App Store)',
     help: 'المنصة متاحة بالعربية والإنجليزية والأردية. ويسعدنا مساعدتكم في التسجيل هاتفيًا أو بزيارة المحل، فقط ردّوا على هذه الرسالة.',
-    sign: 'مع التحية،<br><b>فريق تسعيرك</b>',
-    foot: 'المرسل: منصة تسعيرك. وصلتكم هذه الرسالة لأن محلكم مدرج علنًا كمورد لمواد البناء في الرياض، وهي رسالة واحدة فقط. لإلغاء الاشتراك ردّوا بكلمة «إلغاء» ولن نراسلكم مرة أخرى.',
+    sign: 'مع خالص التحية،<br><b>فريق تسعيرك</b>',
+    foot: 'المرسل: منصة تسعيرك. وصلتكم هذه الرسالة لأن محلكم مدرج علنًا كمورد لمواد البناء، وهي رسالة واحدة فقط. لإلغاء الاشتراك ردّوا بكلمة «إلغاء» ولن نراسلكم مرة أخرى.',
   },
   en: {
     dir: 'ltr', align: 'left', font: "Inter, 'Segoe UI', Arial, sans-serif",
     subject: 'Invitation to join Taseerak: construction price requests, straight to you',
-    preheader: 'Register free, no commission, and be among the first suppliers in Riyadh.',
-    kicker: 'A special invitation for Riyadh suppliers',
+    preheader: 'Register free during the launch and be among the first to receive price requests in your area.',
+    kicker: 'Now onboarding suppliers',
     title: 'Construction price requests, straight to your phone',
     hello: 'Assalamu alaikum,<br>Warm greetings to the <b>{shop}</b> team,',
-    intro: 'We are pleased to invite you to join <b>Taseerak</b>, the Saudi platform where contractors and project owners send price requests for construction materials, delivered directly to specialised suppliers.',
+    intro: 'We are pleased to invite you to join <b>Taseerak</b>, the platform where contractors and project owners in Saudi Arabia send price requests for construction materials, delivered directly to specialised suppliers. We are onboarding suppliers now, ahead of our public launch.',
     howT: 'How it works',
     steps: ['A contractor or buyer sends the list of materials they need.', 'The request reaches your phone, matched to your specialty.', 'You price each item separately, and the buyer chooses the offer that suits them.'],
     whyT: 'What you get',
     perks: ['Completely free during launch: no commission, no subscription.', 'Only the requester sees your prices, never your competitors.', 'Purchase orders, invoices and delivery tracking in one place.'],
     cta: 'Register now, free',
-    apps: 'Or get the app:',
+    apps: 'Available on Google Play and the App Store',
     android: 'Android (Google Play)', ios: 'iPhone (App Store)',
     help: 'The platform is available in Arabic, English and Urdu. We are happy to help you register by phone or with a visit to your shop; simply reply to this email.',
     sign: 'Kind regards,<br><b>The Taseerak team</b>',
-    foot: 'Sender: the Taseerak platform. You received this one-time email because your shop is publicly listed as a construction materials supplier in Riyadh. To unsubscribe, reply with "unsubscribe" and we will not contact you again.',
+    foot: 'Sender: the Taseerak platform. You received this one-time email because your shop is publicly listed as a construction materials supplier. To unsubscribe, reply with "unsubscribe" and we will not contact you again.',
   },
   ur: {
     dir: 'rtl', align: 'right', font: "'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', Tahoma, Arial, sans-serif",
     subject: 'تسعیرک میں شمولیت کی دعوت: تعمیراتی سامان کی قیمت کی درخواستیں براہِ راست آپ تک',
-    preheader: 'مفت رجسٹر کریں، کوئی کمیشن نہیں، اور ریاض کے پہلے سپلائرز میں شامل ہوں۔',
-    kicker: 'ریاض کے سپلائرز کے لیے خصوصی دعوت',
+    preheader: 'لانچ کے دوران مفت رجسٹر کریں اور اپنے علاقے میں قیمت کی درخواستیں پانے والے پہلے سپلائرز میں شامل ہوں۔',
+    kicker: 'ابھی سپلائرز کی رجسٹریشن جاری ہے',
     title: 'تعمیراتی سامان کی قیمت کی درخواستیں براہِ راست آپ کے موبائل پر',
     hello: 'السلام علیکم،<br><b>{shop}</b> کی ٹیم کو خوش آمدید،',
-    intro: 'ہم آپ کو <b>تسعیرک</b> میں شامل ہونے کی دعوت دیتے ہیں۔ یہ ایک سعودی پلیٹ فارم ہے جہاں ٹھیکیدار اور پروجیکٹ مالکان تعمیراتی سامان کی قیمت کی درخواستیں بھیجتے ہیں، اور یہ درخواستیں براہِ راست متعلقہ سپلائرز تک پہنچتی ہیں۔',
+    intro: 'ہم آپ کو <b>تسعیرک</b> میں شامل ہونے کی دعوت دیتے ہیں۔ یہ ایک پلیٹ فارم ہے جہاں سعودی عرب میں ٹھیکیدار اور پروجیکٹ مالکان تعمیراتی سامان کی قیمت کی درخواستیں بھیجتے ہیں، اور یہ درخواستیں براہِ راست متعلقہ سپلائرز تک پہنچتی ہیں۔ عام لانچ کی تیاری میں ہم ابھی سپلائرز کو رجسٹر کر رہے ہیں۔',
     howT: 'یہ کیسے کام کرتا ہے؟',
-    steps: ['ٹھیکیدار یا خریدار مطلوبہ سامان کی فہرست بھیجتا ہے۔', 'درخواست آپ کی مہارت کے مطابق آپ کے موبائل پر پہنچتی ہے۔', 'آپ ہر آئٹم کی الگ قیمت دیتے ہیں، اور خریدار اپنے لیے بہترین آفر منتخب کرتا ہے۔'],
+    steps: ['ٹھیکیدار یا خریدار مطلوبہ سامان کی فہرست بھیجتا ہے۔', 'درخواست آپ کی مہارت کے مطابق آپ کے موبائل پر پہنچتی ہے۔', 'آپ ہر آئٹم کی الگ قیمت دیتے ہیں، اور خریدار اپنے لیے مناسب آفر منتخب کرتا ہے۔'],
     whyT: 'آپ کو کیا ملے گا؟',
     perks: ['لانچ کے دوران مکمل مفت: نہ کمیشن، نہ سبسکرپشن۔', 'آپ کی قیمتیں صرف درخواست بھیجنے والا دیکھتا ہے، حریف نہیں۔', 'پرچیز آرڈر، انوائس اور ڈیلیوری کی فالو اپ ایک ہی جگہ۔'],
     cta: 'ابھی مفت رجسٹر کریں',
-    apps: 'یا ایپ ڈاؤن لوڈ کریں:',
+    apps: 'Google Play اور App Store پر دستیاب',
     android: 'اینڈرائیڈ (Google Play)', ios: 'آئی فون (App Store)',
     help: 'پلیٹ فارم عربی، انگریزی اور اردو میں دستیاب ہے۔ رجسٹریشن میں مدد کے لیے ہم فون پر یا آپ کی دکان پر آ کر حاضر ہیں، بس اس ای میل کا جواب دیں۔',
     sign: 'نیک تمناؤں کے ساتھ،<br><b>ٹیم تسعیرک</b>',
-    foot: 'بھیجنے والا: تسعیرک پلیٹ فارم۔ یہ ایک ہی ای میل آپ کو اس لیے ملی کیونکہ آپ کی دکان ریاض میں تعمیراتی سامان کے سپلائر کے طور پر عوامی طور پر درج ہے۔ ان سبسکرائب کرنے کے لیے «منسوخ» لکھ کر جواب دیں، ہم دوبارہ رابطہ نہیں کریں گے۔',
+    foot: 'بھیجنے والا: تسعیرک پلیٹ فارم۔ یہ ایک ہی ای میل آپ کو اس لیے ملی کیونکہ آپ کی دکان تعمیراتی سامان کے سپلائر کے طور پر عوامی طور پر درج ہے۔ ان سبسکرائب کرنے کے لیے «منسوخ» لکھ کر جواب دیں، ہم دوبارہ رابطہ نہیں کریں گے۔',
   },
 };
 
@@ -110,7 +112,7 @@ for (const [lang, t] of Object.entries(T)) {
     <tr><td align="center" style="padding:18px 34px 6px;">
       ${btn(REGISTER, t.cta, true)}
       ${links.apps_live ? `<div style="margin:16px 0 6px;font-size:14px;color:${MUTED};">${t.apps}</div>` : ''}
-      ${links.apps_live ? btn(links.android, t.android, false) + btn(links.ios, t.ios, false) : ''}
+      ${links.apps_live ? `<a href="${links.android}" style="display:inline-block;margin:4px;"><img src="${BADGE('google-play', lang)}" height="48" alt="${t.android}" style="display:block;height:48px;border:0;"></a><a href="${links.ios}" style="display:inline-block;margin:4px;"><img src="${BADGE('app-store', lang)}" height="48" alt="${t.ios}" style="display:block;height:48px;border:0;"></a>` : ''}
       <div style="margin-top:12px;font:600 14px Arial,sans-serif;color:${MUTED};direction:ltr;">${display}</div>
     </td></tr>
     <tr><td style="padding:22px 34px 30px;text-align:${t.align};">
