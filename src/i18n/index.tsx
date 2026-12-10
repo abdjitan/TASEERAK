@@ -60,6 +60,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   // Load saved locale on mount
   useEffect(() => {
+    // ?lang=ur|en|ar in a shared link (supplier invites, owner 2026-12-10) opens the page in that language
+    // and becomes the saved choice; otherwise the saved choice wins
+    let fromUrl: string | null = null
+    try { fromUrl = new URLSearchParams(window.location.search).get('lang') } catch {}
+    if (fromUrl && fromUrl in LOCALES) { applyLocale(fromUrl as Locale); return }
     const saved = localStorage.getItem(STORAGE_KEY) as Locale | null
     if (saved && saved in LOCALES) {
       applyLocale(saved)
