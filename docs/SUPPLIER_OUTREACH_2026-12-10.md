@@ -18,7 +18,7 @@
 ```
 السلام عليكم ورحمة الله، أهلاً أبو [الاسم]، إن شاء الله بخير.
 
-معك عبدالرحمن. أطلقنا منصة سعودية اسمها *تسعيرك*، يرسل فيها المقاولون والمشترون قائمة المواد التي يحتاجونها، فيصل الطلب إلى المحلات المتخصصة، ويسعّر المحل كل مادة من جواله.
+أطلقنا منصة سعودية اسمها *تسعيرك*، يرسل فيها المقاولون والمشترون قائمة المواد التي يحتاجونها، فيصل الطلب إلى المحلات المتخصصة، ويسعّر المحل كل مادة من جواله.
 
 نستقبل الموردين حالياً قبل الافتتاح العام، والتسجيل مجاني دون عمولة أو اشتراك، وأسعارك لا يراها إلا صاحب الطلب.
 
@@ -33,7 +33,7 @@ taseerak.com/join
 ```
 السلام عليكم ورحمة الله، تحية طيبة لـ [اسم المحل].
 
-معكم عبدالرحمن من منصة *تسعيرك*، منصة سعودية تصل فيها طلبات تسعير مواد البناء من المقاولين والمشترين إلى المحلات بحسب تخصصها، ويسعّر المحل من جواله.
+نتواصل معكم من منصة *تسعيرك*، وهي منصة سعودية تصل فيها طلبات تسعير مواد البناء من المقاولين والمشترين إلى المحلات بحسب تخصصها، ويسعّر المحل من جواله.
 
 نستقبل الموردين حالياً قبل الافتتاح العام، والتسجيل مجاني دون عمولة أو اشتراك.
 
@@ -48,7 +48,7 @@ taseerak.com/join
 ```
 Hello [name], hope you are well.
 
-This is Abdelrahman from *Taseerak*, a Saudi platform where contractors and buyers send the list of building materials they need. The request reaches shops by specialty, and the shop prices each item from its phone.
+We have launched *Taseerak*, a Saudi platform where contractors and buyers send the list of building materials they need. The request reaches shops by specialty, and the shop prices each item from its phone.
 
 We are onboarding suppliers now, ahead of the public launch. Registration is free, with no commission or subscription, and only the requester sees your prices.
 
@@ -63,7 +63,7 @@ The app is also on Google Play and the App Store as "Taseerak". Any questions, j
 ```
 السلام علیکم [نام] صاحب، امید ہے آپ خیریت سے ہوں گے۔
 
-میں عبدالرحمن، *تسعیرک* سے۔ یہ ایک سعودی پلیٹ فارم ہے جہاں ٹھیکیدار اور خریدار تعمیراتی سامان کی فہرست بھیجتے ہیں، درخواست دکانوں تک ان کی مہارت کے مطابق پہنچتی ہے، اور دکان ہر آئٹم کی قیمت موبائل سے دیتی ہے۔
+ہم نے *تسعیرک* کے نام سے ایک سعودی پلیٹ فارم شروع کیا ہے جہاں ٹھیکیدار اور خریدار تعمیراتی سامان کی فہرست بھیجتے ہیں، درخواست دکانوں تک ان کی مہارت کے مطابق پہنچتی ہے، اور دکان ہر آئٹم کی قیمت موبائل سے دیتی ہے۔
 
 عام لانچ سے پہلے ہم ابھی سپلائرز کو رجسٹر کر رہے ہیں۔ رجسٹریشن مفت ہے، نہ کمیشن نہ سبسکرپشن، اور آپ کی قیمتیں صرف درخواست دینے والا دیکھتا ہے۔
 
@@ -106,8 +106,7 @@ https://taseerak.com/join
 التطبيق متوفر على Google Play وApp Store باسم «تسعيرك»، والمنصة بالعربية والإنجليزية والأردية. وإن احتجتم مساعدة في التسجيل فيكفي الرد على هذه الرسالة.
 
 مع خالص التحية،
-عبدالرحمن الجيتان
-منصة تسعيرك
+فريق تسعيرك
 info@taseerak.com | taseerak.com
 
 —
@@ -139,8 +138,7 @@ https://taseerak.com/join
 The app is on Google Play and the App Store as "Taseerak", in Arabic, English and Urdu. If you need help registering, simply reply to this email.
 
 Best regards,
-Abdelrahman Aljetan
-Taseerak
+The Taseerak team
 info@taseerak.com | taseerak.com
 
 —
