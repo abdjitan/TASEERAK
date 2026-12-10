@@ -88,6 +88,12 @@ export default function JoinSupplier() {
           <p className="text-sm text-ink-2 mt-3">{L('Already have an account?', 'پہلے سے اکاؤنٹ ہے؟', 'لديك حساب؟')} <Link href="/login?as=seller" className="inline-flex items-center min-h-[44px] font-extrabold text-orange-dark hover:underline">{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}</Link></p>
         </div>
 
+        {/* owner 2026-12-10: 24 s supplier walkthrough from the ads session (marketing/ad-videos/src/Supplier.tsx),
+            muted and silent, so autoplay is allowed; prices in it are labelled illustrative */}
+        <video className="w-full rounded-2xl border border-line mb-6 bg-[#071827] aspect-video" src="/videos/supplier-join.mp4"
+          poster="/videos/supplier-join-poster.webp" autoPlay muted loop playsInline preload="metadata"
+          aria-label={L('How pricing a request works on Taseerak', 'تسعیرک پر درخواست کی قیمت کیسے دی جاتی ہے', 'كيف تسعّر طلباً على تسعيرك')} />
+
         <div className="grid sm:grid-cols-2 gap-3">
           {points.map(([h, b]) => (
             <div key={h} className="bg-white rounded-2xl p-4 border border-line">
