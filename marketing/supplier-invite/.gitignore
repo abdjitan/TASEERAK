@@ -13,3 +13,6 @@ suppression.txt
 
 # API send list (phone numbers).
 *.csv
+
+# Join posters: HTML intermediates are big (embedded images), rebuilt by the scripts.
+posters-join/*.html
