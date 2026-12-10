@@ -11,7 +11,7 @@ export const metadata = {
   openGraph: {
     type: 'website', locale: 'ar_SA', siteName: 'تسعيرك', url: '/join',
     title: TITLE, description: DESC,
-    images: [{ url: '/og-join.jpg', width: 1200, height: 630, alt: 'تسعيرك: دعوة للموردين' }],
+    images: [{ url: '/og-join.jpg', width: 1200, height: 630, alt: 'تسعيرك: دعوة للموردين بالعربية والإنجليزية والأردية' }],
   },
   twitter: { card: 'summary_large_image', title: TITLE, description: DESC, images: ['/og-join.jpg'] },
 }
