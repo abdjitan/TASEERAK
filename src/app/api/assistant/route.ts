@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getRouteUser } from '@/lib/supabase/server'
 import { overHourlyLimit, overGlobalDailyLimit, RATE_LIMITED_AR } from '@/lib/rateLimit'
-import { aiText, AI_ENABLED } from '@/lib/ai'
+import { aiText, AI_ENABLED, newTrace } from '@/lib/ai'
+import { parseOrderText, MAX_ORDER_TEXT } from '@/lib/ai/parseOrder'
+import { searchCities } from '@/lib/cityList'
+import { detectSubCategory, getProductLabel, SECTOR_PRODUCTS, type Sector } from '@/types'
+
+const CATALOG_NAMES = new Set<string>(Object.values(SECTOR_PRODUCTS).flat() as string[])
 
 export const runtime = 'nodejs'
-export const maxDuration = 30
+export const maxDuration = 45
 
 const SYSTEM = `أنت «مساعد تسعيرك» — مساعد ذكي داخل منصة سعودية لتسعير مواد البناء وتوريدها اسمها «تسعيرك».
 تساعد المشترين (مقاولين وأصحاب مشاريع وأفراداً) والموردين في:
@@ -16,6 +21,19 @@ const SYSTEM = `أنت «مساعد تسعيرك» — مساعد ذكي داخ�
 أجب بلغة رسالة المستخدم (العربية الفصحى أو الإنجليزية أو الأردية) بإيجاز ووضوح وبأسلوب ودود، ودون رموز تعبيرية. استخدم نقاطاً عند الحاجة.
 لا تخترع بيانات حساب المستخدم أو أرقاماً غير معطاة لك. لا تقدّم استشارات مالية أو قانونية مُلزِمة — وجّه المستخدم لمختص عند اللزوم.`
 
+// owner 2026-12-10: the assistant prepares a buyer's request from a message («أريد طاولة») up to the review
+// screen; the buyer checks it and sends it himself. Only buyers; the request is never sent from here.
+const BUYER_TOOL = `
+تجهيز طلب تسعير (للمشتري فقط):
+إذا طلب المستخدم شراء مواد أو أثاث أو معدات أو تسعيرها (مثل «أريد طاولة» أو «أحتاج 50 كيس أسمنت»)، فأنت تجهّز له طلب التسعير، وهو يراجعه ويرسله بنفسه.
+- اسأل بإيجاز وفي رسالة واحدة فقط عمّا ينقص فعلاً: الكمية إن لم تُذكر، والمقاس أو النوع إن كان ضرورياً للتسعير، والمدينة، وهل يريد التوصيل أم الاستلام من المورد، و«مع التركيب أو بدونه» للأشياء التي تُركَّب.
+- لا تسأل أكثر من مرة واحدة. إذا لم يُجب المستخدم عن شيء فجهّز الطلب بما لديك، فصفحة الطلب ستطلب الناقص.
+- عندما يكون الطلب جاهزاً، اكتب للمستخدم جملة قصيرة تقول إنك جهّزت الطلب وإن عليه مراجعته وإرساله، ثم أضف في آخر ردك سطراً واحداً بهذا الشكل بالضبط ولا تشرحه:
+<<REQUEST>>{"items":["كل مادة في عنصر بالعربية مع الكمية والوحدة والمقاس، مثل: 50 كيس أسمنت مقاوم"],"city":"اسم المدينة بالعربية أو null","pickup":true أو false أو null,"install":true أو false أو null,"notes":"ملاحظة قصيرة للموردين أو null"}
+- العناصر بالعربية الفصحى وبالأسماء التجارية السعودية، حتى لو كتب المستخدم بالإنجليزية أو الأردية.
+- لا تخترع كمية: إن لم يذكرها المستخدم بعد السؤال فاكتب المادة بلا كمية.
+- لا تقل إن الطلب أُرسل، فالمستخدم هو من يرسله.`
+
 // the floating button asks first and hides itself while the assistant is switched off (UX-113)
 export async function GET() {
   return NextResponse.json({ enabled: !!AI_ENABLED })
@@ -24,6 +42,53 @@ export async function GET() {
 const fallback = (locale: string) => locale === 'en' ? 'The assistant cannot be reached right now. Please try again shortly.'
   : locale === 'ur' ? 'اسسٹنٹ سے ابھی رابطہ نہیں ہو سکا، تھوڑی دیر بعد کوشش کریں۔'
   : 'تعذّر الوصول إلى المساعد حالياً، حاول بعد قليل.'
+
+const MARK = '<<REQUEST>>'
+
+// the request the model wrote after <<REQUEST>> (null when there is none or it does not parse)
+function readRequest(reply: string): { text: string; req: any | null } {
+  const i = reply.indexOf(MARK)
+  if (i < 0) return { text: reply, req: null }
+  const text = reply.slice(0, i).trim()
+  const raw = reply.slice(i + MARK.length)
+  const a = raw.indexOf('{'), b = raw.lastIndexOf('}')
+  if (a < 0 || b <= a) return { text, req: null }
+  try { return { text, req: JSON.parse(raw.slice(a, b + 1)) } } catch { return { text, req: null } }
+}
+
+// The prepared request → a saved draft (rfq_drafts, the same shape as «احفظ كمسودة» on the request page).
+async function saveDraft(supabase: any, userId: string, req: any): Promise<{ id: string; count: number } | null> {
+  const list = (Array.isArray(req?.items) ? req.items : []).map((x: any) => String(x || '').trim()).filter(Boolean).slice(0, 30)
+  if (!list.length) return null
+  const parsed = await parseOrderText(supabase, list.join('\n').slice(0, MAX_ORDER_TEXT), newTrace())
+  const install = req?.install === true ? { with_install: true } : req?.install === false ? { install_declined: true } : {}
+  const items = parsed.items.filter((it: any) => it.product_name).map((it: any) => {
+    const name = String(it.product_name).trim()
+    const sector = (it.sector || 'supply_store') as Sector
+    return {
+      sector, product_name: name, sub_category: detectSubCategory(`${name} ${it.details || ''}`, sector),
+      specification: it.details || '',
+      quantity: it.quantity || null, unit: it.unit || '', specsObj: it.specs || {},
+      ...install,
+      custom: !CATALOG_NAMES.has(name),
+    }
+  })
+  if (!items.length) return null
+  const cityName = typeof req?.city === 'string' ? req.city.trim() : ''
+  const c = cityName ? searchCities(cityName, 'ar')[0] : null
+  const city = c && cityName && (c.ar === cityName || c.en.toLowerCase() === cityName.toLowerCase() || c.ar.includes(cityName)) ? c : null
+  const data: any = {
+    items, notes: typeof req?.notes === 'string' ? req.notes.trim().slice(0, 500) : '',
+    deliveryRequired: req?.pickup === true ? false : req?.pickup === false ? true : null,
+    ...(city ? { region: city.region, city: city.ar } : {}),
+    from_assistant: true,
+  }
+  const first = getProductLabel(items[0].product_name, 'ar')
+  const title = (items.length > 1 ? `${first} +${items.length - 1}` : first).slice(0, 80)
+  const { data: row, error } = await supabase.from('rfq_drafts').insert({ contractor_id: userId, title, data }).select('id').single()
+  if (error || !row) return null
+  return { id: row.id, count: items.length }
+}
 
 export async function POST(req: NextRequest) {
   const { supabase: supabase, user } = await getRouteUser()
@@ -46,7 +111,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'no user message' }, { status: 400 })
   }
 
-  const reply = await aiText(SYSTEM, clean, 1024)
+  // buyers only: a supplier or the admin gets the plain assistant
+  const { data: prof } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
+  const buyer = prof?.role === 'contractor'
+
+  const reply = await aiText(buyer ? SYSTEM + BUYER_TOOL : SYSTEM, clean, 1024)
   if (!reply) return NextResponse.json({ error: 'unavailable', reply: fallback(locale) }, { status: 503 })
-  return NextResponse.json({ reply })
+  if (!buyer) return NextResponse.json({ reply: reply.split(MARK)[0].trim() })
+
+  const { text, req: request } = readRequest(reply)
+  if (!request) return NextResponse.json({ reply: text || reply })
+  const draft = await saveDraft(supabase, user.id, request).catch(() => null)
+  if (!draft) {
+    return NextResponse.json({ reply: locale === 'en' ? 'I could not prepare the request this time. Write the items on the request page and I will help you there.'
+      : locale === 'ur' ? 'اس بار درخواست تیار نہیں ہو سکی۔ اشیاء درخواست کے صفحے پر لکھیں۔'
+      : 'تعذّر تجهيز الطلب هذه المرة. اكتب المواد في صفحة الطلب، ويمكنك سؤالي عن أي شيء.' })
+  }
+  return NextResponse.json({
+    reply: text || (locale === 'en' ? 'Your request is ready. Review it and send it.' : locale === 'ur' ? 'آپ کی درخواست تیار ہے۔ دیکھ کر بھیج دیں۔' : 'جهّزت طلبك، راجعه وأرسله.'),
+    action: { type: 'draft', href: `/contractor/rfq/quick?draft=${draft.id}&review=1`, count: draft.count },
+  })
 }

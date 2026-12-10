@@ -268,6 +268,8 @@ export default function QuickRequestPage() {
   const [specsOpen, setSpecsOpen] = useState<string | null>(null) // line key whose specifications are open
   const [calcFor, setCalcFor] = useState<string | null>(null)     // line key whose «احسبها من مقاس الغرفة» is open
   const [draftId, setDraftId] = useState<string | null>(null)     // a saved draft (rfq_drafts) opened here
+  // owner 2026-12-10: a request the assistant prepared opens with ?review=1 and goes straight to the review step
+  const [autoReview, setAutoReview] = useState(false)
   // ?to=<seller>: «اطلب من هذا المورد», the request goes to him alone first (migration 323)
   const [direct, setDirect] = useState<{ id: string; name: string } | null>(null)
   const [savingDraft, setSavingDraft] = useState(false)
@@ -474,6 +476,7 @@ export default function QuickRequestPage() {
           } catch {}
         }
       } else if (dId) {
+        if (qs.get('review') === '1') setAutoReview(true)
         const { data: dr } = await supabase.from('rfq_drafts').select('*').eq('id', dId).single()
         const dd: any = dr?.data
         if (dd?.kind === 'boq') { window.location.replace(`/contractor/project/new?draft=${dr.id}`); return }
@@ -542,6 +545,14 @@ export default function QuickRequestPage() {
       setPastItems(out)
     } catch { /* optional */ }
   }
+
+  // the assistant's request: once the lines are in, open the review (or show the first thing still missing)
+  useEffect(() => {
+    if (!autoReview || !restored || !lines.length) return
+    setAutoReview(false)
+    const t = setTimeout(() => review(), 400)
+    return () => clearTimeout(t)
+  }, [autoReview, restored, lines.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-save on this device so going to another page never loses the list.
   useEffect(() => {

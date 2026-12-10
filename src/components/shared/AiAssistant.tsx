@@ -11,13 +11,16 @@ import { useTranslation } from '@/i18n'
 // there. It sits under dialogs and sheets (z-45), uses the navy + gold identity, and never prints.
 // the conversation survives page changes (the component remounts with each page): a module-level
 // store for this tab (round-6 UX-119)
-const store: { open: boolean; msgs: { role: string; content: string }[] } = { open: false, msgs: [] }
+// a reply may carry a prepared request (owner 2026-12-10): href opens it on the request page for review
+// (a full page load, so the request page reads ?draft= even when it is already open)
+type Msg = { role: string; content: string; href?: string; count?: number }
+const store: { open: boolean; msgs: Msg[] } = { open: false, msgs: [] }
 
 export default function AiAssistant() {
   const { locale, dir } = useTranslation()
   const [open, setOpenState] = useState(store.open)
-  const [msgs, setMsgsState] = useState<{ role: string; content: string }[]>(store.msgs)
-  const setMsgs = (m: { role: string; content: string }[]) => { store.msgs = m; setMsgsState(m) }
+  const [msgs, setMsgsState] = useState<Msg[]>(store.msgs)
+  const setMsgs = (m: Msg[]) => { store.msgs = m; setMsgsState(m) }
   const setOpen = (v: boolean | ((o: boolean) => boolean)) => setOpenState(prev => { const n = typeof v === 'function' ? v(prev) : v; store.open = n; return n })
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
@@ -58,26 +61,27 @@ export default function AiAssistant() {
   }, [open])
 
   const T = locale === 'en'
-    ? { title: 'Taseerak Assistant', ph: 'Ask me anything…', hi: isSupplier ? 'Hello! How can I help you price requests today?' : 'Hello! How can I help with your purchases today?', send: 'Send', close: 'Close', typing: 'Writing a reply…' }
+    ? { title: 'Taseerak Assistant', ph: isSupplier ? 'Ask me anything…' : 'Ask, or write what you need…', hi: isSupplier ? 'Hello! How can I help you price requests today?' : 'Hello! Tell me what you need, for example «I need a dining table», and I will prepare the request for you to review and send.', send: 'Send', close: 'Close', typing: 'Writing a reply…', open: 'Review and send the request' }
     : locale === 'ur'
-    ? { title: 'تسعیرک اسسٹنٹ', ph: 'کچھ پوچھیں…', hi: isSupplier ? 'سلام! آج درخواستوں کی قیمت لگانے میں کیسے مدد کروں؟' : 'سلام! آج آپ کی خریداری میں کیسے مدد کروں؟', send: 'بھیجیں', close: 'بند کریں', typing: 'جواب لکھا جا رہا ہے…' }
-    : { title: 'مساعد تسعيرك', ph: 'اسألني أي شيء…', hi: isSupplier ? 'أهلاً! كيف يمكنني مساعدتك في تسعير الطلبات اليوم؟' : 'أهلاً! كيف يمكنني مساعدتك في مشترياتك اليوم؟', send: 'إرسال', close: 'إغلاق', typing: 'جارٍ كتابة الرد…' }
+    ? { title: 'تسعیرک اسسٹنٹ', ph: isSupplier ? 'کچھ پوچھیں…' : 'پوچھیں، یا لکھیں کیا چاہیے…', hi: isSupplier ? 'سلام! آج درخواستوں کی قیمت لگانے میں کیسے مدد کروں؟' : 'سلام! بتائیں آپ کو کیا چاہیے، مثلاً «مجھے کھانے کی میز چاہیے»، میں درخواست تیار کر دوں گا، آپ دیکھ کر بھیج دیں۔', send: 'بھیجیں', close: 'بند کریں', typing: 'جواب لکھا جا رہا ہے…', open: 'درخواست دیکھیں اور بھیجیں' }
+    : { title: 'مساعد تسعيرك', ph: isSupplier ? 'اسألني أي شيء…' : 'اسألني، أو اكتب ما تحتاجه…', hi: isSupplier ? 'أهلاً! كيف يمكنني مساعدتك في تسعير الطلبات اليوم؟' : 'أهلاً! اكتب ما تحتاجه، مثل «أريد طاولة طعام»، وسأجهّز لك طلب التسعير لتراجعه وترسله.', send: 'إرسال', close: 'إغلاق', typing: 'جارٍ كتابة الرد…', open: 'راجع الطلب وأرسله' }
 
   async function send() {
     const text = input.trim()
     if (!text || loading) return
-    const next = [...msgs, { role: 'user', content: text }]
+    const next: Msg[] = [...msgs, { role: 'user', content: text }]
     setMsgs(next); setInput(''); setLoading(true)
     try {
       const res = await fetch('/api/assistant', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next, locale }),
+        body: JSON.stringify({ messages: next.map(m => ({ role: m.role, content: m.content })), locale }),
       })
       const d: any = await res.json().catch(() => ({}))
       // never a bare «…» bubble: a failure says so (UX-113)
       const failMsg = locale === 'en' ? 'The assistant cannot be reached right now. Please try again shortly.' : locale === 'ur' ? 'اسسٹنٹ سے ابھی رابطہ نہیں ہو سکا، تھوڑی دیر بعد کوشش کریں۔' : 'تعذّر الوصول إلى المساعد حالياً، حاول بعد قليل.'
       const content = typeof d.reply === 'string' && d.reply.trim() ? d.reply : (res.status === 429 && locale === 'en' && typeof d.error_en === 'string' ? d.error_en : res.status === 429 && locale === 'ar' && typeof d.error === 'string' ? d.error : failMsg)
-      setMsgs([...next, { role: 'assistant', content }])
+      const href = d?.action?.type === 'draft' && typeof d.action.href === 'string' && d.action.href.startsWith('/contractor/rfq/quick') ? d.action.href : undefined
+      setMsgs([...next, { role: 'assistant', content, ...(href ? { href, count: Number(d.action.count) || 0 } : {}) }])
       if (d.disabled) setEnabled(false)
     } catch {
       setMsgs([...next, { role: 'assistant', content: locale === 'en' ? 'Could not connect. Please try again.' : locale === 'ur' ? 'رابطہ نہیں ہو سکا، دوبارہ کوشش کریں۔' : 'تعذّر الاتصال، حاول مرة أخرى.' }])
@@ -118,7 +122,13 @@ export default function AiAssistant() {
             {msgs.map((m, i) => (
               <div key={i} className={`flex ${m.role === 'user' ? 'justify-start' : 'justify-end'}`}>
                 <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-line shadow-sm ${m.role === 'user' ? 'text-white' : 'bg-white border border-gray-100 text-gray-700'}`}
-                  style={m.role === 'user' ? { background: '#0B2438' } : {}}>{m.content}</div>
+                  style={m.role === 'user' ? { background: '#0B2438' } : {}}>{m.content}
+                  {m.href && (
+                    <a href={m.href} onClick={() => setOpen(false)}
+                      className="mt-2.5 flex items-center justify-center min-h-[44px] rounded-xl px-3 font-bold text-[#071827] no-underline"
+                      style={{ background: '#D4A543' }}>{T.open}</a>
+                  )}
+                </div>
               </div>
             ))}
             {loading && (
