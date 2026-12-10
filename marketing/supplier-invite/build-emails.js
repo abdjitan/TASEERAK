@@ -8,7 +8,8 @@ const dir = __dirname;
 const { links, base, display } = require('./links');
 const REGISTER = base + '/join';
 // Official store badges, served from the site (TASEERAK places them in public/badges/).
-const BADGE = (store, lang) => base + '/badges/' + store + '-' + (lang === 'ar' ? 'ar' : 'en') + '.png';
+// English badges for every language so both stores match (owner 2026-12-10; Apple has no Arabic file).
+const BADGE = (store) => base + '/badges/' + store + '-en.png';
 const out = path.join(dir, 'emails');
 fs.mkdirSync(out, { recursive: true });
 
