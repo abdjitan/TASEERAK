@@ -6,6 +6,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
+const { storeBadges, LEGAL } = require('./badges');
 
 const dir = __dirname;
 const root = path.join(dir, '..', '..');
@@ -19,12 +20,12 @@ const SECTIONS = ['building', 'plumbing', 'electrical', 'finishing', 'hvac_fire'
 const T = {
   ar: {
     dir: 'rtl', font: "'IBM Plex Sans Arabic'",
-    kicker: 'دعوة خاصة للموردين في الرياض',
+    kicker: 'نستقبل الموردين الآن',
     title: 'طلبات تسعير مواد البناء<br>تصل إلى جوالك مباشرة',
-    sub: 'انضم إلى تسعيرك مجانًا، وكن من أوائل الموردين على المنصة',
+    sub: 'سجّل محلك أو شركتك، وكن من أوائل الموردين على المنصة',
     steps: ['يرسل المقاول أو المشتري قائمة المواد التي يحتاجها', 'يصلك الطلب بحسب تخصصك', 'تسعّر كل مادة، ويختار المشتري العرض الأنسب'],
-    perks: ['0٪ عمولة', 'مجاني خلال الإطلاق', 'أسعارك لا يراها المنافسون'],
-    cta: 'سجّل الآن مجانًا',
+    perks: ['مجاني دون عمولة خلال الإطلاق', 'أسعارك لا يراها المنافسون'],
+    avail: 'متوفر على', cta: 'سجّل الآن مجانًا',
     scan: 'امسح الرمز للتسجيل',
     play: 'Google Play', store: 'App Store',
     playPre: 'حمّله من', storePre: 'حمّله من',
@@ -33,12 +34,12 @@ const T = {
   },
   en: {
     dir: 'ltr', font: "'Inter', 'IBM Plex Sans Arabic'",
-    kicker: 'A special invitation for Riyadh suppliers',
+    kicker: 'Now onboarding suppliers',
     title: 'Construction price requests,<br>straight to your phone',
-    sub: 'Join free and be among the first suppliers on Taseerak',
+    sub: 'List your shop or company and be among the first suppliers on Taseerak',
     steps: ['A contractor or buyer sends the list of materials', 'The request reaches you by specialty', 'You price each item, the buyer chooses'],
-    perks: ['0% commission', 'Free during launch', 'Your prices stay private'],
-    cta: 'Register now, free',
+    perks: ['Free, no commission during the launch', 'Competitors never see your prices'],
+    avail: 'Available on', cta: 'Register now, free',
     scan: 'Scan to register',
     play: 'Google Play', store: 'App Store',
     playPre: 'Get it on', storePre: 'Download on the',
@@ -47,12 +48,12 @@ const T = {
   },
   ur: {
     dir: 'rtl', font: "'Noto Nastaliq Urdu', 'IBM Plex Sans Arabic'",
-    kicker: 'ریاض کے سپلائرز کے لیے خصوصی دعوت',
+    kicker: 'ابھی سپلائرز کی رجسٹریشن جاری ہے',
     title: 'تعمیراتی سامان کی قیمت کی درخواستیں<br>براہِ راست آپ کے موبائل پر',
-    sub: 'تسعیرک میں مفت شامل ہوں اور پلیٹ فارم کے پہلے سپلائرز میں شامل ہوں',
-    steps: ['ٹھیکیدار یا خریدار سامان کی فہرست بھیجتا ہے', 'درخواست آپ کی مہارت کے مطابق آپ تک پہنچتی ہے', 'آپ ہر آئٹم کی قیمت دیں، خریدار بہترین آفر چنے'],
-    perks: ['0٪ کمیشن', 'لانچ کے دوران مفت', 'حریف آپ کی قیمتیں نہیں دیکھ سکتے'],
-    cta: 'ابھی مفت رجسٹر کریں',
+    sub: 'اپنی دکان یا کمپنی رجسٹر کریں اور پلیٹ فارم کے پہلے سپلائرز میں شامل ہوں',
+    steps: ['ٹھیکیدار یا خریدار سامان کی فہرست بھیجتا ہے', 'درخواست آپ کی مہارت کے مطابق آپ تک پہنچتی ہے', 'آپ ہر آئٹم کی قیمت دیں، خریدار مناسب آفر چنے'],
+    perks: ['لانچ کے دوران مفت، کوئی کمیشن نہیں', 'حریف آپ کی قیمتیں نہیں دیکھ سکتے'],
+    avail: 'دستیاب ہے', cta: 'ابھی مفت رجسٹر کریں',
     scan: 'رجسٹر کرنے کے لیے اسکین کریں',
     play: 'Google Play', store: 'App Store',
     playPre: 'ڈاؤن لوڈ کریں', storePre: 'ڈاؤن لوڈ کریں',
@@ -61,8 +62,6 @@ const T = {
   },
 };
 
-const playIcon = `<svg viewBox="0 0 24 24" width="34" height="34"><path fill="#F5C55B" d="M4 2.6v18.8c0 .5.6.8 1 .5l10.6-9.4c.3-.3.3-.7 0-1L5 2.1c-.4-.3-1 0-1 .5z"/><path fill="#D4A543" d="M15.6 11.5 19.4 9c.8-.5.8-1.6 0-2.1l-3.8 4.6z" opacity=".0"/></svg>`;
-const appleIcon = `<svg viewBox="0 0 24 24" width="34" height="34"><path fill="#F5C55B" d="M16.4 12.6c0-2.4 2-3.6 2.1-3.7-1.1-1.7-2.9-1.9-3.5-1.9-1.5-.2-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 3-.4 7.3 1.2 9.7.8 1.2 1.8 2.5 3 2.4 1.2 0 1.7-.8 3.1-.8 1.5 0 1.9.8 3.2.8 1.3 0 2.1-1.2 2.9-2.4.9-1.4 1.3-2.7 1.3-2.8 0 0-2.4-1-2.4-3.8zM14 5.4c.7-.8 1.1-1.9 1-3-1 0-2.1.7-2.8 1.5-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.6 2.8-1.4z"/></svg>`;
 
 async function main() {
   const hero = await sharp(path.join(root, 'public/hero/taseerak-market-city.webp'))
@@ -111,11 +110,10 @@ h1{margin-top:${ur ? 22 : 28}px;text-align:center;font-size:${ur ? 44 : 58}px;li
 .cta .big{font-size:${ur ? 32 : 36}px;font-weight:700;color:#F5C55B;line-height:${ur ? 1.8 : 1.2}}
 .cta .site{font:700 34px/1.1 'Inter',sans-serif;color:#fff;letter-spacing:.5px;direction:ltr;text-align:${t.dir === 'rtl' ? 'right' : 'left'}}
 .cta .scan{font-size:${ur ? 18 : 20}px;color:#9FB0BF;line-height:${ur ? 1.9 : 1.3}}
-.stores{display:flex;flex-direction:column;gap:12px;flex:none}
-.store{display:flex;align-items:center;gap:12px;background:#0B2438;border:1.5px solid rgba(245,197,91,.55);border-radius:14px;padding:10px 20px;direction:ltr;min-width:230px}
-.store small{display:block;font-size:${ur ? 14 : 15}px;color:#9FB0BF;line-height:${ur ? 1.8 : 1.2};font-family:${t.font},sans-serif}
-.store b{display:block;font:700 24px/1.15 'Inter',sans-serif;color:#fff}
-.langs{margin-top:18px;font-size:19px;color:#7F93A5;font-family:'IBM Plex Sans Arabic','Inter',sans-serif}
+.stores{display:flex;flex-direction:column;align-items:center;flex:none;margin:-14px 0}
+.avail{font-size:${ur ? 17 : 19}px;color:#C9D4DE;line-height:${ur ? 1.9 : 1.3};margin-bottom:-6px}
+.legal{margin-top:10px;font:500 13px/1.3 'Inter',sans-serif;color:#6F8597;direction:ltr}
+.langs{margin-top:8px;font-size:19px;color:#7F93A5;font-family:'IBM Plex Sans Arabic','Inter',sans-serif}
 </style></head><body>
 <div class="hero"></div><div class="frame"></div>
 <div class="wrap">
@@ -129,11 +127,9 @@ h1{margin-top:${ur ? 22 : 28}px;text-align:center;font-size:${ur ? 44 : 58}px;li
   <div class="bottom">
     <div class="qr">${qr}</div>
     <div class="cta"><div class="big">${t.cta}</div><div class="site">${site}</div><div class="scan">${t.scan}</div></div>
-    <div class="stores"${links.apps_live ? '' : ' style="display:none"'}>
-      <div class="store">${playIcon}<div><small>${t.playPre}</small><b>${t.play}</b></div></div>
-      <div class="store">${appleIcon}<div><small>${t.storePre}</small><b>${t.store}</b></div></div>
-    </div>
+    <div class="stores"${links.apps_live ? '' : ' style="display:none"'}><div class="avail">${t.avail}</div>${storeBadges(56, { lang, dir: 'column' })}</div>
   </div>
+  <div class="legal">${LEGAL}</div>
   <div class="langs">${t.langs}</div>
 </div></body></html>`;
     const htmlPath = path.join(out, `poster-${lang}.html`);

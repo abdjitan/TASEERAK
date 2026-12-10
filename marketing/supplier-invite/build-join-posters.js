@@ -8,6 +8,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
+const { storeBadges, LEGAL } = require('./badges');
 
 const dir = __dirname;
 const root = path.join(dir, '..', '..');
@@ -30,6 +31,7 @@ const T = {
     perks: ['مجاناً خلال الإطلاق', 'أسعارك يراها صاحب الطلب فقط'],
     cta: 'سجّل الآن مجاناً',
     scan: 'امسح الرمز للتسجيل',
+    avail: 'متوفر على',
     honest: 'نستقبل الموردين الآن استعداداً للإطلاق العام قريباً',
     secs: ['البناء', 'السباكة', 'الكهرباء', 'التشطيبات', 'التكييف والحريق', 'العدد والمعدات'],
   },
@@ -42,6 +44,7 @@ const T = {
     perks: ['Free during the launch', 'Only the requester sees your prices'],
     cta: 'Register now, free',
     scan: 'Scan to register',
+    avail: 'Available on',
     honest: 'We are onboarding suppliers now, ahead of our public launch',
     secs: ['Building', 'Plumbing', 'Electrical', 'Finishing', 'HVAC & Fire', 'Tools'],
   },
@@ -54,6 +57,7 @@ const T = {
     perks: ['لانچ کے دوران مفت', 'آپ کی قیمتیں صرف درخواست دینے والا دیکھتا ہے'],
     cta: 'ابھی مفت رجسٹر کریں',
     scan: 'رجسٹر کرنے کے لیے اسکین کریں',
+    avail: 'دستیاب ہے',
     honest: 'عام لانچ کی تیاری میں ہم ابھی سپلائرز کو رجسٹر کر رہے ہیں',
     secs: ['تعمیرات', 'پلمبنگ', 'بجلی', 'فنشنگ', 'اے سی و فائر', 'اوزار'],
   },
@@ -96,6 +100,9 @@ h1{max-width:${s(860, 900)}px;margin-top:${s(ur ? 18 : 24, 40)}px;text-align:cen
 .cta .big{font-size:${s(ur ? 32 : 38, ur ? 38 : 48)}px;font-weight:700;color:#F5C55B;line-height:${ur ? 1.8 : 1.2}}
 .cta .site{font:700 ${s(36, 44)}px/1.1 'Inter',sans-serif;color:#fff;letter-spacing:.5px;direction:ltr;text-align:${t.dir === 'rtl' ? 'right' : 'left'}}
 .cta .scan{font-size:${s(ur ? 18 : 21, ur ? 22 : 26)}px;color:#9FB0BF;line-height:${ur ? 1.9 : 1.3}}
+.stores{display:flex;flex-direction:column;align-items:center;flex:none;margin:-14px 0}
+.avail{font-size:${s(ur ? 17 : 19, ur ? 21 : 24)}px;color:#C9D4DE;line-height:${ur ? 1.9 : 1.3};margin-bottom:-6px}
+.legal{margin-top:10px;font:500 ${s(13, 15)}px/1.3 'Inter',sans-serif;color:#6F8597;direction:ltr;text-align:center}
 .honest{margin-top:${s(16, 28)}px;font-size:${s(ur ? 17 : 20, ur ? 21 : 25)}px;color:#8DA2B5;text-align:center;line-height:${ur ? 1.9 : 1.4}}
 </style></head><body>
 <div class="hero"></div><div class="frame"></div>
@@ -110,8 +117,10 @@ h1{max-width:${s(860, 900)}px;margin-top:${s(ur ? 18 : 24, 40)}px;text-align:cen
   <div class="bottom">
     <div class="qr">${a.qr}</div>
     <div class="cta"><div class="big">${t.cta}</div><div class="site">${SHOW}</div><div class="scan">${t.scan}</div></div>
+    <div class="stores"><div class="avail">${t.avail}</div>${storeBadges(s(54, 66), { lang, dir: 'column' })}</div>
   </div>
   <div class="honest">${t.honest}</div>
+  <div class="legal">${LEGAL}</div>
 </div></body></html>`;
 }
 

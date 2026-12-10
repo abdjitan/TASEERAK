@@ -112,7 +112,7 @@ for (const [lang, t] of Object.entries(T)) {
     <tr><td align="center" style="padding:18px 34px 6px;">
       ${btn(REGISTER, t.cta, true)}
       ${links.apps_live ? `<div style="margin:16px 0 6px;font-size:14px;color:${MUTED};">${t.apps}</div>` : ''}
-      ${links.apps_live ? `<a href="${links.android}" style="display:inline-block;margin:4px;"><img src="${BADGE('google-play', lang)}" height="48" alt="${t.android}" style="display:block;height:48px;border:0;"></a><a href="${links.ios}" style="display:inline-block;margin:4px;"><img src="${BADGE('app-store', lang)}" height="48" alt="${t.ios}" style="display:block;height:48px;border:0;"></a>` : ''}
+      ${links.apps_live ? `<a href="${links.android}" style="display:inline-block;margin:0 2px;"><img src="${BADGE('google-play', lang)}" height="60" alt="${t.android}" style="display:block;height:60px;border:0;"></a><a href="${links.ios}" style="display:inline-block;margin:0 2px;"><img src="${BADGE('app-store', lang)}" height="60" alt="${t.ios}" style="display:block;height:60px;border:0;"></a>` : ''}
       <div style="margin-top:12px;font:600 14px Arial,sans-serif;color:${MUTED};direction:ltr;">${display}</div>
     </td></tr>
     <tr><td style="padding:22px 34px 30px;text-align:${t.align};">

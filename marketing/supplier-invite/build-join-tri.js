@@ -1,8 +1,7 @@
 // ONE trilingual supplier poster (owner via TASEERAK, 2026-12-10): Arabic lead, then English, then
 // Urdu (Nastaliq), the same short message in each, official store badges, QR → taseerak.com/join.
 // Sizes: chat 1080x1350, status 1080x1920, link card 1200x630 (for public/og-join.jpg, TASEERAK swaps it).
-// Badges: the official, unmodified files in ./badges (google-play-en.png, app-store-en.svg). Until they
-// are there, a dashed placeholder marks their place. No owner name anywhere; no promised orders.
+// Badges: the official, unmodified files in ./badges via ./badges.js. No owner name anywhere; no promised orders.
 // Run from the repo root: node marketing/supplier-invite/build-join-tri.js
 const fs = require('fs');
 const os = require('os');
@@ -10,6 +9,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const sharp = require('sharp');
 const QRCode = require('qrcode');
+const { storeBadges, LEGAL } = require('./badges');
 
 const dir = __dirname;
 const root = path.join(dir, '..', '..');
@@ -22,15 +22,11 @@ const SECTIONS = ['building', 'plumbing', 'electrical', 'finishing', 'hvac_fire'
 const AR = { h: 'طلبات تسعير مواد البناء تصلك مباشرة', s: 'التسجيل مجاني خلال الإطلاق' };
 const EN = { h: 'Building-material price requests, straight to you', s: 'Free registration during the launch' };
 const UR = { h: 'تعمیراتی سامان کی قیمت کی درخواستیں براہِ راست آپ تک', s: 'لانچ کے دوران رجسٹریشن مفت' };
-const LEGAL = 'Google Play and the Google Play logo are trademarks of Google LLC. App Store is a service mark of Apple Inc.';
 
 const uri = (file, type) => `data:${type};base64,${fs.readFileSync(file).toString('base64')}`;
 
 function badges(a, h) {
-  const one = (src, label) => src
-    ? `<img src="${src}" style="height:${h}px;display:block" alt="${label}">`
-    : `<div style="height:${h}px;width:${Math.round(h * 3.2)}px;border:2px dashed #F5C55B;border-radius:10px;color:#F5C55B;font:600 ${Math.round(h / 3.2)}px Inter;display:flex;align-items:center;justify-content:center">${label}</div>`;
-  return `<div class="badges">${one(a.play, 'Google Play')}${one(a.apple, 'App Store')}</div>`;
+  return storeBadges(h, { lang: 'en', justify: 'flex-start' });
 }
 
 function poster(a, W, H) {
@@ -64,7 +60,6 @@ html,body{width:${W}px;height:${H}px;background:#071827;overflow:hidden;color:#f
 .qr svg{width:100%;height:100%;display:block}
 .right{flex:1;display:flex;flex-direction:column;gap:${s(16, 22)}px}
 .site{font:800 ${s(44, 52)}px/1.1 Inter;color:#fff}
-.badges{display:flex;gap:16px;align-items:center}
 .legal{margin-top:${s(12, 18)}px;font:500 ${s(13, 16)}px/1.3 Inter;color:#6F8597;text-align:center}
 </style></head><body>
 <div class="hero"></div><div class="frame"></div>
@@ -78,7 +73,7 @@ html,body{width:${W}px;height:${H}px;background:#071827;overflow:hidden;color:#f
   <div class="icons">${a.icons.map((i) => `<img src="${i}" alt="">`).join('')}</div>
   <div class="bottom">
     <div class="qr">${a.qr}</div>
-    <div class="right"><div class="site">taseerak.com/join</div>${badges(a, s(62, 74))}</div>
+    <div class="right"><div class="site">taseerak.com/join</div>${badges(a, s(64, 72))}</div>
   </div>
   <div class="legal">${LEGAL}</div>
 </div></body></html>`;
@@ -101,11 +96,12 @@ html,body{width:1200px;height:630px;overflow:hidden;color:#fff;background:#07182
 .en{margin-top:18px;font:700 26px/1.3 Inter}
 .ur{direction:rtl;margin-top:4px;font:700 24px/1.9 'Noto Nastaliq Urdu'}
 .site{margin-top:14px;font:700 30px Inter;color:#F5C55B}
-.badges{margin-top:16px;display:flex;gap:14px;justify-content:center}
+.store-badges{margin-top:6px;justify-content:center!important}
+.legal{position:absolute;bottom:10px;left:0;right:0;text-align:center;font:500 11px Inter;color:#6F8597}
 </style></head><body><div class="bg"></div>
 <div class="wrap"><img class="logo" src="${a.logo}" alt="Taseerak">
 <div class="txt"><div class="ar">${AR.h}</div><div class="ar2">${AR.s}</div><div class="en">${EN.h}</div><div class="ur">${UR.h}</div>
-<div class="site">taseerak.com/join</div>${badges(a, 52)}</div></div></body></html>`;
+<div class="site">taseerak.com/join</div>${badges(a, 44)}</div></div><div class="legal">${LEGAL}</div></body></html>`;
 }
 
 function shoot(name, html, W, H) {
@@ -125,9 +121,6 @@ async function main() {
   a.qr = await QRCode.toString(JOIN, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#071827', light: '#FFFFFF' } });
   a.icons = [];
   for (const k of SECTIONS) a.icons.push('data:image/png;base64,' + (await sharp(path.join(root, `public/images/section-icons/${k}.webp`)).resize(240, 240).png().toBuffer()).toString('base64'));
-  const b = path.join(dir, 'badges');
-  if (fs.existsSync(path.join(b, 'google-play-en.png'))) a.play = uri(path.join(b, 'google-play-en.png'), 'image/png');
-  if (fs.existsSync(path.join(b, 'app-store-en.svg'))) a.apple = uri(path.join(b, 'app-store-en.svg'), 'image/svg+xml');
   shoot('join-tri-chat', poster(a, 1080, 1350), 1080, 1350);
   shoot('join-tri-status', poster(a, 1080, 1920), 1080, 1920);
   shoot('join-tri-card', card(a), 1200, 630);
