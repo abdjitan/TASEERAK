@@ -18,9 +18,9 @@
 ```
 السلام عليكم ورحمة الله، أهلاً أبو [الاسم]، إن شاء الله بخير.
 
-أطلقنا منصة سعودية اسمها *تسعيرك*، يرسل فيها المقاولون والمشترون قائمة المواد التي يحتاجونها، فيصل الطلب إلى المحلات المتخصصة، ويسعّر المحل كل مادة من جواله.
+أطلقنا منصة اسمها *تسعيرك* لطلبات تسعير مواد البناء في المملكة، يرسل فيها المقاولون والمشترون قائمة المواد التي يحتاجونها، فيصل الطلب إلى المحلات المتخصصة، ويسعّر المحل كل مادة من جواله.
 
-نستقبل الموردين حالياً قبل الافتتاح العام، والتسجيل مجاني دون عمولة أو اشتراك، وأسعارك لا يراها إلا صاحب الطلب.
+نستقبل الموردين حالياً قبل الافتتاح العام، والتسجيل مجاني خلال الإطلاق، دون عمولة أو اشتراك، وأسعارك لا يراها إلا صاحب الطلب.
 
 يسعدني أن يكون محلكم من أوائل المسجلين:
 taseerak.com/join
@@ -33,9 +33,9 @@ taseerak.com/join
 ```
 السلام عليكم ورحمة الله، تحية طيبة لـ [اسم المحل].
 
-نتواصل معكم من منصة *تسعيرك*، وهي منصة سعودية تصل فيها طلبات تسعير مواد البناء من المقاولين والمشترين إلى المحلات بحسب تخصصها، ويسعّر المحل من جواله.
+نتواصل معكم من منصة *تسعيرك*، وهي منصة في المملكة تصل فيها طلبات تسعير مواد البناء من المقاولين والمشترين إلى المحلات بحسب تخصصها، ويسعّر المحل من جواله.
 
-نستقبل الموردين حالياً قبل الافتتاح العام، والتسجيل مجاني دون عمولة أو اشتراك.
+نستقبل الموردين حالياً قبل الافتتاح العام، والتسجيل مجاني خلال الإطلاق، دون عمولة أو اشتراك.
 
 للتعرف على المنصة والتسجيل:
 taseerak.com/join
@@ -48,9 +48,9 @@ taseerak.com/join
 ```
 Hello [name], hope you are well.
 
-We have launched *Taseerak*, a Saudi platform where contractors and buyers send the list of building materials they need. The request reaches shops by specialty, and the shop prices each item from its phone.
+We have launched *Taseerak*, a platform for building-material price requests in Saudi Arabia, where contractors and buyers send the list of building materials they need. The request reaches shops by specialty, and the shop prices each item from its phone.
 
-We are onboarding suppliers now, ahead of the public launch. Registration is free, with no commission or subscription, and only the requester sees your prices.
+We are onboarding suppliers now, ahead of the public launch. Registration is free during the launch, with no commission or subscription, and only the requester sees your prices.
 
 I would be glad to have your shop among the first:
 taseerak.com/join
@@ -63,9 +63,9 @@ The app is also on Google Play and the App Store as "Taseerak". Any questions, j
 ```
 السلام علیکم [نام] صاحب، امید ہے آپ خیریت سے ہوں گے۔
 
-ہم نے *تسعیرک* کے نام سے ایک سعودی پلیٹ فارم شروع کیا ہے جہاں ٹھیکیدار اور خریدار تعمیراتی سامان کی فہرست بھیجتے ہیں، درخواست دکانوں تک ان کی مہارت کے مطابق پہنچتی ہے، اور دکان ہر آئٹم کی قیمت موبائل سے دیتی ہے۔
+ہم نے *تسعیرک* کے نام سے سعودی عرب میں تعمیراتی سامان کی قیمتوں کے لیے ایک پلیٹ فارم شروع کیا ہے جہاں ٹھیکیدار اور خریدار تعمیراتی سامان کی فہرست بھیجتے ہیں، درخواست دکانوں تک ان کی مہارت کے مطابق پہنچتی ہے، اور دکان ہر آئٹم کی قیمت موبائل سے دیتی ہے۔
 
-عام لانچ سے پہلے ہم ابھی سپلائرز کو رجسٹر کر رہے ہیں۔ رجسٹریشن مفت ہے، نہ کمیشن نہ سبسکرپشن، اور آپ کی قیمتیں صرف درخواست دینے والا دیکھتا ہے۔
+عام لانچ سے پہلے ہم ابھی سپلائرز کو رجسٹر کر رہے ہیں۔ لانچ کے دوران رجسٹریشن مفت ہے، نہ کمیشن نہ سبسکرپشن، اور آپ کی قیمتیں صرف درخواست دینے والا دیکھتا ہے۔
 
 رجسٹریشن کے لیے:
 taseerak.com/join
@@ -80,7 +80,7 @@ taseerak.com/join
 نص عادي بلا تصميم ثقيل: يبدو رسالة شخصية من شركة، لا نشرة إعلانية، ويصل للبريد الوارد لا للسبام.
 أرسله على دفعات صغيرة (10 إلى 20 في اليوم)، وكل إيميل لمستلم واحد (لا تضع عدة عناوين في «إلى» أو «نسخة»).
 
-**الموضوع:** دعوة للانضمام إلى تسعيرك كمورد معتمد
+**الموضوع:** دعوة للانضمام إلى تسعيرك كمورد
 **بديل:** [اسم المحل]: طلبات تسعير مواد البناء تصلكم مباشرة
 
 ```
@@ -88,7 +88,7 @@ taseerak.com/join
 
 تحية طيبة لفريق [اسم المحل]،
 
-يسعدنا دعوتكم للانضمام إلى «تسعيرك»، المنصة السعودية التي تصل فيها طلبات تسعير مواد البناء من المقاولين وأصحاب المشاريع إلى الموردين المتخصصين مباشرة.
+يسعدنا دعوتكم للانضمام إلى «تسعيرك»، المنصة التي تصل فيها طلبات تسعير مواد البناء من المقاولين وأصحاب المشاريع إلى الموردين المتخصصين مباشرة.
 
 كيف تعمل المنصة:
 ١. يرسل المشتري قائمة المواد التي يحتاجها.
@@ -120,7 +120,7 @@ info@taseerak.com | taseerak.com
 ```
 Hello [shop name] team,
 
-We would like to invite you to join Taseerak, the Saudi platform where construction-material price requests from contractors and project owners reach specialised suppliers directly.
+We would like to invite you to join Taseerak, the platform where construction-material price requests from contractors and project owners reach specialised suppliers directly.
 
 How it works:
 1. The buyer sends the list of materials they need.
