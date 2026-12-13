@@ -76,6 +76,16 @@ export default function AdminRescuePage() {
     return h <= 0 ? '' : h < 48 ? L(`closes in ${h} h`, `${h} گھنٹے میں بند`, `يُغلق بعد ${h} ساعة`) : L(`closes in ${Math.round(h / 24)} days`, `${Math.round(h / 24)} دن میں بند`, `يُغلق بعد ${Math.round(h / 24)} يوم`)
   }
   const tel = (p: string) => 'tel:' + String(p || '').replace(/[^\d+]/g, '')
+  // WhatsApp from the admin's own phone, with the request ready to send (free; no Meta template needed)
+  const wa = (p: string, r: any) => {
+    let d = String(p || '').replace(/\D/g, '')
+    if (d.startsWith('00')) d = d.slice(2)
+    if (/^05\d{8}$/.test(d)) d = '966' + d.slice(1)
+    else if (/^5\d{8}$/.test(d)) d = '966' + d
+    const where = [r.city, r.region].filter(Boolean).join('، ')
+    const text = `السلام عليكم، معك فريق تسعيرك.\nلدينا طلب تسعير على «${r.label || 'مواد'}»${where ? ' في ' + where : ''} ينتظر عرض سعر.\nيمكنك الاطلاع عليه وتسعيره من هنا:\nhttps://taseerak.com/supplier/dashboard/rfq/${r.id}`
+    return `https://wa.me/${d}?text=${encodeURIComponent(text)}`
+  }
   const kind = (c: any) => ['individual', 'broker', 'price_agent'].includes(c.provider_type) ? L('Pricing agent', 'قیمت ایجنٹ', 'وسيط تسعير')
     : c.supplier_tier === 'shop' ? L('Shop', 'دکان', 'محل') : L('Company', 'کمپنی', 'شركة')
 
@@ -146,6 +156,7 @@ export default function AdminRescuePage() {
                       <span className="text-xs text-gray-500">{[c.city, c.distance_km != null ? `${c.distance_km} ${L('km', 'کلومیٹر', 'كم')}` : ''].filter(Boolean).join(' · ')}</span>
                       {c.paused && <span className="text-xs text-amber-700">{L('paused', 'موقوف', 'موقوف')}</span>}
                       {c.phone && <a href={tel(c.phone)} dir="ltr" className="text-xs font-bold text-[#8F6820] underline">{c.phone}</a>}
+                      {c.phone && <a href={wa(c.phone, r)} target="_blank" rel="noopener noreferrer" className="min-h-[32px] inline-flex items-center px-2.5 rounded-lg border border-[#0F6E56] text-[#0F6E56] text-xs font-bold">{L('WhatsApp', 'واٹس ایپ', 'واتساب')}</a>}
                       <span className="ms-auto">
                         {c.has_offer ? <span className="text-xs text-[#0F6E56] font-bold">{L('Has offered', 'آفر دے دی', 'قدّم عرضاً')}</span>
                           : c.is_recipient ? <span className="text-xs text-gray-500">{L('Already received it', 'پہلے سے موصول', 'وصله الطلب')}</span>
