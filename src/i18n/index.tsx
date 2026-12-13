@@ -58,15 +58,18 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     loadProductTranslations().then(() => setTrTick(n => n + 1), () => {})
   }, [locale])
 
+  // own keys only: `in` is also true for toString/constructor/__proto__ (security review 2026-12-13)
+  const isLocale = (x: string) => Object.prototype.hasOwnProperty.call(LOCALES, x)
+
   // Load saved locale on mount
   useEffect(() => {
     // ?lang=ur|en|ar in a shared link (supplier invites, owner 2026-12-10) opens the page in that language
     // and becomes the saved choice; otherwise the saved choice wins
     let fromUrl: string | null = null
     try { fromUrl = new URLSearchParams(window.location.search).get('lang') } catch {}
-    if (fromUrl && fromUrl in LOCALES) { applyLocale(fromUrl as Locale); return }
+    if (fromUrl && isLocale(fromUrl)) { applyLocale(fromUrl as Locale); return }
     const saved = localStorage.getItem(STORAGE_KEY) as Locale | null
-    if (saved && saved in LOCALES) {
+    if (saved && isLocale(saved)) {
       applyLocale(saved)
     }
   }, [])

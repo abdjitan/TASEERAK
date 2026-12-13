@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getRouteUser } from '@/lib/supabase/server'
-import { overHourlyLimit, overGlobalDailyLimit, RATE_LIMITED_AR } from '@/lib/rateLimit'
+import { overHourlyLimit, overGlobalDailyLimit, RATE_LIMITED_AR, overUserDailyLimit } from '@/lib/rateLimit'
 import { aiText, AI_ENABLED, newTrace } from '@/lib/ai'
 import { parseOrderText, MAX_ORDER_TEXT } from '@/lib/ai/parseOrder'
 import { searchCities } from '@/lib/cityList'
@@ -94,6 +94,8 @@ export async function POST(req: NextRequest) {
   const { supabase: supabase, user } = await getRouteUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   if (await overHourlyLimit(supabase, 'assistant', user.id, 60)) return NextResponse.json({ error: RATE_LIMITED_AR }, { status: 429 })
+  // a daily share per person, so one or two accounts can't use up the daily total for everyone (review 2026-12-13)
+  if (await overUserDailyLimit(supabase, 'assistant', user.id, 120)) return NextResponse.json({ error: RATE_LIMITED_AR }, { status: 429 })
   // ceiling across all users per day, so many accounts together can't run up the AI bill
   if (await overGlobalDailyLimit('assistant', 2000)) return NextResponse.json({ error: RATE_LIMITED_AR, error_en: 'Too many requests right now, please try again later.' }, { status: 429 })
 
@@ -106,7 +108,11 @@ export async function POST(req: NextRequest) {
   const msgs = Array.isArray(body?.messages) ? body.messages.slice(-12) : []
   const clean = msgs
     .filter((m: any) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
-    .map((m: any) => ({ role: m.role, content: String(m.content).slice(0, 2000) }))
+    // earlier assistant turns come from the client: keep them short so they can't carry a long injected script
+    .map((m: any) => ({ role: m.role, content: String(m.content).slice(0, m.role === 'assistant' ? 1200 : 2000) }))
+  // the whole conversation stays under 8000 characters (oldest turns go first)
+  while (clean.length > 1 && clean.reduce((t: number, m: any) => t + m.content.length, 0) > 8000) clean.shift()
+  while (clean.length && clean[0].role !== 'user') clean.shift()
   if (!clean.length || clean[clean.length - 1].role !== 'user') {
     return NextResponse.json({ error: 'no user message' }, { status: 400 })
   }
@@ -121,7 +127,9 @@ export async function POST(req: NextRequest) {
 
   const { text, req: request } = readRequest(reply)
   if (!request) return NextResponse.json({ reply: text || reply })
-  const draft = await saveDraft(supabase, user.id, request).catch(() => null)
+  // each draft also runs the list reader: count it like the request page does, and cap drafts per day
+  const limited = await overHourlyLimit(supabase, 'quick-parse', user.id, 60) || await overUserDailyLimit(supabase, 'assistant-draft', user.id, 20)
+  const draft = limited ? null : await saveDraft(supabase, user.id, request).catch(() => null)
   if (!draft) {
     return NextResponse.json({ reply: locale === 'en' ? 'I could not prepare the request this time. Write the items on the request page and I will help you there.'
       : locale === 'ur' ? 'اس بار درخواست تیار نہیں ہو سکی۔ اشیاء درخواست کے صفحے پر لکھیں۔'

@@ -161,6 +161,21 @@ begin
   select count(*) into n from rfq_private where rfq_id = v_rfq;
   reset role;
   if n = 1 then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL winner cannot see location'; end if;
+  -- 326: a cancelled deal (deal_closed_at) no longer opens the location, the buyer's identity or the source shop
+  perform set_config('app.bypass_locks', 'on', true);
+  update offers set deal_closed_at = now() where id = v_offer;
+  perform set_config('app.bypass_locks', 'off', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from rfq_private where rfq_id = v_rfq;
+  select revealed::text into t from public.get_rfq_contractor(v_rfq);
+  reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', buyer, 'role', 'authenticated')::text, true);
+  if n = 0 and t = 'false' and public.get_offer_source(v_offer)->>'name' is null then ok := ok + 1;
+  else bad := bad + 1; log := log || ' FAIL cancelled deal still opens location=' || n || ' identity=' || coalesce(t, 'null') || ' (326)'; end if;
+  perform set_config('app.bypass_locks', 'on', true);
+  update offers set deal_closed_at = null where id = v_offer;
+  perform set_config('app.bypass_locks', 'off', true);
   select status::text into t from offers where id = v_offer2;
   if t = 'rejected' then ok := ok + 1; else bad := bad + 1; log := log || ' FAIL losing offer=' || t; end if;
   select count(*) into n from notifications where user_id = sup and type = 'offer_accepted' and data->>'offer_id' = v_offer::text
