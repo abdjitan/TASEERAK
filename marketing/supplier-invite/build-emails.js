@@ -131,3 +131,58 @@ for (const [lang, t] of Object.entries(T)) {
 }
 fs.writeFileSync(path.join(out, 'subjects.txt'), subjects.join('\n'), 'utf8');
 console.log('emails written to', out);
+
+// One email in all three languages (owner 2026-12-15): English sender name and subject first, a picture
+// header, a language bar (anchors + the invite page in each language), then the full text in ar / en / ur.
+{
+  const SUBJECT = 'Invitation to join Taseerak | دعوة للانضمام إلى تسعيرك | تسعیرک میں شمولیت کی دعوت';
+  const PRE = 'Construction price requests, straight to your phone. طلبات تسعير مواد البناء تصل إلى جوالكم مباشرة.';
+  const NAMES = { ar: 'العربية', en: 'English', ur: 'اردو' };
+  const SECS = [['building', 'البناء', 'Building'], ['plumbing', 'السباكة', 'Plumbing'], ['electrical', 'الكهرباء', 'Electrical'], ['finishing', 'التشطيبات', 'Finishing'], ['hvac_fire', 'التكييف والحريق', 'HVAC & Fire'], ['tools', 'العدد والمعدات', 'Tools']];
+  const section = (lang) => {
+    const t = T[lang], ur = lang === 'ur', lh = ur ? '2.1' : '1.75';
+    const p = (html, extra = '') => `<p style="margin:0 0 14px;font-size:${ur ? 15 : 16}px;line-height:${lh};color:${INK};${extra}">${html}</p>`;
+    const list = (items, numbered) => items.map((s, i) => `<tr><td valign="top" width="38" style="padding:0 0 10px;"><div style="width:26px;height:26px;border-radius:13px;background:${numbered ? GOLD : '#F6EBD2'};color:${NAVY};font:700 13px/26px Arial,sans-serif;text-align:center;">${numbered ? i + 1 : '&#10003;'}</div></td><td valign="top" style="padding:2px 0 10px;font-size:${ur ? 15 : 16}px;line-height:${lh};color:${INK};text-align:${t.align};">${s}</td></tr>`).join('');
+    return `
+    <tr><td id="${lang}" dir="${t.dir}" style="padding:30px 32px 6px;text-align:${t.align};font-family:${t.font};border-top:6px solid #EEF1F4;">
+      <div style="display:inline-block;margin-bottom:12px;padding:3px 14px;border-radius:999px;background:${NAVY};color:${GOLD2};font:700 13px Arial,sans-serif;">${NAMES[lang]}</div>
+      <h2 style="margin:0 0 14px;font-size:${ur ? 21 : 22}px;line-height:${ur ? 1.9 : 1.4};color:${NAVY};">${t.title}</h2>
+      ${p(t.hello)}${p(t.intro)}
+      <h3 style="margin:20px 0 12px;font-size:17px;color:${NAVY};">${t.howT}</h3>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${t.dir}">${list(t.steps, true)}</table>
+      <h3 style="margin:14px 0 12px;font-size:17px;color:${NAVY};">${t.whyT}</h3>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" dir="${t.dir}">${list(t.perks, false)}</table>
+      <div style="text-align:center;padding:10px 0 4px;"><a href="${REGISTER}" style="display:inline-block;padding:14px 32px;border-radius:10px;font-weight:700;font-size:16px;text-decoration:none;background:${GOLD};color:${NAVY};">${t.cta}</a></div>
+      <div style="text-align:center;margin:12px 0 4px;font-size:14px;color:${MUTED};">${t.apps}</div>
+      <div style="text-align:center;"><a href="${links.android}" style="display:inline-block;margin:0 2px;"><img src="${BADGE('google-play')}" height="52" alt="${t.android}" style="height:52px;border:0;"></a><a href="${links.ios}" style="display:inline-block;margin:0 2px;"><img src="${BADGE('app-store')}" height="52" alt="${t.ios}" style="height:52px;border:0;"></a></div>
+      ${p(t.help, 'margin:18px 0 10px;')}${p(t.sign, 'margin:0 0 18px;')}
+    </td></tr>`;
+  };
+  const html = `<!doctype html>
+<html lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${SUBJECT}</title></head>
+<body style="margin:0;padding:0;background:#EEF1F4;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${PRE}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#EEF1F4;"><tr><td align="center" style="padding:24px 10px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#FFFFFF;border-radius:18px;overflow:hidden;font-family:Arial,sans-serif;">
+  <tr><td style="padding:0;"><img src="${base}/invite/assets/hero.jpg" width="600" alt="Taseerak" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>
+  <tr><td align="center" style="background:${NAVY};padding:22px 24px 20px;border-bottom:4px solid ${GOLD};">
+    <img src="${base}/logo.png" width="84" alt="Taseerak" style="display:block;margin:0 auto 8px;border:0;">
+    <div style="font:700 24px Arial,sans-serif;color:${GOLD2};letter-spacing:2px;">TASEERAK <span style="font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;letter-spacing:0;">| تسعيرك</span></div>
+    <div style="margin-top:8px;font:15px/1.6 Arial,sans-serif;color:#C9D4DE;">Construction price requests, straight to your phone<br><span style="font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;">طلبات تسعير مواد البناء تصل إلى جوالكم مباشرة</span></div>
+    <div style="margin-top:16px;">${['ar', 'en', 'ur'].map(l => `<a href="#${l}" style="display:inline-block;margin:3px;padding:7px 16px;border-radius:999px;border:1.5px solid ${GOLD};color:${GOLD2};font:700 14px Arial,sans-serif;text-decoration:none;">${NAMES[l]}</a>`).join('')}</div>
+    <div style="margin-top:10px;font:12.5px/1.7 Arial,sans-serif;color:#9FB0BF;">Read it online: ${['ar', 'en', 'ur'].map(l => `<a href="${base}/invite?lang=${l}" style="color:${GOLD2};">${NAMES[l]}</a>`).join(' · ')}</div>
+  </td></tr>
+  <tr><td align="center" style="padding:20px 14px 8px;">
+    <table role="presentation" cellpadding="0" cellspacing="0"><tr>${SECS.map(([k, ar, en]) => `<td align="center" valign="top" style="padding:0 5px;width:84px;"><img src="${base}/invite/assets/${k}.png" width="56" height="56" alt="${en}" style="display:block;margin:0 auto;border:0;"><div style="margin-top:4px;font:12px/1.4 Tahoma,Arial,sans-serif;color:${INK};">${ar}<br><span style="color:${MUTED};">${en}</span></div></td>`).join('')}</tr></table>
+  </td></tr>
+  ${['ar', 'en', 'ur'].map(section).join('')}
+  <tr><td style="background:#F6F8FA;padding:18px 30px;font-size:12px;line-height:1.7;color:${MUTED};border-top:1px solid #E3E8ED;">
+    <div dir="rtl" style="text-align:right;">${T.ar.foot}</div>
+    <div dir="ltr" style="text-align:left;margin-top:8px;">${T.en.foot}</div>
+    <div style="margin-top:8px;text-align:center;direction:ltr;">${links.email_from} · ${display}</div>
+  </td></tr>
+</table></td></tr></table>
+</body></html>`;
+  fs.writeFileSync(path.join(out, 'email-multi.html'), html, 'utf8');
+  fs.appendFileSync(path.join(out, 'subjects.txt'), `\n[multi]\nFrom: Taseerak <no-reply@taseerak.com>\nSubject: ${SUBJECT}\nPreheader: ${PRE}\n`, 'utf8');
+}

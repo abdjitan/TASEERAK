@@ -9,3 +9,8 @@ Preheader: Register free during the launch and be among the first to receive pri
 [ur]
 Subject: تسعیرک میں شمولیت کی دعوت: تعمیراتی سامان کی قیمت کی درخواستیں براہِ راست آپ تک
 Preheader: لانچ کے دوران مفت رجسٹر کریں اور اپنے علاقے میں قیمت کی درخواستیں پانے والے پہلے سپلائرز میں شامل ہوں۔
+
+[multi]
+From: Taseerak <no-reply@taseerak.com>
+Subject: Invitation to join Taseerak | دعوة للانضمام إلى تسعيرك | تسعیرک میں شمولیت کی دعوت
+Preheader: Construction price requests, straight to your phone. طلبات تسعير مواد البناء تصل إلى جوالكم مباشرة.
