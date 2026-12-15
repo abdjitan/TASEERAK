@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getRouteUser } from '@/lib/supabase/server'
+import { getRouteUser, createAdminSupabaseClient } from '@/lib/supabase/server'
 import { overHourlyLimit, overGlobalDailyLimit, RATE_LIMITED_AR, overUserDailyLimit } from '@/lib/rateLimit'
 import { aiText, AI_ENABLED, newTrace } from '@/lib/ai'
 import { parseOrderText, MAX_ORDER_TEXT } from '@/lib/ai/parseOrder'
@@ -20,6 +20,16 @@ const SYSTEM = `أنت «مساعد تسعيرك» — مساعد ذكي داخ�
 - أسئلة عامة عن مواد ومعدات البناء في السوق السعودي.
 أجب بلغة رسالة المستخدم (العربية الفصحى أو الإنجليزية أو الأردية) بإيجاز ووضوح وبأسلوب ودود، ودون رموز تعبيرية. استخدم نقاطاً عند الحاجة.
 لا تخترع بيانات حساب المستخدم أو أرقاماً غير معطاة لك. لا تقدّم استشارات مالية أو قانونية مُلزِمة — وجّه المستخدم لمختص عند اللزوم.`
+
+// owner 2026-12-15: what the assistant cannot answer goes to the team (the cloud operations monitor answers
+// within about 2 hours and escalates to the admin what it cannot). The model never guesses account facts.
+const HANDOFF_TOOL = `
+تحويل السؤال إلى الفريق:
+إذا لم تستطع الإجابة بثقة، فلا تخمّن. ومن ذلك: سؤال عن بيانات حساب المستخدم أو طلباته أو عروضه أو مدفوعاته، أو مشكلة تقنية أو خطأ، أو شكوى، أو طلب التحدث مع شخص من الفريق، أو معلومة عن المنصة لا تعرفها.
+- في هذه الحالة أخبر المستخدم بجملة قصيرة أنك حوّلت سؤاله إلى فريق تسعيرك، وأن الرد سيصله إشعاراً خلال ساعات قليلة.
+- ثم أضف في آخر ردك سطراً واحداً بهذا الشكل بالضبط ولا تشرحه:
+<<HANDOFF>>{"summary":"ملخص واضح للسؤال أو المشكلة بالعربية في جملة أو جملتين، مع أي تفاصيل ذكرها المستخدم"}
+- لا تستخدم التحويل للأسئلة العامة التي تعرف إجابتها، ولا لتجهيز طلبات التسعير.`
 
 // owner 2026-12-10: the assistant prepares a buyer's request from a message («أريد طاولة») up to the review
 // screen; the buyer checks it and sends it himself. Only buyers; the request is never sent from here.
@@ -44,6 +54,33 @@ const fallback = (locale: string) => locale === 'en' ? 'The assistant cannot be 
   : 'تعذّر الوصول إلى المساعد حالياً، حاول بعد قليل.'
 
 const MARK = '<<REQUEST>>'
+const HMARK = '<<HANDOFF>>'
+
+// the handoff the model wrote after <<HANDOFF>> (removed from the visible reply)
+function readHandoff(reply: string): { text: string; summary: string | null } {
+  const i = reply.indexOf(HMARK)
+  if (i < 0) return { text: reply, summary: null }
+  const text = (reply.slice(0, i) + reply.slice(i + HMARK.length).replace(/^\s*\{[\s\S]*?\}/, '')).trim()
+  const raw = reply.slice(i + HMARK.length)
+  const a = raw.indexOf('{'), b = raw.indexOf('}', a)
+  let summary: string | null = null
+  try { if (a >= 0 && b > a) summary = String(JSON.parse(raw.slice(a, b + 1))?.summary || '').trim() || null } catch { summary = null }
+  return { text, summary }
+}
+
+// File the question for the team in contact_messages (topic 'assistant'); the cloud monitor answers it.
+async function fileHandoff(supabase: any, userId: string, email: string | null, summary: string, lastQ: string): Promise<boolean> {
+  if (await overUserDailyLimit(supabase, 'assistant-handoff', userId, 5)) return false
+  const { data: p } = await supabase.from('profiles').select('full_name, phone').eq('id', userId).maybeSingle()
+  const name = (String(p?.full_name || '').trim() || 'مستخدم').slice(0, 100).padEnd(2, '.')
+  const contact = (String(p?.phone || '').trim() || String(email || '').trim() || 'app-user').slice(0, 200).padEnd(5, '.')
+  const body = ('[من المساعد الذكي] ' + summary + '\n\nسؤال المستخدم: ' + lastQ).slice(0, 2000).padEnd(10, '.')
+  try {
+    const admin = createAdminSupabaseClient()
+    const { error } = await admin.from('contact_messages').insert({ user_id: userId, name, contact, topic: 'assistant', body })
+    return !error
+  } catch { return false }
+}
 
 // the request the model wrote after <<REQUEST>> (null when there is none or it does not parse)
 function readRequest(reply: string): { text: string; req: any | null } {
@@ -121,8 +158,16 @@ export async function POST(req: NextRequest) {
   const { data: prof } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
   const buyer = prof?.role === 'contractor'
 
-  const reply = await aiText(buyer ? SYSTEM + BUYER_TOOL : SYSTEM, clean, 1024)
-  if (!reply) return NextResponse.json({ error: 'unavailable', reply: fallback(locale) }, { status: 503 })
+  const raw = await aiText((buyer ? SYSTEM + BUYER_TOOL : SYSTEM) + HANDOFF_TOOL, clean, 1024)
+  if (!raw) return NextResponse.json({ error: 'unavailable', reply: fallback(locale) }, { status: 503 })
+  const ho = readHandoff(raw)
+  if (ho.summary) {
+    const ok = await fileHandoff(supabase, user.id, user.email || null, ho.summary, clean[clean.length - 1].content.slice(0, 800))
+    const text = ho.text.split(MARK)[0].trim()
+    if (ok) return NextResponse.json({ reply: text || (locale === 'en' ? 'I passed your question to the Taseerak team; the answer will reach you as a notification.' : locale === 'ur' ? 'آپ کا سوال ٹیم کو بھیج دیا گیا ہے، جواب اطلاع کے ذریعے آئے گا۔' : 'حوّلت سؤالك إلى فريق تسعيرك، وسيصلك الرد إشعاراً.'), handoff: true })
+    return NextResponse.json({ reply: locale === 'en' ? 'I could not pass this to the team right now. Please use the Contact us page.' : locale === 'ur' ? 'ابھی ٹیم کو نہیں بھیج سکا، براہ کرم رابطہ کا صفحہ استعمال کریں۔' : 'تعذّر تحويل سؤالك إلى الفريق الآن، يمكنك مراسلتنا من صفحة «تواصل معنا».' })
+  }
+  const reply = ho.text
   if (!buyer) return NextResponse.json({ reply: reply.split(MARK)[0].trim() })
 
   const { text, req: request } = readRequest(reply)
