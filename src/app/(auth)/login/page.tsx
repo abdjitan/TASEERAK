@@ -128,13 +128,15 @@ function LoginForm() {
   const captchaRef = useRef<any>(null)
   // Landing from the email-confirmation link (UX-170): ?confirmed=1 → «confirmed, sign in now»;
   // an expired/invalid link (error_code in the query or the #hash) → explain it and how to get a new one.
-  const [confirmNote, setConfirmNote] = useState<'' | 'ok' | 'expired'>('')
+  const [confirmNote, setConfirmNote] = useState<'' | 'ok' | 'expired' | 'known'>('')
   useEffect(() => {
     try {
       const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
       const code = searchParams.get('error_code') || hash.get('error_code') || ''
       if (code || searchParams.get('error') === 'access_denied' || hash.get('error') === 'access_denied') { setConfirmNote('expired'); setMode('email'); setEmailFormOpen(true) }
       else if (searchParams.get('confirmed') === '1') { setConfirmNote('ok'); setMode('email'); setEmailFormOpen(true) }
+      // owner 2026-12-15 (app parity): sign-up with a number we already have lands here as a sign-in
+      else if (searchParams.get('known') === '1') setConfirmNote('known')
     } catch {}
   }, [])
 
@@ -331,6 +333,11 @@ function LoginForm() {
               <div className="flex items-start gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-xl p-3 mb-4" role="status">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 mt-0.5 shrink-0" aria-hidden><path d="M20 6L9 17l-5-5" /></svg>
                 <span>{L('Your email is confirmed. Sign in now.', 'آپ کی ای میل کی تصدیق ہو گئی۔ اب سائن اِن کریں۔', 'تم تأكيد بريدك الإلكتروني. سجّل الدخول الآن.')}</span>
+              </div>
+            )}
+            {confirmNote === 'known' && (
+              <div className="bg-[#D4A543]/10 border border-[#D4A543]/50 text-[#071827] text-sm rounded-xl p-3 mb-4" role="status">
+                {L('This number is already registered with us, so sign in with it.', 'یہ نمبر ہمارے پاس پہلے سے رجسٹرڈ ہے، اسی سے سائن اِن کریں۔', 'هذا الرقم مسجّل لدينا، فسجّل دخولك به.')}
               </div>
             )}
             {confirmNote === 'expired' && (

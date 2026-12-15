@@ -295,9 +295,9 @@ export default function RegisterPage() {
       if (data.phone) { try { const { data: taken } = await supabase.rpc('phone_exists', { p_phone: data.phone }); if (taken === true) keepPhone = false } catch { keepPhone = false } }
     } else {
       if (!data.phone) { setError('phone', { message: 'رقم الجوال مطلوب: رقم سعودي يبدأ بـ05، أو رقم إماراتي أو أردني' }); return }
-      if (phoneDup) { setFormError(t.phoneTaken); return }
+      if (phoneDup) { window.location.replace('/login?known=1' + (selectedType === 'supplier' ? '&as=seller' : '') + nextQs); return } // owner 2026-12-15: a number we already have is a sign-in, not an error
       // check again at submit, whatever the format (owner 2026-11-21): never create an account on a taken number
-      try { const { data: taken } = await supabase.rpc('phone_exists', { p_phone: data.phone }); if (taken === true) { setPhoneDup(true); setFormError(t.phoneTaken); return } } catch {}
+      try { const { data: taken } = await supabase.rpc('phone_exists', { p_phone: data.phone }); if (taken === true) { window.location.replace('/login?known=1' + (selectedType === 'supplier' ? '&as=seller' : '') + nextQs); return } } catch {}
     }
     if (await checkEmailDup(data.email)) { setFormError(''); return }
     setSubmitting(true); setFormError('')
@@ -333,7 +333,7 @@ export default function RegisterPage() {
       else if (/database error|duplicate|unique/i.test(msg)) {
         // UX-039: say WHICH value is taken: check the phone and the CR again, otherwise a general message
         let said = false
-        try { const { data: pt } = await supabase.rpc('phone_exists', { p_phone: data.phone }); if (pt === true) { setPhoneDup(true); setFormError(t.phoneTaken); said = true } } catch {}
+        try { const { data: pt } = await supabase.rpc('phone_exists', { p_phone: data.phone }); if (pt === true) { window.location.replace('/login?known=1' + (selectedType === 'supplier' ? '&as=seller' : '') + nextQs); return } } catch {}
         if (!said && asksBusiness && cr) { crChecked.current = ''; crResult.current = ''; if ((await checkCr(cr)) === 'taken') { setFormError(''); said = true } }
         if (!said) setFormError(failText)
       } else setFormError(friendlyError(msg, failText, locale))
