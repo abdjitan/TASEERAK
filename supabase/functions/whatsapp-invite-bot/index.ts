@@ -113,8 +113,12 @@ async function onInbound(sb: SupabaseClient, m: any) {
   }
 
   for (const rep of replies) {
-    await send(phone, { type: 'text', text: { body: rep.text, preview_url: true } })
-    if (rep.image) await send(phone, { type: 'image', image: { link: rep.image } })
+    // Poster + text as one message (caption, max 1024): the poster shows first, no link-preview thumbnail.
+    if (rep.image && rep.text.length <= 1024) await send(phone, { type: 'image', image: { link: rep.image, caption: rep.text } })
+    else {
+      await send(phone, { type: 'text', text: { body: rep.text, preview_url: false } })
+      if (rep.image) await send(phone, { type: 'image', image: { link: rep.image } })
+    }
     await sb.from('invite_messages').insert({ phone, role: 'bot', text: rep.text, ai_input_tokens: usage?.input_tokens ?? null, ai_output_tokens: usage?.output_tokens ?? null })
   }
   await sb.from('invite_chats').update({ lang: next.lang, stage: next.stage, last_inbound_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('phone', phone)

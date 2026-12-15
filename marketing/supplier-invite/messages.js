@@ -117,9 +117,9 @@ const direct = Object.fromEntries(Object.keys(reply).map(l => [l, `${greet[l]}\n
 
 
 const APPS = {
-  ar: `\nأندرويد: ${links.android}\nآيفون: ${links.ios}`,
-  en: `\nAndroid: ${links.android}\niPhone: ${links.ios}`,
-  ur: `\nاینڈرائیڈ: ${links.android}\nآئی فون: ${links.ios}`,
+  ar: `\nتحميل التطبيق: ${base}/app`,
+  en: `\nGet the app: ${base}/app`,
+  ur: `\nایپ ڈاؤن لوڈ کریں: ${base}/app`,
 };
 
 function fill(text, vars) {
