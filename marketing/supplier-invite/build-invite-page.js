@@ -72,7 +72,7 @@ const T = {
 <meta name="description" content="طلبات تسعير مواد البناء تصل إلى جوالك مباشرة. Construction price requests, straight to your phone.">
 <meta property="og:title" content="تسعيرك | Taseerak | تسعیرک">
 <meta property="og:description" content="دعوة خاصة للموردين في الرياض · A special invitation for Riyadh suppliers">
-<meta property="og:image" content="${base}/invite/assets/hero.jpg">
+<meta property="og:image" content="${base}/invite/assets/og.png"><meta property="og:image:width" content="600"><meta property="og:image:height" content="600">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;600;700&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap" rel="stylesheet">
 <style>

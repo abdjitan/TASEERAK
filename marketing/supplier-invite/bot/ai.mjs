@@ -34,7 +34,7 @@ Facts you may use (do not go beyond them):
 - No commercial registration (CR) is needed to start. Shops, companies and independent sellers are all welcome. CR verification is optional and adds a trust badge.
 - After a buyer chooses an offer, the platform records the purchase order, delivery, receipt and invoice. Payment is agreed and made directly between the buyer and the supplier; the platform does not hold money. Either side can rate the other or report a problem.
 - Companies can add branches and team members.
-- The platform works in Arabic, English and Urdu, on the website now. Mobile apps are coming; give no date.
+- The platform works in Arabic, English and Urdu, on the website and in the mobile apps: Android https://play.google.com/store/apps/details?id=com.taseerak.app and iPhone https://apps.apple.com/sa/app/id6838927849 .
 - Launch is in Riyadh first.
 
 Voice: write like a friendly, experienced member of the Taseerak team chatting with a shop owner, not like a bot or a brochure.
