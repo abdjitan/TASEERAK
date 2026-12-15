@@ -95,7 +95,8 @@ Deno.serve(async (req) => {
       try {
         // type → minimum minutes between two emails of that kind to the same person
         const GAP: Record<string, number> = {
-          new_rfq: 60, rfq_offer: 30, new_message: 180, offer_accepted: 0, offer_rejected: 0, rfq_expiring: 0,
+          // new_rfq: every new request is emailed at once, at any hour (owner 2026-12-15)
+          new_rfq: 0, rfq_offer: 30, new_message: 180, offer_accepted: 0, offer_rejected: 0, rfq_expiring: 0,
           reminder_deliver: 0, reminder_receipt: 0, account_verified: 0, verification_rejected: 0, cr_claim: 0,
         }
         // admin alerts (migration 225: seller waiting for approval, support message, report, CR objection) are always emailed
@@ -107,10 +108,11 @@ Deno.serve(async (req) => {
           const due = !last || gap === 0 || (Date.now() - new Date(last.sent_at).getTime()) >= gap * 60000
           const { data: au } = due ? await supabase.auth.admin.getUserById(n.user_id) : { data: null as any }
           const to = au?.user?.email
-          if (due && to && !to.endsWith('@deleted.invalid')) {
+          // placeholder addresses (test accounts, closed accounts) bounce at Resend: never send to them
+          if (due && to && !/@(deleted\.invalid|example\.(com|org|net))$|\.(test|invalid|example)$/i.test(to)) {
             const lang = prof.preferred_language === 'en' ? 'en' : prof.preferred_language === 'ur' ? 'ur' : 'ar'
             const T = (en: string, ur: string, ar: string) => (lang === 'en' ? en : lang === 'ur' ? ur : ar)
-            const site = Deno.env.get('SITE_URL') || 'https://taseerak.vercel.app'
+            const site = Deno.env.get('SITE_URL') || 'https://taseerak.com'
             const settings = `${site}/settings`
             const isMsg = n.type === 'new_message'
             const title: string = isMsg ? T('You have new messages on Taseerak', 'تسعیرک پر آپ کے نئے پیغامات ہیں', 'لديك رسائل جديدة في تسعيرك') : n.title
@@ -139,8 +141,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    // WhatsApp is not sent here: process_whatsapp_queue (206) calls back with channel 'whatsapp'
-    // after notify_config.wa_delay minutes, only for notifications still unread.
+    // WhatsApp is not sent here: a new request is sent at once by trg_notifications_send_wa_now (328);
+    // other kinds by process_whatsapp_queue (206) after notify_config.wa_delay minutes, only if still unread.
     return json({ ok: true, sent, removed, appSent, appRemoved, emailed, whatsapp: n.wa_status === 'pending' ? 'queued-later' : null }, 200)
   } catch (e: any) {
     return json({ error: String(e?.message || e) }, 500)
