@@ -2,6 +2,8 @@
 // «رسائل التواصل» (owner 2026-11-28): messages sent from the public /contact form (migration 306).
 // Newest first, filter new / answered; the admin replies by phone or email (the contact is shown with
 // tap-to-call / mailto), then marks the message answered with an optional note.
+// Reply box (owner 2026-12-15, migration 329): WhatsApp from the admin's phone (wa.me, text ready), email
+// from «Taseerak» (/api/admin/contact-reply), and an in-app notification when the sender has an account.
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -13,6 +15,17 @@ import ClaimsList from './ClaimsList'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
+// 05xxxxxxxx → 9665…, 07xxxxxxxx (Jordan) → 9627…, 00… / + → as is; '' when it is not a phone
+function waDigits(c: string) {
+  if (EMAIL_RE.test(c.trim())) return ''
+  let d = c.replace(/\D/g, '')
+  if (d.startsWith('00')) d = d.slice(2)
+  if (/^05\d{8}$/.test(d)) d = '966' + d.slice(1)
+  else if (/^5\d{8}$/.test(d)) d = '966' + d
+  else if (/^07\d{8}$/.test(d)) d = '962' + d.slice(1)
+  return d.length >= 11 && d.length <= 15 ? d : ''
+}
+
 export default function AdminContactPage() {
   const { locale, dir } = useTranslation()
   const L = (en: string, ur: string, ar: string) => (locale === 'en' ? en : locale === 'ur' ? ur : ar)
@@ -21,6 +34,8 @@ export default function AdminContactPage() {
   const [filter, setFilter] = useState<'new' | 'answered' | 'all'>('new')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState('')
+  const [replies, setReplies] = useState<Record<string, string>>({})
+  const [sent, setSent] = useState<Record<string, string>>({})
   const [err, setErr] = useState('')
   // migration 311: «مطالبات الملكية» (?tab=claims, the link in the admins' notice)
   const [tab, setTab] = useState<'messages' | 'claims'>(() => { try { return new URLSearchParams(window.location.search).get('tab') === 'claims' ? 'claims' : 'messages' } catch { return 'messages' } })
@@ -59,6 +74,23 @@ export default function AdminContactPage() {
       .update({ status, admin_note: (notes[id] || '').trim() || null }).eq('id', id)
     setBusy('')
     if (error) { setErr(L('Could not save. Try again.', 'محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔', 'تعذّر الحفظ، حاول مرة أخرى.')); return }
+    await load()
+  }
+
+  async function reply(r: any, channels: string[]) {
+    const text = (replies[r.id] || '').trim()
+    if (text.length < 2) { setErr(L('Write the reply first.', 'پہلے جواب لکھیں۔', 'اكتب الرد أولاً.')); return }
+    if (channels.includes('whatsapp')) {
+      const msg = `السلام عليكم ${r.name}،\n\n${text}\n\nفريق تسعيرك`
+      window.open(`https://wa.me/${waDigits(r.contact)}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener')
+    }
+    setBusy(r.id); setErr('')
+    const res = await fetch('/api/admin/contact-reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: r.id, text, channels }) })
+    const j: any = await res.json().catch(() => ({}))
+    setBusy('')
+    if (!j?.ok) { setErr(L('The reply was not sent. Try again.', 'جواب نہیں بھیجا جا سکا۔ دوبارہ کوشش کریں۔', 'لم يُرسل الرد، حاول مرة أخرى.')); return }
+    setSent((m) => ({ ...m, [r.id]: (j.failed || []).length ? L('Sent, but one channel failed.', 'بھیج دیا، مگر ایک ذریعہ ناکام رہا۔', 'أُرسل، لكن تعذّرت إحدى الطرق.') : L('Reply sent.', 'جواب بھیج دیا گیا۔', 'تم إرسال الرد.') }))
+    setReplies((m) => ({ ...m, [r.id]: '' }))
     await load()
   }
 
@@ -106,6 +138,25 @@ export default function AdminContactPage() {
               <span className="text-xs text-gray-500 ms-auto">{fmt(r.created_at)}</span>
             </div>
             <p className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed break-words">{r.body}</p>
+            {r.reply && (
+              <div className="rounded-xl bg-[#0F6E56]/5 border border-[#0F6E56]/20 p-3 text-sm">
+                <div className="text-xs font-bold text-[#0F6E56] mb-1">{L('Our reply', 'ہمارا جواب', 'ردّنا')}{(r.replied_via || []).length ? ' · ' + (r.replied_via || []).map((v: string) => v === 'whatsapp' ? L('WhatsApp', 'واٹس ایپ', 'واتساب') : v === 'email' ? L('Email', 'ای میل', 'البريد') : L('In the app', 'ایپ میں', 'داخل التطبيق')).join('، ') : ''}</div>
+                <p className="whitespace-pre-wrap text-gray-800">{r.reply}</p>
+              </div>
+            )}
+            <div className="space-y-2 rounded-xl border border-[#D4A543]/40 bg-[#D4A543]/5 p-3">
+              <label htmlFor={`reply-${r.id}`} className="block text-xs font-bold text-[#071827]">{L('Reply to the sender', 'بھیجنے والے کو جواب', 'الرد على المرسل')}</label>
+              <textarea id={`reply-${r.id}`} value={replies[r.id] || ''} maxLength={2000}
+                onChange={(e) => setReplies((m) => ({ ...m, [r.id]: e.target.value }))}
+                placeholder={L('Write the reply in Arabic (MSA) or the sender\'s language. It is signed «فريق تسعيرك».', 'جواب لکھیں۔ آخر میں «فريق تسعيرك» لکھا جائے گا۔', 'اكتب الرد، ويُذيَّل بعبارة «فريق تسعيرك».')}
+                className="w-full min-h-[80px] rounded-lg border border-gray-200 px-3 py-2 text-sm bg-white" />
+              <div className="flex flex-wrap gap-2">
+                {waDigits(r.contact) && <button type="button" disabled={busy === r.id} onClick={() => reply(r, ['whatsapp'])} className="min-h-[40px] px-4 rounded-lg bg-[#1FA855] text-white text-sm font-bold disabled:opacity-60">{L('Reply on WhatsApp', 'واٹس ایپ پر جواب', 'الرد عبر واتساب')}</button>}
+                {EMAIL_RE.test(String(r.contact || '').trim()) && <button type="button" disabled={busy === r.id} onClick={() => reply(r, r.user_id ? ['email', 'app'] : ['email'])} className="min-h-[40px] px-4 rounded-lg bg-[#0B2438] text-white text-sm font-bold disabled:opacity-60">{L('Send by email', 'ای میل سے بھیجیں', 'إرسال بالبريد')}</button>}
+                {r.user_id && <button type="button" disabled={busy === r.id} onClick={() => reply(r, ['app'])} className="min-h-[40px] px-4 rounded-lg border border-[#0B2438] text-[#0B2438] text-sm font-bold disabled:opacity-60">{L('Notify in the app', 'ایپ میں اطلاع', 'إشعار داخل التطبيق')}</button>}
+              </div>
+              {sent[r.id] && <div className="text-xs font-bold text-[#0F6E56]" role="status">{sent[r.id]}</div>}
+            </div>
             <div className="space-y-2">
               <label htmlFor={`note-${r.id}`} className="block text-xs font-bold text-gray-600">{L('Admin note (optional)', 'انتظامی نوٹ (اختیاری)', 'ملاحظة الإدارة (اختياري)')}</label>
               <textarea id={`note-${r.id}`} value={notes[r.id] || ''} maxLength={1000}
