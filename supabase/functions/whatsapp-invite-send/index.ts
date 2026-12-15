@@ -23,10 +23,16 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405)
   try {
     const auth = req.headers.get('Authorization') || ''
-    const asUser = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } })
-    const { data: { user } } = await asUser.auth.getUser()
-    const { data: isAdmin } = await asUser.rpc('is_admin')
-    if (!user || isAdmin !== true) return json({ error: 'admin_only' }, 403)
+    // The service-role key (server side only, e.g. an owner-requested test send) counts as admin.
+    const isService = auth.replace(/^Bearer\s+/i, '') === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+    let byId: string | null = null
+    if (!isService) {
+      const asUser = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } })
+      const { data: { user } } = await asUser.auth.getUser()
+      const { data: isAdmin } = await asUser.rpc('is_admin')
+      if (!user || isAdmin !== true) return json({ error: 'admin_only' }, 403)
+      byId = user.id
+    }
 
     const body = await req.json().catch(() => ({}))
     const dryRun = body?.dry_run !== false
@@ -54,7 +60,11 @@ Deno.serve(async (req) => {
       seen.add(phone)
 
       // Same checks as a real send; in a dry run the daily cap counts this batch too.
-      const { data: id, error } = await sb.rpc('invite_reserve_send', { p_phone: phone, p_shop: shop, p_lang: lang, p_by: user.id, p_check_only: dryRun, p_daily_cap: dryRun ? 50 - ok : 50 })
+      // owner_test (service role, one row): the owner's own non-Saudi number, outside the Saudi-only rule.
+      const ownerTest = isService && body?.owner_test === true && rows.length === 1 && /^[1-9][0-9]{9,14}$/.test(phone)
+      const { data: id, error } = ownerTest
+        ? (dryRun ? { data: null, error: null } : await sb.from('invite_sends').insert({ phone, shop_name: shop, lang, template: TEMPLATE, status: 'reserved', error: 'owner_test' }).select('id').single().then(({ data, error }) => ({ data: data?.id, error })))
+        : await sb.rpc('invite_reserve_send', { p_phone: phone, p_shop: shop, p_lang: lang, p_by: byId, p_check_only: dryRun, p_daily_cap: dryRun ? 50 - ok : 50 })
       if (error) { results.push({ phone, shop, status: 'skipped', reason: reasonOf(error.message) }); continue }
       if (dryRun) { ok++; results.push({ phone, shop, lang, status: 'would_send' }); continue }
 
