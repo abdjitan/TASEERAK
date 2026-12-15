@@ -38,16 +38,17 @@ const openerManual = `السلام عليكم ورحمة الله وبركاته
 ▪ مجاني خلال الإطلاق، دون عمولة أو اشتراك
 ▪ أسعاركم يراها صاحب الطلب فقط، ولا يراها المنافسون
 
-*التسجيل مجاني ويأخذ دقيقتين:*
-{register}
+*حمّلوا التطبيق وسجّلوا مجانًا خلال دقيقتين:*
+{app}
 
 فريق تسعيرك
-
-English · اردو: {inviteAny}
 ${OPTOUT}`;
 
 const reply = {
   ar: `شكرًا لكم. هذه تفاصيل *تسعيرك*:
+
+*حمّلوا التطبيق وسجّلوا مجانًا:*
+{app}
 
 *كيف تعمل المنصة؟*
 1. يرسل المقاول أو المشتري قائمة المواد التي يحتاجها.
@@ -59,14 +60,14 @@ const reply = {
 ▪ أسعاركم يراها صاحب الطلب فقط، ولا يراها المنافسون
 ▪ أمر الشراء والفاتورة ومتابعة التسليم في مكان واحد
 
-*الأسهل: ردّوا بكلمة «نعم» ونساعدكم في التسجيل خلال دقيقتين.*
-
-أو اطّلعوا وسجّلوا بأنفسكم:
-{invite}{apps}
+وإن أردتم المساعدة في التسجيل، ردّوا بكلمة «نعم».
 
 فريق تسعيرك`,
 
   en: `Thank you. Here are the details of *Taseerak*:
+
+*Get the app and register free:*
+{app}
 
 *How it works*
 1. A contractor or buyer sends the list of materials they need.
@@ -78,14 +79,14 @@ const reply = {
 ▪ Only the requester sees your prices, never your competitors
 ▪ Purchase orders, invoices and delivery tracking in one place
 
-*Easiest: reply «yes» and we will register you in two minutes.*
-
-Or see the details and register yourself:
-{invite}{apps}
+If you would like help registering, reply «yes».
 
 The Taseerak team`,
 
   ur: `شکریہ۔ *تسعیرک* کی تفصیلات یہ ہیں:
+
+*ایپ ڈاؤن لوڈ کریں اور مفت رجسٹر کریں:*
+{app}
 
 *یہ کیسے کام کرتا ہے؟*
 1. ٹھیکیدار یا خریدار مطلوبہ سامان کی فہرست بھیجتا ہے۔
@@ -97,10 +98,7 @@ The Taseerak team`,
 ▪ آپ کی قیمتیں صرف درخواست بھیجنے والا دیکھتا ہے، حریف نہیں
 ▪ پرچیز آرڈر، انوائس اور ڈیلیوری کی فالو اپ ایک ہی جگہ
 
-*سب سے آسان: «ہاں» لکھ کر جواب دیں، ہم دو منٹ میں رجسٹر کر دیں گے۔*
-
-یا تفصیلات دیکھیں اور خود رجسٹر کریں:
-{invite}{apps}
+رجسٹریشن میں مدد چاہیے تو «ہاں» لکھ کر جواب دیں۔
 
 ٹیم تسعیرک`,
 };
@@ -128,7 +126,7 @@ function fill(text, vars) {
 
 // Variables for one message: the invite page opens in the chosen language; store links only once both listings are live.
 function varsFor(lang, shop) {
-  return { shop, invite: inviteUrl(lang), register: `${base}/register?role=supplier`, inviteAny: inviteUrl(), apps: links.apps_live && APPS[lang] ? APPS[lang] : '' };
+  return { shop, invite: inviteUrl(lang), register: `${base}/register?role=supplier`, inviteAny: inviteUrl(), app: `${base}/app`, apps: links.apps_live && APPS[lang] ? APPS[lang] : '' };
 }
 
 module.exports = { opener: links.bot_live ? opener : openerManual, reply, direct, fill, varsFor };

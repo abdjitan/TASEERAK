@@ -6,7 +6,7 @@ const path = require('path');
 
 const dir = __dirname;
 const { links, base, display } = require('./links');
-const REGISTER = base + '/join';
+const REGISTER = base + '/app'; // one link: the store for this phone (owner 2026-12-15: no web page in invitations)
 // Official store badges, served from the site (TASEERAK places them in public/badges/).
 // English badges for every language so both stores match (owner 2026-12-10; Apple has no Arabic file).
 const BADGE = (store) => base + '/badges/' + store + '-en.png';
@@ -170,7 +170,6 @@ console.log('emails written to', out);
     <div style="font:700 24px Arial,sans-serif;color:${GOLD2};letter-spacing:2px;">TASEERAK <span style="font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;letter-spacing:0;">| تسعيرك</span></div>
     <div style="margin-top:8px;font:15px/1.6 Arial,sans-serif;color:#C9D4DE;">Construction price requests, straight to your phone<br><span style="font-family:'IBM Plex Sans Arabic',Tahoma,Arial,sans-serif;">طلبات تسعير مواد البناء تصل إلى جوالكم مباشرة</span></div>
     <div style="margin-top:16px;">${['ar', 'en', 'ur'].map(l => `<a href="#${l}" style="display:inline-block;margin:3px;padding:7px 16px;border-radius:999px;border:1.5px solid ${GOLD};color:${GOLD2};font:700 14px Arial,sans-serif;text-decoration:none;">${NAMES[l]}</a>`).join('')}</div>
-    <div style="margin-top:10px;font:12.5px/1.7 Arial,sans-serif;color:#9FB0BF;">Read it online: ${['ar', 'en', 'ur'].map(l => `<a href="${base}/invite?lang=${l}" style="color:${GOLD2};">${NAMES[l]}</a>`).join(' · ')}</div>
   </td></tr>
   <tr><td align="center" style="padding:20px 14px 8px;">
     <table role="presentation" cellpadding="0" cellspacing="0"><tr>${SECS.map(([k, ar, en]) => `<td align="center" valign="top" style="padding:0 5px;width:84px;"><img src="${base}/invite/assets/${k}.png" width="56" height="56" alt="${en}" style="display:block;margin:0 auto;border:0;"><div style="margin-top:4px;font:12px/1.4 Tahoma,Arial,sans-serif;color:${INK};">${ar}<br><span style="color:${MUTED};">${en}</span></div></td>`).join('')}</tr></table>

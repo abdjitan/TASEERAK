@@ -17,13 +17,13 @@ const texts = {
   poster: Object.fromEntries(LANGS.map(l => [l, `${base}/invite/assets/poster-${l}.png`])),
   yes: {
     ar: `أهلًا بكم في تسعيرك.
-التسجيل يأخذ دقيقتين من الجوال: ${base}/register?role=supplier
+حمّلوا التطبيق وسجّلوا خلال دقيقتين: ${base}/app
 بعد التسجيل اختاروا تخصصاتكم، وتصلكم الطلبات المناسبة مباشرة. وإن كان لديكم أي سؤال فاكتبوه هنا.`,
     en: `Welcome to Taseerak.
-Registration takes two minutes from your phone: ${base}/register?role=supplier
+Get the app and register in two minutes: ${base}/app
 After registering, choose your specialties and matching requests will reach you directly. If you have any question, write it here.`,
     ur: `تسعیرک میں خوش آمدید۔
-رجسٹریشن موبائل سے دو منٹ میں ہو جاتی ہے: ${base}/register?role=supplier
+ایپ ڈاؤن لوڈ کریں اور دو منٹ میں رجسٹر کریں: ${base}/app
 رجسٹر کرنے کے بعد اپنی مہارتیں منتخب کریں، اور متعلقہ درخواستیں براہِ راست آپ تک پہنچیں گی۔ کوئی سوال ہو تو یہاں لکھیں۔`,
   },
   // Voice notes, images, stickers: the bot reads text only.
@@ -40,9 +40,9 @@ After registering, choose your specialties and matching requests will reach you 
   },
   // Used only if the AI call fails or declines.
   fallback: {
-    ar: `شكرًا لرسالتكم. تجدون التفاصيل كاملة هنا: ${base}/invite?lang=ar`,
-    en: `Thank you for your message. You will find all the details here: ${base}/invite?lang=en`,
-    ur: `آپ کے پیغام کا شکریہ۔ مکمل تفصیلات یہاں دیکھیں: ${base}/invite?lang=ur`,
+    ar: `شكرًا لرسالتكم. حمّلوا التطبيق وسجّلوا مجانًا: ${base}/app`,
+    en: `Thank you for your message. Get the app and register free: ${base}/app`,
+    ur: `آپ کے پیغام کا شکریہ۔ ایپ ڈاؤن لوڈ کریں اور مفت رجسٹر کریں: ${base}/app`,
   },
 };
 
