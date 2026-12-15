@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef, useEffect } from 'react'
-import { Sparkles, X, SendHorizontal } from 'lucide-react'
+import { Sparkles, X, SendHorizontal, Users } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import { useTranslation } from '@/i18n'
 
@@ -13,7 +13,7 @@ import { useTranslation } from '@/i18n'
 // store for this tab (round-6 UX-119)
 // a reply may carry a prepared request (owner 2026-12-10): href opens it on the request page for review
 // (a full page load, so the request page reads ?draft= even when it is already open)
-type Msg = { role: string; content: string; href?: string; count?: number }
+type Msg = { role: string; content: string; href?: string; count?: number; handoff?: boolean }
 const store: { open: boolean; msgs: Msg[] } = { open: false, msgs: [] }
 
 export default function AiAssistant() {
@@ -81,7 +81,7 @@ export default function AiAssistant() {
       const failMsg = locale === 'en' ? 'The assistant cannot be reached right now. Please try again shortly.' : locale === 'ur' ? 'اسسٹنٹ سے ابھی رابطہ نہیں ہو سکا، تھوڑی دیر بعد کوشش کریں۔' : 'تعذّر الوصول إلى المساعد حالياً، حاول بعد قليل.'
       const content = typeof d.reply === 'string' && d.reply.trim() ? d.reply : (res.status === 429 && locale === 'en' && typeof d.error_en === 'string' ? d.error_en : res.status === 429 && locale === 'ar' && typeof d.error === 'string' ? d.error : failMsg)
       const href = d?.action?.type === 'draft' && typeof d.action.href === 'string' && d.action.href.startsWith('/contractor/rfq/quick') ? d.action.href : undefined
-      setMsgs([...next, { role: 'assistant', content, ...(href ? { href, count: Number(d.action.count) || 0 } : {}) }])
+      setMsgs([...next, { role: 'assistant', content, ...(href ? { href, count: Number(d.action.count) || 0 } : {}), ...(d?.handoff === true ? { handoff: true } : {}) }])
       if (d.disabled) setEnabled(false)
     } catch {
       setMsgs([...next, { role: 'assistant', content: locale === 'en' ? 'Could not connect. Please try again.' : locale === 'ur' ? 'رابطہ نہیں ہو سکا، دوبارہ کوشش کریں۔' : 'تعذّر الاتصال، حاول مرة أخرى.' }])
@@ -127,6 +127,12 @@ export default function AiAssistant() {
                     <a href={m.href} onClick={() => setOpen(false)}
                       className="mt-2.5 flex items-center justify-center min-h-[44px] rounded-xl px-3 font-bold text-[#071827] no-underline"
                       style={{ background: '#D4A543' }}>{T.open}</a>
+                  )}
+                  {m.handoff && (
+                    <span className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#D4A543]/70 px-2.5 py-0.5 text-[12px] font-bold text-[#9D7425]">
+                      <Users className="w-3.5 h-3.5" aria-hidden />
+                      {locale === 'en' ? 'Passed to the team' : locale === 'ur' ? 'ٹیم کو بھیج دیا گیا' : 'حُوّل إلى الفريق'}
+                    </span>
                   )}
                 </div>
               </div>
