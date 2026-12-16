@@ -130,7 +130,7 @@ async function onStatus(sb: any, s: any) {
   const id = s?.id
   if (!id) return
   const { data: p } = await sb.from('profiles').select('id, wa_check_status').eq('wa_check_msg_id', id).maybeSingle()
-  if (!p) return // a notification, not a phone check
+  if (!p) return onInviteStatus(sb, id, s) // a supplier invite (or a notification), not a phone check
   const st = String(s.status || '')
   if (st === 'delivered' || st === 'read') {
     await sb.from('profiles').update({ wa_check_status: st, whatsapp_verified_at: new Date().toISOString() }).eq('id', p.id)
@@ -141,6 +141,18 @@ async function onStatus(sb: any, s: any) {
   } else if (st === 'sent' && !p.wa_check_status) {
     await sb.from('profiles').update({ wa_check_status: 'sent' }).eq('id', p.id)
   }
+}
+
+// Supplier invites: keep the latest delivery state so the admin sees who really got the message.
+async function onInviteStatus(sb: any, id: string, s: any) {
+  const st = String(s?.status || '')
+  if (!['sent', 'delivered', 'read', 'failed'].includes(st)) return
+  const err = st === 'failed' ? JSON.stringify((s?.errors || []).map((e: any) => ({ code: e?.code, title: e?.title }))).slice(0, 300) : null
+  const q = sb.from('invite_sends').update({ delivery: st, delivery_error: err, delivery_at: new Date().toISOString() }).eq('wa_message_id', id)
+  // statuses can arrive out of order: never downgrade read → delivered → sent
+  if (st === 'sent') await q.is('delivery', null)
+  else if (st === 'delivered') await q.or('delivery.is.null,delivery.eq.sent')
+  else await q
 }
 
 async function sendCheck(sb: any, userId: string) {
