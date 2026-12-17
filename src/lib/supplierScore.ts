@@ -30,6 +30,7 @@ export function scoreColor(s: number): string {
 
 // أسماء الاعتمادات المعروفة (يضبطها الأدمن) — social proof قوي في السوق السعودي
 export const APPROVAL_LABELS: Record<string, string> = {
+  founding: 'مورد مؤسس',
   aramco: 'أرامكو',
   sabic: 'سابك',
   sec: 'السعودية للكهرباء',
@@ -41,10 +42,12 @@ export const APPROVAL_LABELS: Record<string, string> = {
 }
 // English / Urdu names of the approval bodies (round-4 UX-147); Arabic stays the default
 const APPROVAL_LABELS_EN: Record<string, string> = {
+  founding: 'Founding supplier',
   aramco: 'Aramco', sabic: 'SABIC', sec: 'Saudi Electricity', neom: 'NEOM', roshn: 'ROSHN',
   redsea: 'Red Sea Global', diriyah: 'Diriyah', momra: 'Ministry of Municipalities',
 }
 const APPROVAL_LABELS_UR: Record<string, string> = {
+  founding: 'بانی سپلائر',
   aramco: 'آرامکو', sabic: 'سابک', sec: 'سعودی الیکٹرسٹی', neom: 'نیوم', roshn: 'روشن',
   redsea: 'ریڈ سی', diriyah: 'درعیہ', momra: 'بلدیاتی امور',
 }

@@ -35,7 +35,7 @@ function hasLocalDraft(): boolean {
 // Unread-messages badge cache shared by every AppShell mount (see the effect below).
 const unreadCache = { uid: '', n: 0, at: 0 }
 // Last touch_last_seen call (heartbeat below), so page changes do not re-send it every time.
-const lastSeenTouch = { at: 0 }
+const lastSeenTouch = { at: 0, platform: false }
 // Shell state read from this device (folded sidebar, seller kind, buyer type), kept for the whole visit
 // so a page change does not make the sidebar jump or the menu items flash (UX-098). ready = read once.
 const shellCache: { ready: boolean; collapsed: boolean; kind: string | null; buyerType: string | null; typeSynced?: boolean; card?: ShellCard | null; seller?: SellerShell | null; sellerAt?: number } = { ready: false, collapsed: false, kind: null, buyerType: null }
@@ -351,6 +351,8 @@ export default function AppShell({
       if (document.visibilityState !== 'visible' || Date.now() - lastSeenTouch.at < 60_000) return
       lastSeenTouch.at = Date.now()
       supabase.rpc('touch_last_seen').then(() => {}, () => {})
+      // which platform this account uses (migration 334): the first call after sign-up is its sign-up platform
+      if (!lastSeenTouch.platform) { lastSeenTouch.platform = true; supabase.rpc('note_client_platform', { p_platform: 'web' }).then(() => {}, () => {}) }
     }
     const start = () => { clearInterval(timer); touch(); timer = setInterval(touch, 120_000) }
     const onVis = () => { if (document.visibilityState === 'hidden') clearInterval(timer); else start() }

@@ -154,7 +154,8 @@ export default function RegisterPage() {
   const [selectedType, setSelectedType] = useState<'contractor' | 'supplier'>('contractor')
   // supplier-first phase (migration 325): a buyer without an invite link joins the waitlist instead
   const [buyerWaitlist, setBuyerWaitlist] = useState(false)
-  useEffect(() => { getLaunchPhase().then(p => setBuyerWaitlist(p === 'suppliers' && !hasPendingInvite()), () => {}) }, [])
+  const [supPhase, setSupPhase] = useState(false)
+  useEffect(() => { getLaunchPhase().then(p => { setSupPhase(p === 'suppliers'); setBuyerWaitlist(p === 'suppliers' && !hasPendingInvite()) }, () => {}) }, [])
   const [sellerKind, setSellerKind] = useState<'company' | 'independent' | null>(null)
   // #13: the page to land on after sign-up, carried on the «faster with your mobile» link to /login
   const [nextQs, setNextQs] = useState('')
@@ -426,6 +427,12 @@ export default function RegisterPage() {
                 : selectedType === 'supplier' ? (sellerKind === 'independent'
                   ? (locale === 'en' ? 'Enter your basic details now, and complete your location and what you price after signing in. Your name is shown to buyers on your offers.' : locale === 'ur' ? 'ابھی اپنی بنیادی تفصیلات درج کریں، اور سائن اِن کے بعد مقام اور آپ کن چیزوں کی قیمت دیتے ہیں مکمل کریں۔ آپ کا نام آپ کی آفرز پر خریداروں کو دکھتا ہے۔' : 'أدخل بياناتك الأساسية الآن، وأكمل موقعك وما تسعّره بعد الدخول. يظهر اسمك للمشترين على عروضك.')
                   : t.supSub) : buyerWaitlist && !teamToken ? (locale === 'en' ? 'Sellers are joining first' : locale === 'ur' ? 'پہلے فروخت کنندگان شامل ہو رہے ہیں' : 'نستقبل الموردين أولاً') : t.sub}</p>
+              {supPhase && selectedType === 'supplier' && !teamToken && (
+                <p role="note" className="mt-3 rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/10 px-3 py-2.5 text-[13px] font-semibold leading-relaxed text-navy">{locale === 'en'
+                  ? 'Taseerak is in its supplier registration phase. Price requests start reaching you when the platform opens to buyers, and we will tell you the date.'
+                  : locale === 'ur' ? 'تسعیرک میں ابھی سپلائرز کی رجسٹریشن کا مرحلہ ہے۔ قیمت کی درخواستیں پلیٹ فارم خریداروں کے لیے کھلنے پر آپ تک پہنچنا شروع ہوں گی، اور ہم آپ کو تاریخ بتائیں گے۔'
+                  : 'تسعيرك الآن في مرحلة تسجيل الموردين. تبدأ طلبات التسعير بالوصول إليك عند افتتاح المنصة للمشترين، وسنبلغك بموعده.'}</p>
+              )}
             </div>
 
           {teamToken && teamInvalid ? (

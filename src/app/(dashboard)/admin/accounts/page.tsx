@@ -156,6 +156,8 @@ export default function AdminAccountsPage() {
                       {r.full_name && r.full_name !== nameOf(r) && <div className="text-xs text-gray-500">{r.full_name}</div>}
                       <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                         <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${kindClass(r)}`}>{kindLabel(r)}</span>
+                        {r.is_test && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-200 text-gray-700">{L('Test', 'ٹیسٹ', 'تجريبي')}</span>}
+                        {r.signup_platform && <span className="text-[11px] text-gray-600">{r.signup_platform === 'ios' ? L('iPhone', 'آئی فون', 'آيفون') : r.signup_platform === 'android' ? L('Android', 'اینڈرائیڈ', 'أندرويد') : L('Website', 'ویب سائٹ', 'الموقع')}</span>}
                         {r.commercial_registration && <span className="text-[11px] text-gray-500" dir="ltr">CR {r.commercial_registration}</span>}
                       </div>
                     </td>
