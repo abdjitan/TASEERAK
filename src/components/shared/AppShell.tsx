@@ -503,11 +503,13 @@ export default function AppShell({
               {sessionUid && <NotificationBell userId={sessionUid} />}
               {/* Log out is on EVERY dashboard page (pages that don't pass onSignOut get the default);
                   on phones it sits in the menu instead, the top bar has no room for it. */}
-              {guest ? (
-                <a href={'/login?next=' + encodeURIComponent((pathname || '/contractor/rfq/quick') + '?guest=1')} className="inline-flex items-center gap-1 text-sm font-bold min-h-[40px] px-3 rounded-lg" style={{ background: '#D4A543', color: '#071827' }}>
+              {guest ? (<>
+                <a href={'/login?next=' + encodeURIComponent((pathname || '/contractor/rfq/quick') + '?guest=1')} className="inline-flex items-center gap-1 text-sm font-bold min-h-[40px] px-3 rounded-lg border border-[#0B2438]/25 text-[#0B2438] bg-white hover:border-[#0B2438]">
                   <LogIn className="w-4 h-4" aria-hidden />{L('Sign in', 'سائن اِن', 'تسجيل الدخول')}
                 </a>
-              ) : <button type="button" onClick={signOut} className={`hidden sm:inline-flex ${collapsed ? "" : "lg:hidden"} items-center gap-1 text-sm min-h-[44px] px-2 rounded-lg transition-colors hover:text-red-700 hover:bg-gray-50`} style={{ color: '#5B6B7C' }}>
+                {/* a separate, clear sign-up button for visitors (owner 2026-12-17) */}
+                <a href="/register" className="inline-flex items-center gap-1 text-sm font-bold min-h-[40px] px-3 rounded-lg" style={{ background: '#D4A543', color: '#071827' }}>{L('Sign up', 'رجسٹر کریں', 'إنشاء حساب')}</a>
+              </>) : <button type="button" onClick={signOut} className={`hidden sm:inline-flex ${collapsed ? "" : "lg:hidden"} items-center gap-1 text-sm min-h-[44px] px-2 rounded-lg transition-colors hover:text-red-700 hover:bg-gray-50`} style={{ color: '#5B6B7C' }}>
                 <LogOut className="w-4 h-4" aria-hidden />{L('Log out', 'لاگ آؤٹ', 'تسجيل الخروج')}
               </button>}
             </div>

@@ -28,6 +28,7 @@ import { toE164, firebaseReady } from '@/lib/firebaseConfig'
 import { normalizeCrInput, crTakenText, isUnifiedCr, crFormatText, crSupportHref, teamInviteHintText } from '@/lib/cr'
 import PublicFooter from '@/components/public/PublicFooter'
 import WaitlistForm from '@/components/shared/WaitlistForm'
+import RoleTabs from '@/components/auth/RoleTabs'
 import { HEARD_OPTIONS, getVisitSource } from '@/lib/visitSource'
 import { getLaunchPhase, hasPendingInvite } from '@/lib/launchPhase'
 
@@ -156,7 +157,11 @@ export default function RegisterPage() {
   // supplier-first phase (migration 325): a buyer without an invite link joins the waitlist instead
   const [buyerWaitlist, setBuyerWaitlist] = useState(false)
   const [supPhase, setSupPhase] = useState(false)
-  useEffect(() => { getLaunchPhase().then(p => { setSupPhase(p === 'suppliers'); setBuyerWaitlist(p === 'suppliers' && !hasPendingInvite()) }, () => {}) }, [])
+  useEffect(() => { getLaunchPhase().then(p => {
+    setSupPhase(p === 'suppliers'); setBuyerWaitlist(p === 'suppliers' && !hasPendingInvite())
+    // supplier-first phase: sign-up opens as a supplier (owner 2026-12-17); ?as=buyer or a buyer invite keep the buyer side
+    try { const q = new URLSearchParams(window.location.search); if (p === 'suppliers' && !hasPendingInvite() && q.get('as') !== 'buyer' && q.get('role') !== 'contractor') { setSelectedType('supplier'); setValue('role', 'supplier', { shouldValidate: false }) } } catch {}
+  }, () => {}) }, [])
   const [sellerKind, setSellerKind] = useState<'company' | 'independent' | null>(null)
   // #13: the page to land on after sign-up, carried on the «faster with your mobile» link to /login
   const [nextQs, setNextQs] = useState('')
@@ -418,6 +423,7 @@ export default function RegisterPage() {
                 <div className="h-12 rounded-xl bg-gray-100" />
               </div>
             ) : (<>
+            {!teamToken && !sellerOnly && <RoleTabs value={selectedType} onChange={switchTo} locale={locale} supplierPhase={supPhase && !hasPendingInvite()} />}
             <div className="mb-6">
               <h1 className="text-2xl font-extrabold text-navy">{teamToken && teamInvalid
                 ? (locale === 'en' ? 'The invitation is not valid' : locale === 'ur' ? 'دعوت درست نہیں' : 'الدعوة غير صالحة')
@@ -620,12 +626,7 @@ export default function RegisterPage() {
           </form>
           )}
 
-            {/* switch buyer ⇄ supplier, then «have an account?» */}
-            {!sellerOnly && <button type="button" onClick={() => switchTo(selectedType === 'supplier' ? 'contractor' : 'supplier')}
-              className="mt-5 w-full min-h-[44px] rounded-xl border-2 border-[#0B2438]/30 bg-white hover:border-[#0B2438] px-4 py-3 text-sm text-ink-2 transition-colors">
-              {selectedType === 'supplier' ? t.toBuyer : t.toSupplier}{' '}
-              <span className="font-extrabold text-[#0B2438]">{selectedType === 'supplier' ? t.toBuyerCta : t.toSupplierCta}</span>
-            </button>}
+            {/* buyer ⇄ supplier is chosen by the illustrated tabs at the top (owner 2026-12-17) */}
             </>)}
             <p className="mt-3 text-sm text-ink-2 text-center">{t.haveAccount} <Link href={selectedType === 'supplier' ? '/login?m=email' : '/login'} className="inline-flex items-center min-h-[44px] font-extrabold text-orange-dark hover:underline">{t.login}</Link></p>
 

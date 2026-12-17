@@ -41,7 +41,7 @@ export default function PublicHeader({ active }: { active?: string }) {
             <Link href="/login" className="inline-flex items-center min-h-[44px] px-4 rounded-xl text-[#071827] font-bold whitespace-nowrap" style={{ background: '#D4A543' }}>{L('My account', 'میرا اکاؤنٹ', 'حسابي')}</Link>
           ) : (<>
             <Link href="/login" className="inline-flex items-center min-h-[44px] px-2 sm:px-3 rounded-lg text-[#0B2438] hover:bg-gray-100 whitespace-nowrap">{L('Sign in', 'سائن اِن', 'دخول')}</Link>
-            <Link href="/contractor/rfq/quick" className="inline-flex items-center min-h-[44px] px-3 sm:px-4 rounded-xl text-[#071827] font-bold whitespace-nowrap" style={{ background: '#D4A543' }}>{L('Start now', 'ابھی شروع کریں', 'ابدأ الآن')}</Link>
+            <Link href="/register" className="inline-flex items-center min-h-[44px] px-3 sm:px-4 rounded-xl text-[#071827] font-bold whitespace-nowrap" style={{ background: '#D4A543' }}>{L('Sign up', 'رجسٹر کریں', 'إنشاء حساب')}</Link>
           </>)}
         </nav>
       </div>

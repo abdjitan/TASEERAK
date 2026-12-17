@@ -8,6 +8,7 @@ import { FIREBASE_CONFIG, firebaseReady, toE164 } from '@/lib/firebaseConfig'
 import { TERMS_VERSION } from '@/lib/legal'
 import { createClient } from '@/lib/supabase/client'
 import { getVisitSource } from '@/lib/visitSource'
+import { getLaunchPhase, hasPendingInvite } from '@/lib/launchPhase'
 import BuyerTypeCards from '@/components/auth/BuyerTypeCards'
 
 // Phone entry for everyone (owner 2026-11-17, sellers since 2026-11-28 / supplier study P2-A): one form
@@ -70,6 +71,9 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
 }) {
   const { locale } = useTranslation()
   const t = (TX as any)[locale] || TX.ar
+  // supplier-first phase: a new number can only open a seller account; buyers go to the waitlist (owner 2026-12-17)
+  const [supOnly, setSupOnly] = useState(false)
+  useEffect(() => { getLaunchPhase().then(p => setSupOnly(p === 'suppliers' && !hasPendingInvite()), () => {}) }, [])
   const [step, setStep] = useState<PhoneOtpStep>('phone')
   // the new number's account: seller («أبيع») or buyer («أشتري»), chosen on the role cards
   const [role, setRole] = useState<'seller' | 'buyer' | ''>(defaultRole || (defaultBuyerType ? 'buyer' : ''))
@@ -179,7 +183,7 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
         try { const { data } = await createClient().rpc('phone_exists', { p_phone: e164 }); taken = data === true } catch {}
         if (taken) { setError(t.emailAccount); setEmailOnly(true); setLoading(false); return }
         // a new number: the role cards first, unless the visitor already said it (owner 2026-11-28)
-        setStep(role ? 'name' : 'role'); setLoading(false); return
+        setStep(role && !(supOnly && role === 'buyer') ? 'name' : 'role'); setLoading(false); return
       }
       if (j?.error === 'phone_taken') { setError(t.emailAccount); setEmailOnly(true); setLoading(false); return }
       if (j?.error === 'use_email') setEmailOnly(true)
@@ -270,13 +274,17 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
       <div className="space-y-3">
         {errorBox}
         <div>
-          <h2 className="text-lg font-extrabold text-navy">{t.roleTitle}</h2>
-          <p className="text-sm text-ink-2 mt-1">{t.roleSub}</p>
+          <h2 className="text-lg font-extrabold text-navy">{locale === 'en' ? 'This number is not registered' : locale === 'ur' ? 'یہ نمبر رجسٹرڈ نہیں ہے' : 'هذا الرقم غير مسجّل لدينا'}</h2>
+          <p className="text-sm text-ink-2 mt-1">{supOnly
+            ? (locale === 'en' ? 'Sign-up is open to suppliers now. Create your free supplier account with this number:' : locale === 'ur' ? 'ابھی رجسٹریشن سپلائرز کے لیے کھلی ہے۔ اس نمبر سے اپنا مفت سپلائر اکاؤنٹ بنائیں:' : 'التسجيل متاح الآن للموردين. أنشئ حساب مورد مجاناً بهذا الرقم:')
+            : (locale === 'en' ? 'Create your free account with it. Choose what fits you:' : locale === 'ur' ? 'اس سے اپنا مفت اکاؤنٹ بنائیں۔ جو آپ کے لیے موزوں ہو منتخب کریں:' : 'أنشئ به حسابك مجاناً. اختر ما يناسبك:')}</p>
           <p className="text-sm text-ink-2 flex items-center gap-2 flex-wrap"><span dir="ltr" className="font-bold text-navy">{e164}</span>
             <button type="button" className="min-h-[44px] font-bold text-orange-dark hover:underline" onClick={() => { setStep('phone'); setError(''); setNotice('') }}>{t.change}</button></p>
         </div>
         {card('seller', t.sell, t.sellSub, store)}
-        {card('buyer', t.buy, t.buySub, cart)}
+        {supOnly
+          ? <p className="text-center text-[13px] text-ink-2">{locale === 'en' ? 'Are you a buyer?' : locale === 'ur' ? 'کیا آپ خریدار ہیں؟' : 'أنت مشترٍ؟'} <a href="/register?as=buyer" className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{locale === 'en' ? 'Join the waitlist' : locale === 'ur' ? 'انتظار کی فہرست میں شامل ہوں' : 'انضم إلى قائمة الانتظار'}</a></p>
+          : card('buyer', t.buy, t.buySub, cart)}
       </div>
     )
   }
