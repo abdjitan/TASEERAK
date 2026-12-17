@@ -30,7 +30,7 @@ const sourceLabel = (s?: string | null) => {
   return s
 }
 const platformLabel = (p?: string | null) => PLATFORMS.find(x => x.key === (p || 'unknown'))?.label || '—'
-const roleLabel = (r: string) => (r === 'supplier' ? 'مورد' : r === 'contractor' ? 'مشترٍ' : r)
+const roleLabel = (r: string) => (r === 'supplier' ? 'مورد' : r === 'contractor' ? 'مشتري' : r)
 const fmt = (d?: string | null) => (d ? new Date(d).toLocaleString('ar-SA-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
 
 export default function AdminSignupsPage() {

@@ -61,7 +61,7 @@ export default function BuyerInvitePage() {
         {state === 'valid' && (
           <div className="space-y-3">
             <p className="text-xl font-extrabold text-navy">{L('You are invited to Taseerak', 'آپ کو تسعیرک میں مدعو کیا گیا ہے', 'أنت مدعوّ إلى تسعيرك')}</p>
-            <p className="text-sm text-gray-600">{L('Create your free buyer account, send your request, and compare offers from several suppliers.', 'اپنا مفت خریدار اکاؤنٹ بنائیں، درخواست بھیجیں، اور کئی سپلائرز کی آفرز کا موازنہ کریں۔', 'أنشئ حسابك المجاني كمشترٍ، وأرسل طلبك، وقارن عروض عدة موردين.')}</p>
+            <p className="text-sm text-gray-600">{L('Create your free buyer account, send your request, and compare offers from several suppliers.', 'اپنا مفت خریدار اکاؤنٹ بنائیں، درخواست بھیجیں، اور کئی سپلائرز کی آفرز کا موازنہ کریں۔', 'أنشئ حسابك المجاني كمشتري، وأرسل طلبك، وقارن عروض عدة موردين.')}</p>
             <div className="flex flex-col gap-2">
               <Link href="/register?role=contractor" className="btn-orange text-sm justify-center">{L('Create my account', 'میرا اکاؤنٹ بنائیں', 'أنشئ حسابي')}</Link>
               <Link href="/login?next=/contractor/rfq/quick" className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl text-sm font-bold border border-[#0B2438] text-[#0B2438]">{L('I have an account', 'میرا اکاؤنٹ ہے', 'لدي حساب')}</Link>

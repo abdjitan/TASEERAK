@@ -25,7 +25,7 @@ function drawSupplierBanner() {
     const a = document.createElement('a'); a.href = '/join'; a.style.cssText = 'display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:12px;font-weight:800;background:linear-gradient(135deg,#F5C55B,#D4A543);color:#071827'
     a.textContent = T('Register as a supplier', 'سپلائر کے طور پر رجسٹر کریں', 'سجّل كمورد مجاناً')
     const b = document.createElement('a'); b.href = '/waitlist'; b.style.cssText = 'display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:#fff;text-decoration:underline'
-    b.textContent = T('A buyer? Join the waitlist', 'خریدار؟ انتظار کی فہرست میں شامل ہوں', 'مشترٍ؟ انضم إلى قائمة الانتظار')
+    b.textContent = T('A buyer? Join the waitlist', 'خریدار؟ انتظار کی فہرست میں شامل ہوں', 'مشتري؟ انضم إلى قائمة الانتظار')
     row.append(a, b); el.append(h, p, row)
   } catch {}
 }

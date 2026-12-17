@@ -283,7 +283,7 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
         </div>
         {card('seller', t.sell, t.sellSub, store)}
         {supOnly
-          ? <p className="text-center text-[13px] text-ink-2">{locale === 'en' ? 'Are you a buyer?' : locale === 'ur' ? 'کیا آپ خریدار ہیں؟' : 'أنت مشترٍ؟'} <a href="/register?as=buyer" className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{locale === 'en' ? 'Join the waitlist' : locale === 'ur' ? 'انتظار کی فہرست میں شامل ہوں' : 'انضم إلى قائمة الانتظار'}</a></p>
+          ? <p className="text-center text-[13px] text-ink-2">{locale === 'en' ? 'Are you a buyer?' : locale === 'ur' ? 'کیا آپ خریدار ہیں؟' : 'أنت مشتري؟'} <a href="/register?as=buyer" className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{locale === 'en' ? 'Join the waitlist' : locale === 'ur' ? 'انتظار کی فہرست میں شامل ہوں' : 'انضم إلى قائمة الانتظار'}</a></p>
           : card('buyer', t.buy, t.buySub, cart)}
       </div>
     )

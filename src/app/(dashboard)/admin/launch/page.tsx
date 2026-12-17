@@ -54,7 +54,7 @@ export default function AdminLaunchPage() {
   async function switchPhase(to: LaunchPhase) {
     const q = to === 'suppliers'
       ? 'تفعيل مرحلة الموردين أولاً؟ يسجّل الموردون ويسعّرون كالمعتاد. المشترون الحاليون يحتفظون بحقهم في الإرسال، والمشتري الجديد يتصفّح ويجهّز طلبه، وعند الإرسال ينضم إلى قائمة الانتظار ما لم يكن معه رابط دعوة.'
-      : 'العودة إلى الإطلاق الكامل؟ يستطيع كل مشترٍ التسجيل وإرسال الطلبات فوراً، كما كان الوضع سابقاً.'
+      : 'العودة إلى الإطلاق الكامل؟ يستطيع كل مشتري التسجيل وإرسال الطلبات فوراً، كما كان الوضع سابقاً.'
     if (!(await askConfirm(q, { danger: to === 'suppliers' }))) return
     setBusy('phase')
     const { error } = await createClient().rpc('admin_set_launch_phase', { p_phase: to })
@@ -109,7 +109,7 @@ export default function AdminLaunchPage() {
             <div className="grid sm:grid-cols-2 gap-3">
               {([
                 { k: 'suppliers' as const, t: 'الموردون أولاً', d: 'يسجّل الموردون ويسعّرون. المشترون الحاليون وأصحاب روابط الدعوة يرسلون الطلبات، وغيرهم يتصفّح ثم ينضم إلى قائمة الانتظار عند الإرسال. تظهر في الصفحة الرئيسية دعوة الموردين للتسجيل.' },
-                { k: 'full' as const, t: 'الإطلاق الكامل', d: 'الوضع المعتاد: كل مشترٍ يسجّل ويرسل طلباته مباشرة.' },
+                { k: 'full' as const, t: 'الإطلاق الكامل', d: 'الوضع المعتاد: كل مشتري يسجّل ويرسل طلباته مباشرة.' },
               ]).map(x => (
                 <button key={x.k} type="button" disabled={busy === 'phase' || phase === x.k} onClick={() => switchPhase(x.k)}
                   className={`text-start rounded-2xl border-2 p-4 min-h-[44px] ${phase === x.k ? 'border-[#D4A543] bg-[#D4A543]/10' : 'border-gray-200 bg-white hover:border-[#0B2438]/40'} disabled:cursor-default`}>

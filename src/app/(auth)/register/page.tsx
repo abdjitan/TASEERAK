@@ -456,10 +456,10 @@ export default function RegisterPage() {
             {/* owner 2026-11-28 (supplier study P2-A): the mobile number is the main way in for buyers AND sellers;
                 this email form stays as the secondary path (a team member joins by the invitation instead) */}
             {BUYER_PHONE_LOGIN && firebaseReady() && !teamToken && (
-              <a href={(selectedType === 'supplier' ? '/login?m=phone&as=seller' : '/login?m=phone') + nextQs} className="flex items-center min-h-[44px] rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/10 px-3 py-2.5 text-sm font-bold text-[#071827]">
+              <a href={(selectedType === 'supplier' ? '/login?m=phone&new=1&as=seller' : '/login?m=phone&new=1') + nextQs} className="flex items-center min-h-[44px] rounded-xl border border-[#D4A543]/50 bg-[#D4A543]/10 px-3 py-2.5 text-sm font-bold text-[#071827]">
                 {selectedType === 'supplier'
-                  ? (locale === 'en' ? 'Faster: sign up with your mobile number only (no email, no password) →' : locale === 'ur' ? 'تیز تر: صرف موبائل نمبر سے رجسٹر کریں (بغیر ای میل اور پاسورڈ) ←' : 'أسرع: سجّل برقم جوالك فقط (بلا بريد ولا كلمة مرور) ←')
-                  : (locale === 'en' ? 'Faster: sign up with your mobile number only (no password) →' : locale === 'ur' ? 'تیز تر: صرف موبائل نمبر سے رجسٹر کریں (بغیر پاسورڈ) ←' : 'أسرع: سجّل برقم جوالك فقط (بدون كلمة مرور) ←')}
+                  ? (locale === 'en' ? 'Or sign up with your mobile number instead of an email and password →' : locale === 'ur' ? 'یا ای میل اور پاسورڈ کے بجائے موبائل نمبر سے رجسٹر کریں ←' : 'أو سجّل برقم جوالك بدلاً من البريد وكلمة المرور ←')
+                  : (locale === 'en' ? 'Or sign up with your mobile number instead of an email and password →' : locale === 'ur' ? 'یا ای میل اور پاسورڈ کے بجائے موبائل نمبر سے رجسٹر کریں ←' : 'أو سجّل برقم جوالك بدلاً من البريد وكلمة المرور ←')}
               </a>
             )}
             {teamToken && teamRole && (

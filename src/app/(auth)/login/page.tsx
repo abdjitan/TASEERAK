@@ -85,6 +85,8 @@ function LoginForm() {
   const nextParam = searchParams.get('next') || ''
   // a seller link (?as=seller, or ?role=supplier) skips the «أبيع / أشتري» cards for a new number (owner 2026-11-28)
   const asSeller = searchParams.get('as') === 'seller' || searchParams.get('role') === 'supplier'
+  // came from «sign up with your mobile» on /register: the screen says «create an account», not «sign in» (owner 2026-12-17)
+  const signupIntent = searchParams.get('new') === '1'
   const registerHref = nextParam ? `/register?next=${encodeURIComponent(nextParam)}` : '/register'
   // why the visitor is here when a link sent them (UX-097)
   // the pack or section the visitor picked on the landing page (round-5 UX-127)
@@ -307,8 +309,8 @@ function LoginForm() {
             {/* every «Start now» button lands here: the phone title says «start», not only «sign in» (UX-134).
                 With phone sign-in off, a new visitor sees «start free» + «create an account», never «welcome back» first (UX-003) */}
             {!otpBusy && <>
-            <h1 className="text-[26px] font-bold text-navy mb-1">{mode === 'phone' ? L('Sign in', 'سائن اِن', 'تسجيل الدخول') : intro ? L('Start free', 'مفت شروع کریں', 'ابدأ مجاناً') : t.welcome}</h1>
-            <p className="text-ink-2 text-sm mb-5">{mode === 'phone' && smsDown ? L('The text message service is temporarily down, so sign in or create your account with your email.', 'ٹیکسٹ میسج سروس عارضی طور پر بند ہے، اس لیے اپنی ای میل سے سائن اِن کریں یا اکاؤنٹ بنائیں۔', 'خدمة الرسائل النصية متوقفة مؤقتاً، فادخل أو أنشئ حسابك بالبريد الإلكتروني.') : mode === 'phone' ? L('Enter your mobile number and we will text you a verification code.', 'اپنا موبائل نمبر درج کریں، ہم آپ کو تصدیقی کوڈ بھیجیں گے۔', 'أدخل رقم جوالك، ونرسل إليك رمز تحقق برسالة نصية.') : intro ? (smsDown ? L('Create your account with your email, or sign in if you already have one.', 'ای میل سے اپنا اکاؤنٹ بنائیں، یا اگر اکاؤنٹ ہے تو سائن اِن کریں۔', 'أنشئ حسابك بالبريد الإلكتروني، أو سجّل الدخول إن كان لديك حساب.') : L('Create your account with your email.', 'ای میل سے اپنا اکاؤنٹ بنائیں۔', 'أنشئ حسابك بالبريد الإلكتروني.')) : t.sub}</p>
+            <h1 className="text-[26px] font-bold text-navy mb-1">{mode === 'phone' ? (signupIntent ? L('Sign up with your mobile number', 'موبائل نمبر سے رجسٹر کریں', 'التسجيل برقم الجوال') : L('Sign in', 'سائن اِن', 'تسجيل الدخول')) : intro ? L('Start free', 'مفت شروع کریں', 'ابدأ مجاناً') : t.welcome}</h1>
+            <p className="text-ink-2 text-sm mb-5">{mode === 'phone' && smsDown ? L('The text message service is temporarily down, so sign in or create your account with your email.', 'ٹیکسٹ میسج سروس عارضی طور پر بند ہے، اس لیے اپنی ای میل سے سائن اِن کریں یا اکاؤنٹ بنائیں۔', 'خدمة الرسائل النصية متوقفة مؤقتاً، فادخل أو أنشئ حسابك بالبريد الإلكتروني.') : mode === 'phone' && signupIntent ? L('We text you a verification code and create your free account, with no email and no password.', 'ہم آپ کو تصدیقی کوڈ بھیجیں گے اور آپ کا مفت اکاؤنٹ بنا دیں گے، بغیر ای میل اور پاسورڈ۔', 'نرسل إليك رمز تحقق برسالة نصية، وننشئ حسابك مجاناً بلا بريد إلكتروني ولا كلمة مرور.') : mode === 'phone' ? L('Enter your mobile number and we will text you a verification code.', 'اپنا موبائل نمبر درج کریں، ہم آپ کو تصدیقی کوڈ بھیجیں گے۔', 'أدخل رقم جوالك، ونرسل إليك رمز تحقق برسالة نصية.') : intro ? (smsDown ? L('Create your account with your email, or sign in if you already have one.', 'ای میل سے اپنا اکاؤنٹ بنائیں، یا اگر اکاؤنٹ ہے تو سائن اِن کریں۔', 'أنشئ حسابك بالبريد الإلكتروني، أو سجّل الدخول إن كان لديك حساب.') : L('Create your account with your email.', 'ای میل سے اپنا اکاؤنٹ بنائیں۔', 'أنشئ حسابك بالبريد الإلكتروني.')) : t.sub}</p>
             </>}
 
             {nextNote && !otpBusy && (
@@ -319,7 +321,7 @@ function LoginForm() {
             )}
 
             {/* two ways in, side by side at the top, while phone sign-in is on (UX-130) */}
-            {showTabs && !otpBusy && (
+            {showTabs && !otpBusy && !signupIntent && (
               <div className="grid grid-cols-2 gap-1 p-1 rounded-xl mb-5" style={{ background: '#EEF2F6' }} role="tablist" aria-label={L('How to sign in', 'سائن اِن کا طریقہ', 'طريقة الدخول')}>
                 {([['phone', L('Mobile number', 'موبائل نمبر', 'برقم الجوال')], ['email', L('Email', 'ای میل', 'بالبريد الإلكتروني')]] as const).map(([m, label]) => (
                   <button key={m} type="button" role="tab" aria-selected={mode === m}
@@ -360,12 +362,13 @@ function LoginForm() {
               {/* owner 2026-11-28 (supplier study P2-A): sellers start with the mobile too; a new number picks
                   «أبيع» or «أشتري» after the code, so nobody becomes a buyer by mistake */}
               {/* a separate, clear way to create an account (owner 2026-12-17) */}
-              <div className="mt-5 pt-4 border-t border-line text-center">
+              {!signupIntent && <div className="mt-5 pt-4 border-t border-line text-center">
                 <p className="text-sm text-ink-2 mb-2">{L('No account yet?', 'ابھی اکاؤنٹ نہیں؟', 'ليس لديك حساب؟')}</p>
                 <a href={registerHref} className="w-full min-h-[48px] rounded-xl border-2 border-[#0B2438] text-[#0B2438] font-extrabold inline-flex items-center justify-center hover:bg-[#0B2438] hover:text-white transition-colors">{L('Create a new account', 'نیا اکاؤنٹ بنائیں', 'إنشاء حساب جديد')}</a>
-              </div>
+              </div>}
               {/* an account made with an email (sellers before 2026-11-28) still signs in by email (round-4 UX-111) */}
-              <p className="text-sm text-center text-ink-2">{L('Signed up with an email?', 'ای میل سے رجسٹر کیا تھا؟', 'سجّلت بالبريد الإلكتروني؟')} <button type="button" onClick={() => { setMode('email'); setEmailFormOpen(true); setError('') }} className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{L('Sign in with email', 'ای میل سے سائن اِن کریں', 'ادخل بالبريد الإلكتروني')}</button></p>
+              {signupIntent ? <p className="mt-4 text-sm text-center text-ink-2">{L('Have an account?', 'اکاؤنٹ ہے؟', 'لديك حساب؟')} <a href="/login" className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{L('Sign in', 'سائن اِن', 'سجّل الدخول')}</a></p> :
+              <p className="text-sm text-center text-ink-2">{L('Signed up with an email?', 'ای میل سے رجسٹر کیا تھا؟', 'سجّلت بالبريد الإلكتروني؟')} <button type="button" onClick={() => { setMode('email'); setEmailFormOpen(true); setError('') }} className="inline-flex items-center min-h-[44px] font-bold text-orange-dark hover:underline">{L('Sign in with email', 'ای میل سے سائن اِن کریں', 'ادخل بالبريد الإلكتروني')}</button></p>}
               </>
             ) : intro ? (
               <div className="space-y-3">
