@@ -14,7 +14,7 @@ const PLATFORMS: { key: string; label: string; sub: string }[] = [
   { key: 'web', label: 'الموقع', sub: 'taseerak.com' },
   { key: 'ios', label: 'آيفون', sub: 'App Store' },
   { key: 'android', label: 'أندرويد', sub: 'Google Play' },
-  { key: 'unknown', label: 'غير معروف', sub: 'لم يفتح المنصة بعد التسجيل' },
+  { key: 'unknown', label: 'غير معروف', sub: 'لم يفتح المنصة بعد التسجيل، أو يستخدم نسخة التطبيق 1.0.0' },
 ]
 const platformLabel = (p?: string | null) => PLATFORMS.find(x => x.key === (p || 'unknown'))?.label || '—'
 const roleLabel = (r: string) => (r === 'supplier' ? 'مورد' : r === 'contractor' ? 'مشترٍ' : r)
