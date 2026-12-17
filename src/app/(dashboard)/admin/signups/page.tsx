@@ -16,6 +16,19 @@ const PLATFORMS: { key: string; label: string; sub: string }[] = [
   { key: 'android', label: 'أندرويد', sub: 'Google Play' },
   { key: 'unknown', label: 'غير معروف', sub: 'لم يفتح المنصة بعد التسجيل، أو يستخدم نسخة التطبيق 1.0.0' },
 ]
+const HEARD: Record<string, string> = { google: 'البحث في جوجل', whatsapp: 'رسالة واتساب', friend: 'صديق أو زميل', social: 'مواقع التواصل', invite: 'دعوة من تسعيرك', other: 'غير ذلك', unknown: 'لم يُجب' }
+// signup_source (migration 336): first-touch source captured by the site
+const sourceLabel = (s?: string | null) => {
+  if (!s || s === 'unknown') return 'غير مسجّل'
+  if (s === 'direct') return 'دخول مباشر'
+  if (s === 'google') return 'جوجل'
+  if (s === 'bing') return 'بينج'
+  if (s === 'whatsapp') return 'واتساب'
+  if (s === 'join_link') return 'رابط دعوة الموردين'
+  if (s.startsWith('social:')) return 'تواصل: ' + s.slice(7)
+  if (s.startsWith('site:')) return 'موقع: ' + s.slice(5)
+  return s
+}
 const platformLabel = (p?: string | null) => PLATFORMS.find(x => x.key === (p || 'unknown'))?.label || '—'
 const roleLabel = (r: string) => (r === 'supplier' ? 'مورد' : r === 'contractor' ? 'مشترٍ' : r)
 const fmt = (d?: string | null) => (d ? new Date(d).toLocaleString('ar-SA-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
@@ -55,7 +68,7 @@ export default function AdminSignupsPage() {
       <div className="max-w-5xl mx-auto space-y-5">
         <div>
           <h1 className="text-xl font-extrabold text-navy">التسجيلات الحقيقية ومصدرها</h1>
-          <p className="mt-1 text-sm text-ink-2">الحسابات الموجودة قبل 17 ديسمبر 2026 تجريبية وتُحسب منفصلة. المنصة تُعرف عند أول فتح للموقع أو التطبيق بعد التسجيل.</p>
+          <p className="mt-1 text-sm text-ink-2">الحسابات الموجودة قبل 17 ديسمبر 2026 تجريبية وتُحسب منفصلة. المنصة والمصدر يُسجَّلان لحظة إنشاء الحساب.</p>
         </div>
         {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
@@ -91,6 +104,27 @@ export default function AdminSignupsPage() {
           <p className="mt-3 text-xs text-gray-600">حسابات تجريبية: {count(r => r.is_test)} (موردون {count(r => r.is_test && r.role === 'supplier')}، مشترون {count(r => r.is_test && r.role === 'contractor')}). تعمل عادياً، وطلباتها تصل للموردين التجريبيين فقط.</p>
         </section>
 
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <section className="rounded-2xl border border-gray-200 bg-white p-4">
+            <h2 className="font-bold text-navy">كيف عرفوا عن تسعيرك (إجابتهم)</h2>
+            <ul className="mt-3 space-y-1.5 text-sm">
+              {(d?.heard || []).map((h: any) => (
+                <li key={h.key} className="flex items-center justify-between"><span>{HEARD[h.key] || h.key}</span><span className="font-bold tabular-nums">{Number(h.n || 0)}</span></li>
+              ))}
+              {(d?.heard || []).length === 0 && <li className="text-gray-600">لا بيانات بعد.</li>}
+            </ul>
+          </section>
+          <section className="rounded-2xl border border-gray-200 bg-white p-4">
+            <h2 className="font-bold text-navy">مصدر الزيارة الأولى (تلقائي)</h2>
+            <ul className="mt-3 space-y-1.5 text-sm">
+              {(d?.sources || []).map((h: any) => (
+                <li key={h.key} className="flex items-center justify-between"><span dir="auto">{sourceLabel(h.key)}</span><span className="font-bold tabular-nums">{Number(h.n || 0)}</span></li>
+              ))}
+              {(d?.sources || []).length === 0 && <li className="text-gray-600">لا بيانات بعد.</li>}
+            </ul>
+          </section>
+        </div>
+
         <section className="rounded-2xl border border-gray-200 bg-white p-4">
           <h2 className="font-bold text-navy">التسجيل اليومي (آخر 30 يوماً)</h2>
           {days.length === 0 ? <p className="mt-2 text-sm text-gray-600">لا تسجيلات حقيقية بعد.</p> : (
@@ -116,13 +150,15 @@ export default function AdminSignupsPage() {
           {recent.length === 0 ? <p className="mt-2 text-sm text-gray-600">لا أحد بعد. يظهر هنا كل من يسجّل من الآن.</p> : (
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-sm">
-                <thead><tr className="text-gray-600"><th className="py-1.5 text-start font-semibold">الاسم</th><th className="py-1.5 text-start font-semibold">النوع</th><th className="py-1.5 text-start font-semibold">سجّل من</th><th className="py-1.5 text-start font-semibold">آخر استخدام</th><th className="py-1.5 text-start font-semibold">تاريخ التسجيل</th></tr></thead>
+                <thead><tr className="text-gray-600"><th className="py-1.5 text-start font-semibold">الاسم</th><th className="py-1.5 text-start font-semibold">النوع</th><th className="py-1.5 text-start font-semibold">سجّل من</th><th className="py-1.5 text-start font-semibold">كيف عرف</th><th className="py-1.5 text-start font-semibold">المصدر</th><th className="py-1.5 text-start font-semibold">آخر استخدام</th><th className="py-1.5 text-start font-semibold">تاريخ التسجيل</th></tr></thead>
                 <tbody>
                   {recent.map(r => (
                     <tr key={r.id} className="border-t border-gray-100">
                       <td className="py-1.5"><Link href={`/admin/users/${r.id}`} className="font-semibold text-navy underline">{r.name}</Link>{r.founding && <span className="ms-2 rounded-md bg-[#D4A543]/15 px-1.5 py-0.5 text-[11px] font-bold text-[#7A5A1C]">مورد مؤسس</span>}</td>
                       <td className="py-1.5">{roleLabel(r.role)}</td>
                       <td className="py-1.5">{platformLabel(r.signup_platform)}</td>
+                      <td className="py-1.5">{HEARD[r.heard_from || 'unknown']}</td>
+                      <td className="py-1.5" dir="auto">{sourceLabel(r.signup_source)}</td>
                       <td className="py-1.5">{r.last_platform ? `${platformLabel(r.last_platform)}، ${fmt(r.last_seen_at)}` : '—'}</td>
                       <td className="py-1.5 tabular-nums">{fmt(r.created_at)}</td>
                     </tr>

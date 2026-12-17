@@ -28,6 +28,7 @@ import { toE164, firebaseReady } from '@/lib/firebaseConfig'
 import { normalizeCrInput, crTakenText, isUnifiedCr, crFormatText, crSupportHref, teamInviteHintText } from '@/lib/cr'
 import PublicFooter from '@/components/public/PublicFooter'
 import WaitlistForm from '@/components/shared/WaitlistForm'
+import { HEARD_OPTIONS, getVisitSource } from '@/lib/visitSource'
 import { getLaunchPhase, hasPendingInvite } from '@/lib/launchPhase'
 
 // ── تسجيل مبسّط (خطوة واحدة) ──────────────────────────────────────────────
@@ -199,6 +200,7 @@ export default function RegisterPage() {
   const [emailSent, setEmailSent] = useState(false)
   const [sentTo, setSentTo] = useState<{ email: string; password: string } | null>(null) // to resend / correct a mistyped e-mail
   const [agreedToTerms, setAgreedToTerms] = useState(false)
+  const [heardFrom, setHeardFrom] = useState('') // «كيف عرفت عن تسعيرك؟» optional (migration 336)
   const [captchaToken, setCaptchaToken] = useState('')
   const captchaRef = useRef<any>(null)
   const [phoneDup, setPhoneDup] = useState(false)
@@ -314,6 +316,8 @@ export default function RegisterPage() {
         ...(teamToken ? { team_invite: teamToken } : {}),
         ...(asksBusiness && isUnifiedCr(normalizeCrInput(cr)) ? { commercial_registration: normalizeCrInput(cr) } : {}),
         terms_version: TERMS_VERSION, client: 'web',
+        ...(heardFrom ? { heard_from: heardFrom } : {}),
+        ...(getVisitSource() ? { signup_source: getVisitSource() } : {}),
       }
       const { data: authData, error: authError } = await supabase.auth.signUp({
         email: data.email, password: data.password,
@@ -579,6 +583,16 @@ export default function RegisterPage() {
             </div>
 
             {formError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg p-3">{formError}</div>}
+
+            {!teamToken && (
+            <div>
+              <label htmlFor="reg-heard" className="block text-xs font-semibold text-gray-600 mb-1">{locale === 'en' ? 'How did you hear about Taseerak?' : locale === 'ur' ? 'آپ کو تسعیرک کے بارے میں کیسے معلوم ہوا؟' : 'كيف عرفت عن تسعيرك؟'} <span className="font-normal text-gray-500">{locale === 'en' ? '(optional)' : locale === 'ur' ? '(اختیاری)' : '(اختياري)'}</span></label>
+              <select id="reg-heard" value={heardFrom} onChange={(e: any) => setHeardFrom(e.target.value)} className="input-field">
+                <option value="">{locale === 'en' ? 'Choose' : locale === 'ur' ? 'منتخب کریں' : 'اختر'}</option>
+                {HEARD_OPTIONS.map(o => <option key={o.key} value={o.key}>{locale === 'en' ? o.en : locale === 'ur' ? o.ur : o.ar}</option>)}
+              </select>
+            </div>
+            )}
 
             <div>
             <label className="flex items-start gap-2 cursor-pointer min-h-[44px]">

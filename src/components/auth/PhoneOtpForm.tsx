@@ -7,6 +7,7 @@ import { toLatinDigits } from '@/lib/phone'
 import { FIREBASE_CONFIG, firebaseReady, toE164 } from '@/lib/firebaseConfig'
 import { TERMS_VERSION } from '@/lib/legal'
 import { createClient } from '@/lib/supabase/client'
+import { getVisitSource } from '@/lib/visitSource'
 import BuyerTypeCards from '@/components/auth/BuyerTypeCards'
 
 // Phone entry for everyone (owner 2026-11-17, sellers since 2026-11-28 / supplier study P2-A): one form
@@ -155,7 +156,7 @@ export default function PhoneOtpForm({ onSignedIn, onUseEmail, registerHref = '/
   async function session(mode: 'login' | 'signup') {
     const res = await fetch('/api/auth/phone-session', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken: tokenRef.current, mode, locale, ...(mode === 'signup' ? { full_name: name.trim(), terms_version: TERMS_VERSION, role: role === 'seller' ? 'supplier' : 'contractor', ...(role !== 'seller' && buyerType ? { buyer_type: buyerType } : {}) } : {}) }),
+      body: JSON.stringify({ idToken: tokenRef.current, mode, locale, ...(mode === 'signup' ? { full_name: name.trim(), terms_version: TERMS_VERSION, role: role === 'seller' ? 'supplier' : 'contractor', ...(role !== 'seller' && buyerType ? { buyer_type: buyerType } : {}), ...(getVisitSource() ? { signup_source: getVisitSource() } : {}) } : {}) }),
     })
     return { ok: res.ok, j: await res.json().catch(() => ({})) }
   }

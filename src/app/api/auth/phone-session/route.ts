@@ -1,4 +1,4 @@
-// POST /api/auth/phone-session { idToken, mode: 'login'|'signup', full_name?, terms_version?, locale?, client?, buyer_type?, role? }
+// POST /api/auth/phone-session { idToken, mode: 'login'|'signup', full_name?, terms_version?, locale?, client?, buyer_type?, role?, platform?, heard_from?, signup_source? }
 // Buyer sign-up / sign-in with the mobile only (owner 2026-11-17, migration 220). The browser (or app)
 // proves the number with a Google SMS code (Firebase phone auth) and sends the ID token here.
 //  - login: the buyer account that owns this verified number gets a Supabase session.
@@ -50,7 +50,10 @@ export async function POST(req: Request) {
     const { data: cu, error: cErr } = await admin.auth.admin.createUser({
       email, email_confirm: true,
       user_metadata: { role, full_name: name, company_name_ar: name, phone, preferred_language: locale,
-        terms_version: String(body.terms_version).slice(0, 20), client: body?.client === 'app' ? 'app' : 'web', signup_method: 'phone' },
+        terms_version: String(body.terms_version).slice(0, 20), client: body?.client === 'app' ? 'app' : 'web', signup_method: 'phone',
+        ...(['ios', 'android'].includes(body?.platform) ? { platform: body.platform } : {}),
+        ...(typeof body?.heard_from === 'string' ? { heard_from: body.heard_from.slice(0, 20) } : {}),
+        ...(typeof body?.signup_source === 'string' ? { signup_source: body.signup_source.slice(0, 80) } : {}) },
     })
     if (cErr || !cu?.user) {
       console.error('phone-session createUser', cErr?.message)

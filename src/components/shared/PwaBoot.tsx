@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { X } from 'lucide-react'
+import { captureVisitSource } from '@/lib/visitSource'
 
 // ── إقلاع PWA: تسجيل الـService Worker لكل الزوار + حثّ التثبيت ─────────────
 // التسجيل كان يحدث فقط عند تفعيل الإشعارات (push.ts)، فلا يظهر حثّ التثبيت
@@ -55,6 +56,7 @@ export default function PwaBoot() {
   }, [])
 
   useEffect(() => {
+    captureVisitSource() // first-touch visit source for the sign-up report (migration 336)
     // 1) سجّل الـSW لكل زائر (شرط التثبيت وقاعدة الأوفلاين)
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
